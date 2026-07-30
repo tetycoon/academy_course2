@@ -1,0 +1,36 @@
+{
+  "name": "antony-course-platform",
+  "private": true,
+  "version": "1.0.0",
+  "description": "Online Course Learning & Certification Platform",
+  "scripts": {
+    "dev": "turbo dev",
+    "build": "turbo build",
+    "start": "turbo start",
+    "lint": "turbo lint",
+    "format": "prettier --write \"**/*.{ts,tsx,js,jsx,json,md}\"",
+    "docker:up": "docker compose -p antony -f infrastructure/compose/docker-compose.dev.yml up -d",
+    "docker:down": "docker compose -p antony -f infrastructure/compose/docker-compose.dev.yml down",
+    "docker:prod:up": "docker compose -f infrastructure/compose/docker-compose.prod.yml up -d",
+    "docker:prod:down": "docker compose -f infrastructure/compose/docker-compose.prod.yml down",
+    "prisma:generate": "pnpm --filter @antony/api prisma:generate",
+    "prisma:migrate": "pnpm --filter @antony/api prisma:migrate",
+    "prisma:seed": "pnpm --filter @antony/api prisma:seed",
+    "prisma:studio": "pnpm --filter @antony/api prisma:studio",
+    "prepare": "husky"
+  },
+  "engines": {
+    "node": ">=20.0.0",
+    "pnpm": ">=9.0.0"
+  },
+  "packageManager": "pnpm@9.15.4",
+  "devDependencies": {
+    "@prisma/client": "5.22.0",
+    "husky": "^9.1.0",
+    "lint-staged": "^15.3.0",
+    "prettier": "^3.4.0",
+    "prisma": "5.22.0",
+    "tsx": "^4.23.1",
+    "turbo": "^2.3.0"
+  }
+}

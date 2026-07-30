@@ -1,0 +1,301 @@
+generator client {
+  provider = "prisma-client-js"
+}
+
+datasource db {
+  provider = "postgresql"
+  url      = env("DATABASE_URL")
+}
+
+enum Role {
+  STUDENT
+  INSTRUCTOR
+  ADMIN
+}
+
+enum CourseLevel {
+  BEGINNER
+  INTERMEDIATE
+  ADVANCED
+  ALL_LEVELS
+}
+
+enum PaymentStatus {
+  PENDING
+  SUCCESS
+  FAILED
+  REFUNDED
+}
+
+enum CourseStatus {
+  DRAFT
+  PUBLISHED
+  ARCHIVED
+}
+
+enum EnrollmentStatus {
+  ACTIVE
+  COMPLETED
+  CANCELLED
+}
+
+enum OtpType {
+  EMAIL_VERIFICATION
+  PASSWORD_RESET
+}
+
+model User {
+  id              String   @id @default(uuid())
+  email           String   @unique
+  password        String
+  firstName       String
+  lastName        String
+  avatar          String?
+  role            Role     @default(STUDENT)
+  isActive        Boolean  @default(true)
+  isEmailVerified Boolean  @default(false)
+  refreshToken    String?
+  lastLoginAt     DateTime?
+  createdAt       DateTime @default(now())
+  updatedAt       DateTime @updatedAt
+  deletedAt       DateTime?
+
+  enrollments  Enrollment[]
+  payments     Payment[]
+  certificates Certificate[]
+  reviews      Review[]
+  otps         OTP[]
+  auditLogs    AuditLog[]
+  courses      Course[]
+  refreshTokens RefreshToken[]
+}
+
+model RefreshToken {
+  id        String   @id @default(uuid())
+  token     String
+  userId    String
+  userAgent String?
+  ipAddress String?
+  expiresAt DateTime
+  isRevoked Boolean  @default(false)
+  createdAt DateTime @default(now())
+
+  user User @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@index([userId])
+  @@index([token])
+}
+
+model Category {
+  id          String     @id @default(uuid())
+  name        String     @unique
+  slug        String     @unique
+  description String?
+  icon        String?
+  parentId    String?
+  isActive    Boolean    @default(true)
+  createdAt   DateTime   @default(now())
+  updatedAt   DateTime   @updatedAt
+  deletedAt   DateTime?
+
+  parent   Category?  @relation("CategoryTree", fields: [parentId], references: [id])
+  children Category[] @relation("CategoryTree")
+  courses  Course[]
+
+  @@index([parentId])
+}
+
+model Course {
+  id             String        @id @default(uuid())
+  title          String
+  slug           String        @unique
+  description    String?
+  shortDescription String?
+  price          Decimal
+  discountPrice  Decimal?
+  thumbnail      String?
+  previewVideo   String?
+  promoVideo     String?
+  level          CourseLevel   @default(BEGINNER)
+  duration       Int
+  status         CourseStatus  @default(DRAFT)
+  isPublished    Boolean       @default(false)
+  isFree         Boolean       @default(false)
+  publishedAt    DateTime?
+  averageRating  Float         @default(0)
+  totalStudents  Int           @default(0)
+  totalReviews   Int           @default(0)
+  categoryId     String
+  instructorId   String
+  createdAt      DateTime      @default(now())
+  updatedAt      DateTime      @updatedAt
+  deletedAt      DateTime?
+
+  category     Category     @relation(fields: [categoryId], references: [id])
+  instructor   User         @relation(fields: [instructorId], references: [id])
+  modules      Module[]
+  enrollments  Enrollment[]
+  reviews      Review[]
+  payments     Payment[]
+  certificates Certificate[]
+
+  @@index([categoryId])
+  @@index([instructorId])
+  @@index([isPublished])
+  @@index([level])
+}
+
+model Module {
+  id          String    @id @default(uuid())
+  title       String
+  description String?
+  sortOrder   Int
+  courseId    String
+  createdAt   DateTime  @default(now())
+  updatedAt   DateTime  @updatedAt
+  deletedAt   DateTime?
+
+  course  Course   @relation(fields: [courseId], references: [id], onDelete: Cascade)
+  lessons Lesson[]
+
+  @@index([courseId])
+  @@index([courseId, sortOrder])
+}
+
+model Lesson {
+  id          String    @id @default(uuid())
+  title       String
+  description String?
+  content     String?
+  videoUrl    String?
+  duration    Int       @default(0)
+  sortOrder   Int
+  isFree      Boolean   @default(false)
+  moduleId    String
+  createdAt   DateTime  @default(now())
+  updatedAt   DateTime  @updatedAt
+  deletedAt   DateTime?
+
+  module Module @relation(fields: [moduleId], references: [id], onDelete: Cascade)
+
+  @@index([moduleId])
+  @@index([moduleId, sortOrder])
+}
+
+model Enrollment {
+  id          String           @id @default(uuid())
+  userId      String
+  courseId    String
+  progress    Int              @default(0)
+  isCompleted Boolean          @default(false)
+  status      EnrollmentStatus @default(ACTIVE)
+  paymentId   String?
+  enrolledAt  DateTime         @default(now())
+  completedAt DateTime?
+  createdAt   DateTime         @default(now())
+  updatedAt   DateTime         @updatedAt
+
+  user   User   @relation(fields: [userId], references: [id], onDelete: Cascade)
+  course Course @relation(fields: [courseId], references: [id], onDelete: Cascade)
+
+  @@unique([userId, courseId])
+  @@index([userId])
+  @@index([courseId])
+  @@index([paymentId])
+}
+
+model Payment {
+  id               String        @id @default(uuid())
+  userId           String
+  courseId         String
+  enrollmentId     String?
+  amount           Decimal
+  currency         String        @default("INR")
+  status           PaymentStatus @default(PENDING)
+  paymentMethod    String?
+  refundedAt       DateTime?
+  razorpayOrderId  String?
+  razorpayPaymentId String?
+  razorpaySignature String?
+  createdAt        DateTime      @default(now())
+  updatedAt        DateTime      @updatedAt
+
+  user   User   @relation(fields: [userId], references: [id], onDelete: Cascade)
+  course Course @relation(fields: [courseId], references: [id], onDelete: Cascade)
+
+  @@index([userId])
+  @@index([courseId])
+  @@index([userId, status])
+  @@index([razorpayOrderId])
+}
+
+model Review {
+  id        String   @id @default(uuid())
+  userId    String
+  courseId   String
+  title     String?
+  rating    Int
+  comment   String?
+  isApproved Boolean @default(false)
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+
+  user   User   @relation(fields: [userId], references: [id], onDelete: Cascade)
+  course Course @relation(fields: [courseId], references: [id], onDelete: Cascade)
+
+  @@unique([userId, courseId])
+  @@index([courseId])
+  @@index([courseId, rating])
+}
+
+model Certificate {
+  id                String    @id @default(uuid())
+  userId            String
+  courseId           String
+  enrollmentId      String?
+  certificateNumber String?   @unique
+  certificateUrl    String?
+  issuedAt          DateTime  @default(now())
+  createdAt         DateTime  @default(now())
+  updatedAt         DateTime  @updatedAt
+
+  user   User   @relation(fields: [userId], references: [id], onDelete: Cascade)
+  course Course @relation(fields: [courseId], references: [id], onDelete: Cascade)
+
+  @@unique([userId, courseId])
+  @@index([userId])
+  @@index([courseId])
+}
+
+model OTP {
+  id        String   @id @default(uuid())
+  userId    String
+  otp       String
+  type      OtpType
+  expiresAt DateTime
+  isUsed    Boolean  @default(false)
+  createdAt DateTime @default(now())
+
+  user User @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@index([userId])
+  @@index([expiresAt])
+}
+
+model AuditLog {
+  id        String   @id @default(uuid())
+  userId    String
+  action    String
+  entity    String
+  entityId  String
+  metadata  Json?
+  ipAddress String?
+  userAgent String?
+  createdAt DateTime @default(now())
+
+  user User @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@index([userId])
+  @@index([action])
+  @@index([createdAt])
+}

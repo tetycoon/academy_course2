@@ -1,0 +1,5 @@
+{
+  "extends": "@antony/tsconfig/base.json",
+  "compilerOptions": {},
+  "include": ["src"]
+}

@@ -1,0 +1,153 @@
+# Project Progress
+
+> **Last Updated:** 30 July 2026  
+> **Overall Progress:** 12% ███░░░░░░░░░░░░░░░░░
+
+---
+
+## Phase 1 — Requirement Confirmation [100%] ████████████████████
+
+| Activity | Status | % |
+|----------|--------|---|
+| Business flow confirmation | ✅ Completed | 100% |
+| Data model review | ✅ Completed | 100% |
+| API contract review | ✅ Completed | 100% |
+| Payment flow confirmation | ✅ Completed | 100% |
+| Notification template confirmation | ✅ Completed | 100% |
+| Third-party service setup | 📋 Planned | 0% |
+| UI/UX wireframe review | 📋 Planned | 0% |
+
+**Deliverables:** HLD.md, 14 Module MDs, 7 Phase MDs
+
+---
+
+## Phase 2 — Public Landing Website [20%] ████░░░░░░░░░░░░░░
+
+| Activity | Status | % |
+|----------|--------|---|
+| Course CRUD APIs | ✅ Completed | 100% |
+| CoursePlan CRUD APIs | ✅ Completed | 100% |
+| Trainer CRUD APIs | ✅ Completed | 100% |
+| Auth OTP APIs | ✅ Completed | 100% |
+| Home Page (Hero, Featured, Categories) | 📋 Planned | 0% |
+| Course Listing Page (Search, Filter, Sort) | 📋 Planned | 0% |
+| Course Detail Page (Syllabus, Plans, Trainer) | 📋 Planned | 0% |
+| Enroll OTP Modal | 📋 Planned | 0% |
+| Admin Course Management UI | 📋 Planned | 0% |
+| Admin Plan Management UI | 📋 Planned | 0% |
+| Admin Trainer Management UI | 📋 Planned | 0% |
+| Seed Data (Sample Courses) | ✅ Completed | 100% |
+
+---
+
+## Phase 3 — Admin Panel [5%] █░░░░░░░░░░░░░░░░░░░
+
+| Activity | Status | % |
+|----------|--------|---|
+| Admin Layout (Sidebar, Header, DataTable) | 📋 Planned | 0% |
+| Admin Dashboard (Stats, Charts) | 📋 Planned | 0% |
+| Course Management UI | 📋 Planned | 0% |
+| Customer Management UI | 📋 Planned | 0% |
+| Enrollment Management UI | 📋 Planned | 0% |
+| Trainer Management UI | 📋 Planned | 0% |
+| Batch Management UI | 📋 Planned | 0% |
+| Session Management UI | 📋 Planned | 0% |
+| Video Management UI | 📋 Planned | 0% |
+| Material Management UI | 📋 Planned | 0% |
+| Certificate Management UI | 📋 Planned | 0% |
+| Payment Management UI | 📋 Planned | 0% |
+| Notification Log UI | 📋 Planned | 0% |
+| Backend Admin APIs | ✅ Completed | 100% |
+| Auth Guard Implementation | ✅ Completed | 100% |
+| File Upload Service | 📋 Planned | 0% |
+
+---
+
+## Phase 4 — Customer Portal [5%] █░░░░░░░░░░░░░░░░░░░
+
+| Activity | Status | % |
+|----------|--------|---|
+| Portal Layout (Sidebar, Header) | 📋 Planned | 0% |
+| Email OTP Login Page | ✅ Completed | 100% |
+| Dashboard (Widgets, Stats) | 📋 Planned | 0% |
+| My Courses Page (Progress Bars) | 📋 Planned | 0% |
+| Course Content Page (Tabs) | 📋 Planned | 0% |
+| Video Player + Continue Watching | 📋 Planned | 0% |
+| Materials Download | 📋 Planned | 0% |
+| Available Courses (Re-purchase) | 📋 Planned | 0% |
+| Certificates Page | 📋 Planned | 0% |
+| Profile Page | 📋 Planned | 0% |
+| Notifications Center | 📋 Planned | 0% |
+| Backend Portal APIs | 🏗️ In Progress | 30% |
+
+---
+
+## Phase 5 — Razorpay Integration [0%] ░░░░░░░░░░░░░░░░░░░░
+
+| Activity | Status | % |
+|----------|--------|---|
+| Razorpay SDK Setup | 📋 Planned | 0% |
+| Order Creation API | 📋 Planned | 0% |
+| Payment Verification API | 📋 Planned | 0% |
+| Webhook Handler | 📋 Planned | 0% |
+| Refund API | 📋 Planned | 0% |
+| Checkout Page (OTP → Details → Pay) | 📋 Planned | 0% |
+| Razorpay Checkout Integration | 📋 Planned | 0% |
+| Payment Result Pages | 📋 Planned | 0% |
+
+---
+
+## Phase 6 — Email & WhatsApp Automation [0%] ░░░░░░░░░░░░░░░░░░░░
+
+| Activity | Status | % |
+|----------|--------|---|
+| Redis Queue Setup (Bull) | 📋 Planned | 0% |
+| Email Worker (SendGrid/MailHog) | 📋 Planned | 0% |
+| WhatsApp Worker (Twilio) | 📋 Planned | 0% |
+| Email Templates (9 templates) | 📋 Planned | 0% |
+| WhatsApp Templates (8 messages) | 📋 Planned | 0% |
+| Trigger Integrations (All Modules) | 📋 Planned | 0% |
+| Notification History + Admin View | 📋 Planned | 0% |
+| Frontend Notification UI | 📋 Planned | 0% |
+
+---
+
+## Phase 7 — Testing & Deployment [0%] ░░░░░░░░░░░░░░░░░░░░
+
+| Activity | Status | % |
+|----------|--------|---|
+| E2E Test Flows (Visitor → Certificate) | 📋 Planned | 0% |
+| Functional Testing (All Modules) | 📋 Planned | 0% |
+| Security Testing (OWASP Top 10) | 📋 Planned | 0% |
+| Performance Testing (Load Test) | 📋 Planned | 0% |
+| Responsive Testing | 📋 Planned | 0% |
+| Production Environment Setup | 📋 Planned | 0% |
+| CI/CD Pipeline | 📋 Planned | 0% |
+| UAT & Launch | 📋 Planned | 0% |
+
+---
+
+## Legend
+
+| Icon | Meaning |
+|------|---------|
+| ✅ Completed | Task finished and verified |
+| 🏗️ In Progress | Currently being worked on |
+| 📋 Planned | Documented but not started |
+| ❌ Blocked | Waiting on dependency |
+
+## Quick Stats
+
+| Metric | Value |
+|--------|-------|
+| **Total Phases** | 7 |
+| **Completed Phases** | 1 |
+| **Active Phases** | 3 (Phase 2, 3, 4) |
+| **Planned Phases** | 3 (Phase 5, 6, 7) |
+| **Module Files Created** | 14 / 14 |
+| **Phase Files Created** | 7 / 7 |
+| **API Endpoints Specified** | ~85 |
+| **Database Tables Specified** | 13 |
+| **Frontend Pages Specified** | ~25 |
+| **Email Templates Specified** | 9 |
+| **WhatsApp Templates Specified** | 8 |

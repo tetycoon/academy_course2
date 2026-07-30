@@ -1,0 +1,794 @@
+# =============================================================================
+# Antony Online Course Learning & Certification Platform — Project Overview
+# =============================================================================
+# This file is the single source of truth for the entire project.
+# AI agents (opencode) should read this file first to understand the full
+# architecture, modules, phases, database schema, API endpoints, frontend
+# structure, business rules, and file paths.
+# =============================================================================
+
+project:
+  name: "Antony Online Course Learning & Certification Platform"
+  description: >
+    A production-ready online course platform with live/recorded sessions,
+    Razorpay payment integration, Email OTP authentication, trainer assignment,
+    slot/batch management, automated notifications (Email + WhatsApp), and
+    certificate delivery with public verification.
+  version: "1.0.0"
+  status: "In Development"
+  overall_progress_percent: 12
+
+  business_rules:
+    - "Unpaid visitors are NEVER stored in the Customer table"
+    - "Customer record created ONLY after successful Razorpay payment"
+    - "Course access is locked until enrollment is confirmed post-payment"
+    - "Certificate issued only after course completion (admin-marked)"
+    - "Authentication is Email OTP only — no passwords"
+    - "Existing customers buying new courses skip OTP verification"
+    - "Trainers have no portal or login — managed by admin only"
+
+# =============================================================================
+# TECH STACK
+# =============================================================================
+tech_stack:
+  monorepo:
+    manager: "pnpm 9"
+    orchestrator: "Turborepo 2"
+    workspace_patterns: ["apps/*", "packages/*"]
+
+  frontend:
+    framework: "React 19"
+    bundler: "Vite 6"
+    routing: "React Router 7 (lazy loaded)"
+    server_state: "TanStack React Query 5"
+    client_state: "Zustand 5"
+    http: "Axios 1"
+    styling: "CSS Modules / Tailwind CSS"
+
+  backend:
+    framework: "NestJS 10"
+    runtime: "Node.js 20"
+    language: "TypeScript 5 (strict mode)"
+    orm: "Prisma 5"
+    api_docs: "Swagger (OpenAPI)"
+    validation: "class-validator + class-transformer"
+
+  database:
+    primary: "PostgreSQL 16"
+    cache: "Redis 7"
+    queue: "Bull/BullMQ (Redis-backed)"
+
+  infrastructure:
+    container: "Docker + Docker Compose"
+    reverse_proxy: "Nginx"
+    deployment: "AWS Lightsail / VPS"
+    ci_cd: "GitHub Actions"
+
+  external_integrations:
+    payments: "Razorpay"
+    email: "SendGrid (prod) / MailHog (dev)"
+    whatsapp: "Twilio WhatsApp Business API"
+    storage: "AWS S3 / DigitalOcean Spaces"
+    meetings: "Zoom / Google Meet / Teams (manual links)"
+
+# =============================================================================
+# DIRECTORY STRUCTURE
+# =============================================================================
+directory_structure:
+  root: "C:\\Users\\Admin\\Desktop\\Mainproject\\Antony online course software"
+
+  key_paths:
+    hld: "Devlopment and operation\\HLD.md"
+    progress: "Devlopment and operation\\knowledge\\Progress.md"
+    session_log: "Devlopment and operation\\knowledge\\Session.md"
+    project_yml: "Devlopment and operation\\knowledge\\project.yml"
+
+    modules_dir: "Devlopment and operation\\modules\\"
+    phases_dir: "Devlopment and operation\\phases\\"
+    knowledge_dir: "Devlopment and operation\\knowledge\\"
+
+    ai_docs_dir: ".ai\\"
+    prisma_schema: "prisma\\schema.prisma"
+    prisma_seed: "prisma\\seed.ts"
+
+    api_src: "apps\\api\\src\\"
+    web_src: "apps\\web\\src\\"
+
+    docker_compose_dev: "infrastructure\\compose\\docker-compose.dev.yml"
+    docker_compose_prod: "infrastructure\\compose\\docker-compose.prod.yml"
+    api_dockerfile: "infrastructure\\docker\\api.Dockerfile"
+    web_dockerfile: "infrastructure\\docker\\web.Dockerfile"
+    nginx_conf: "infrastructure\\nginx\\nginx.conf"
+
+# =============================================================================
+# MODULES (14 total)
+# =============================================================================
+modules:
+  - id: 1
+    name: "Auth"
+    file: "01-Auth-Module.md"
+    purpose: "Email OTP authentication, JWT access/refresh tokens"
+    tables: ["OTPSession"]
+    endpoints: 4
+
+  - id: 2
+    name: "Customers"
+    file: "02-Customers-Module.md"
+    purpose: "Paid customer records (created only post-payment)"
+    tables: ["Customer"]
+    endpoints: 5
+
+  - id: 3
+    name: "Courses"
+    file: "03-Courses-Module.md"
+    purpose: "Course CRUD, publish/unpublish, syllabus builder"
+    tables: ["Course"]
+    endpoints: 10
+
+  - id: 4
+    name: "CoursePlans"
+    file: "04-CoursePlans-Module.md"
+    purpose: "Pricing plans per course (Basic/Standard/Premium)"
+    tables: ["CoursePlan"]
+    endpoints: 5
+
+  - id: 5
+    name: "Enrollments"
+    file: "05-Enrollments-Module.md"
+    purpose: "Enrollment tracking, progress, trainer/batch assignment"
+    tables: ["Enrollment"]
+    endpoints: 8
+
+  - id: 6
+    name: "Payments"
+    file: "06-Payments-Module.md"
+    purpose: "Razorpay order/verify/refund, signature validation"
+    tables: ["Payment"]
+    endpoints: 7
+
+  - id: 7
+    name: "Trainers"
+    file: "07-Trainers-Module.md"
+    purpose: "Trainer profiles (no portal — admin managed)"
+    tables: ["Trainer"]
+    endpoints: 5
+
+  - id: 8
+    name: "Batches"
+    file: "08-Batches-Module.md"
+    purpose: "Batch/slot management, customer assignment"
+    tables: ["Batch"]
+    endpoints: 6
+
+  - id: 9
+    name: "Sessions"
+    file: "09-Sessions-Module.md"
+    purpose: "Live session scheduling, join links, reminders"
+    tables: ["Session"]
+    endpoints: 7
+
+  - id: 10
+    name: "RecordedVideos"
+    file: "10-RecordedVideos-Module.md"
+    purpose: "Video upload, module organization, watch progress"
+    tables: ["RecordedVideo"]
+    endpoints: 6
+
+  - id: 11
+    name: "Materials"
+    file: "11-Materials-Module.md"
+    purpose: "Downloadable PDFs and resources per course"
+    tables: ["Material"]
+    endpoints: 5
+
+  - id: 12
+    name: "Certificates"
+    file: "12-Certificates-Module.md"
+    purpose: "Certificate generation, PDF, public verification"
+    tables: ["Certificate"]
+    endpoints: 7
+
+  - id: 13
+    name: "Notifications"
+    file: "13-Notifications-Module.md"
+    purpose: "Email + WhatsApp automation, queue, history"
+    tables: ["Notification"]
+    endpoints: 4
+
+  - id: 14
+    name: "Analytics"
+    file: "14-Analytics-Module.md"
+    purpose: "Admin dashboard stats, revenue, trends"
+    tables: []
+    endpoints: 6
+
+# =============================================================================
+# PHASES (7 total)
+# =============================================================================
+phases:
+  - id: 1
+    name: "Requirement Confirmation"
+    file: "Phase-01-Requirement-Confirmation.md"
+    duration_days: "3-5"
+    progress_percent: 100
+    status: "completed"
+    modules_involved: [1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14]
+
+  - id: 2
+    name: "Public Landing Website"
+    file: "Phase-02-Public-Landing-Website.md"
+    duration_days: "10-14"
+    progress_percent: 20
+    status: "in_progress"
+    modules_involved: [1, 3, 4, 7, 10]
+
+  - id: 3
+    name: "Admin Panel"
+    file: "Phase-03-Admin-Panel.md"
+    duration_days: "14-21"
+    progress_percent: 5
+    status: "in_progress"
+    modules_involved: [1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14]
+
+  - id: 4
+    name: "Customer Portal"
+    file: "Phase-04-Customer-Portal.md"
+    duration_days: "14-18"
+    progress_percent: 5
+    status: "in_progress"
+    modules_involved: [1, 2, 3, 4, 5, 8, 9, 10, 11, 12, 13]
+
+  - id: 5
+    name: "Razorpay Integration"
+    file: "Phase-05-Razorpay-Integration.md"
+    duration_days: "7-10"
+    progress_percent: 0
+    status: "planned"
+    modules_involved: [2, 3, 4, 5, 6, 13]
+
+  - id: 6
+    name: "Email & WhatsApp Automation"
+    file: "Phase-06-Email-WhatsApp-Automation.md"
+    duration_days: "7-10"
+    progress_percent: 0
+    status: "planned"
+    modules_involved: [1, 3, 5, 6, 9, 12, 13]
+
+  - id: 7
+    name: "Testing & Deployment"
+    file: "Phase-07-Testing-Deployment.md"
+    duration_days: "10-14"
+    progress_percent: 0
+    status: "planned"
+    modules_involved: [1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14]
+
+# =============================================================================
+# DATABASE SCHEMA (13 tables)
+# =============================================================================
+database:
+  provider: "postgresql"
+  version: 16
+  orm: "prisma"
+
+  tables:
+    - name: "Customer"
+      description: "Paid customer records — created ONLY after successful payment"
+      key_fields:
+        - "id (UUID, PK)"
+        - "name (String)"
+        - "email (String, UNIQUE)"
+        - "mobile (String?)"
+        - "city (String?)"
+        - "state (String?)"
+        - "createdAt (DateTime)"
+        - "lastLoginAt (DateTime?)"
+      indexes: ["email", "mobile", "createdAt"]
+
+    - name: "Course"
+      description: "Course content — syllabus stored as JSON"
+      key_fields:
+        - "id (UUID, PK)"
+        - "title (String)"
+        - "slug (String, UNIQUE)"
+        - "description (String?)"
+        - "banner (String?)"
+        - "duration (String?)"
+        - "syllabus (Json?)"
+        - "benefits (Json?)"
+        - "status (String: draft/published/archived)"
+        - "deletedAt (DateTime?)"
+      indexes: ["status", "slug", "createdAt"]
+
+    - name: "CoursePlan"
+      description: "Pricing plans per course"
+      key_fields:
+        - "id (UUID, PK)"
+        - "courseId (FK → Course)"
+        - "planName (String: Basic/Standard/Premium)"
+        - "price (Decimal)"
+        - "duration (String?)"
+        - "features (Json?)"
+        - "validity (Int? — days)"
+        - "certAvailable (Boolean)"
+      indexes: ["courseId"]
+      constraints: ["UNIQUE(courseId, planName)"]
+
+    - name: "Enrollment"
+      description: "Links customer to course with progress tracking"
+      key_fields:
+        - "id (UUID, PK)"
+        - "customerId (FK → Customer)"
+        - "courseId (FK → Course)"
+        - "planId (FK → CoursePlan?)"
+        - "trainerId (FK → Trainer?)"
+        - "batchId (FK → Batch?)"
+        - "status (String: active/completed/cancelled)"
+        - "progress (Int: 0-100)"
+        - "enrolledAt (DateTime)"
+        - "completedAt (DateTime?)"
+      indexes: ["customerId", "courseId", "status", "trainerId"]
+      constraints: ["UNIQUE(customerId, courseId)"]
+
+    - name: "Payment"
+      description: "Razorpay payment records"
+      key_fields:
+        - "id (UUID, PK)"
+        - "customerId (FK → Customer?)"
+        - "enrollmentId (FK → Enrollment?)"
+        - "razorpayOrderId (String, UNIQUE)"
+        - "razorpayPaymentId (String, UNIQUE)"
+        - "amount (Decimal)"
+        - "currency (String: INR)"
+        - "status (String: created/captured/failed/refunded)"
+        - "paidAt (DateTime)"
+        - "refundedAt (DateTime?)"
+      indexes: ["customerId", "razorpayOrderId", "status", "paidAt"]
+
+    - name: "Trainer"
+      description: "Trainer profiles managed by admin"
+      key_fields:
+        - "id (UUID, PK)"
+        - "name (String)"
+        - "qualification (String?)"
+        - "experience (String?)"
+        - "specialization (String?)"
+        - "bio (String?)"
+        - "image (String?)"
+        - "deletedAt (DateTime?)"
+      indexes: ["name"]
+
+    - name: "Batch"
+      description: "Course batches with assigned trainer and slot timing"
+      key_fields:
+        - "id (UUID, PK)"
+        - "name (String)"
+        - "courseId (FK → Course?)"
+        - "trainerId (FK → Trainer?)"
+        - "slotTime (String?)"
+        - "meetingLink (String?)"
+        - "startDate (DateTime?)"
+        - "endDate (DateTime?)"
+      indexes: ["trainerId", "courseId"]
+
+    - name: "Session"
+      description: "Live classroom sessions with meeting links"
+      key_fields:
+        - "id (UUID, PK)"
+        - "courseId (FK → Course)"
+        - "trainerId (FK → Trainer?)"
+        - "batchId (FK → Batch?)"
+        - "title (String)"
+        - "meetingLink (String)"
+        - "scheduledAt (DateTime)"
+        - "duration (Int? — minutes)"
+        - "status (String: scheduled/live/completed/cancelled)"
+      indexes: ["courseId", "scheduledAt", "status", "trainerId", "batchId"]
+
+    - name: "RecordedVideo"
+      description: "Recorded video content organized by module"
+      key_fields:
+        - "id (UUID, PK)"
+        - "courseId (FK → Course)"
+        - "moduleName (String?)"
+        - "title (String)"
+        - "videoUrl (String)"
+        - "duration (String?)"
+        - "order (Int)"
+        - "isFree (Boolean)"
+      indexes: ["courseId", "order"]
+
+    - name: "Material"
+      description: "Downloadable learning materials (PDFs, docs, links)"
+      key_fields:
+        - "id (UUID, PK)"
+        - "courseId (FK → Course)"
+        - "title (String)"
+        - "fileUrl (String)"
+        - "type (String?: pdf/doc/link/zip)"
+        - "fileSize (Int? — bytes)"
+        - "order (Int)"
+      indexes: ["courseId", "order"]
+
+    - name: "Certificate"
+      description: "Course completion certificates with public verification"
+      key_fields:
+        - "id (UUID, PK)"
+        - "customerId (FK → Customer)"
+        - "courseId (FK → Course)"
+        - "enrollmentId (FK → Enrollment?)"
+        - "certificateId (String, UNIQUE — format: ANT-YYYY-NNNN)"
+        - "certificateUrl (String?)"
+        - "issuedAt (DateTime)"
+        - "status (String: generated/sent/revoked)"
+      indexes: ["customerId", "certificateId", "status"]
+
+    - name: "Notification"
+      description: "Notification history (email, WhatsApp, in-app)"
+      key_fields:
+        - "id (UUID, PK)"
+        - "customerId (FK → Customer)"
+        - "type (String: otp/payment/enrollment/session/certificate/new_course)"
+        - "channel (String: email/whatsapp/in_app)"
+        - "title (String)"
+        - "message (String?)"
+        - "status (String: pending/sent/failed)"
+        - "sentAt (DateTime?)"
+        - "readAt (DateTime?)"
+      indexes: ["customerId", "status", "type", "createdAt"]
+
+    - name: "OTPSession"
+      description: "Temporary OTP storage — auto-expired, never linked to Customer"
+      key_fields:
+        - "id (UUID, PK)"
+        - "email (String)"
+        - "otpHash (String)"
+        - "expiresAt (DateTime — 5 min TTL)"
+        - "verifiedAt (DateTime?)"
+      indexes: ["email", "expiresAt"]
+
+# =============================================================================
+# API ENDPOINTS SUMMARY (~85 total)
+# =============================================================================
+api_endpoints:
+  auth:
+    - "POST /api/auth/send-otp"           # Public — send OTP email
+    - "POST /api/auth/verify-otp"         # Public — verify OTP, issue JWT
+    - "POST /api/auth/refresh"            # Cookie — refresh access token
+    - "POST /api/auth/logout"             # JWT — invalidate refresh token
+
+  customers:
+    - "GET /api/customers"                # Admin — list paid customers
+    - "GET /api/customers/:id"            # Admin — customer detail
+    - "PATCH /api/customers/:id"          # Admin — update customer
+    - "GET /api/customers/me"             # JWT — own profile
+    - "PATCH /api/customers/me"           # JWT — update own profile
+
+  courses:
+    - "GET /api/courses"                  # Public — list published
+    - "GET /api/courses/featured"         # Public — featured courses
+    - "GET /api/courses/popular"          # Public — popular courses
+    - "GET /api/courses/new"              # Public — newest courses
+    - "GET /api/courses/:slug"            # Public — course detail
+    - "POST /api/courses"                 # Admin — create
+    - "PATCH /api/courses/:id"            # Admin — update
+    - "DELETE /api/courses/:id"           # Admin — soft delete
+    - "PATCH /api/courses/:id/publish"    # Admin — toggle publish
+
+  course_plans:
+    - "GET /api/courses/:courseId/plans"   # Public — plans for course
+    - "GET /api/plans/:id"                # Public — plan detail
+    - "POST /api/courses/:courseId/plans" # Admin — create plan
+    - "PATCH /api/plans/:id"              # Admin — update plan
+    - "DELETE /api/plans/:id"             # Admin — delete plan
+
+  enrollments:
+    - "POST /api/enrollments"             # System — create after payment
+    - "GET /api/enrollments"              # Admin — list all
+    - "GET /api/enrollments/my"           # JWT — own enrollments
+    - "GET /api/enrollments/:id"          # Mixed — enrollment detail
+    - "PATCH /api/enrollments/:id/trainer" # Admin — assign trainer
+    - "PATCH /api/enrollments/:id/batch"  # Admin — assign batch
+    - "PATCH /api/enrollments/:id/progress" # Admin — update progress
+    - "PATCH /api/enrollments/:id/complete" # Admin — mark complete
+
+  payments:
+    - "POST /api/payments/create-order"   # JWT — create Razorpay order
+    - "POST /api/payments/verify"         # JWT — verify payment
+    - "POST /api/payments/webhook"        # Webhook — Razorpay events
+    - "GET /api/payments"                 # Admin — list all
+    - "GET /api/payments/my"              # JWT — own payments
+    - "GET /api/payments/:id"             # Mixed — payment detail
+    - "POST /api/payments/:id/refund"     # Admin — process refund
+
+  trainers:
+    - "GET /api/trainers"                 # Public — list all
+    - "GET /api/trainers/:id"             # Public — trainer detail
+    - "POST /api/trainers"                # Admin — create
+    - "PATCH /api/trainers/:id"           # Admin — update
+    - "DELETE /api/trainers/:id"          # Admin — delete
+
+  batches:
+    - "GET /api/batches"                  # Admin — list all
+    - "GET /api/batches/:id"              # Admin — batch detail
+    - "POST /api/batches"                 # Admin — create
+    - "PATCH /api/batches/:id"            # Admin — update
+    - "DELETE /api/batches/:id"           # Admin — delete
+    - "POST /api/batches/:id/assign"      # Admin — assign customers
+
+  sessions:
+    - "POST /api/sessions"                # Admin — create
+    - "GET /api/sessions"                 # Admin — list all
+    - "GET /api/sessions/upcoming"        # JWT — upcoming for customer
+    - "GET /api/sessions/course/:courseId" # Mixed — course sessions
+    - "GET /api/sessions/:id"             # Mixed — session detail
+    - "PATCH /api/sessions/:id"           # Admin — update
+    - "DELETE /api/sessions/:id"          # Admin — delete
+    - "POST /api/sessions/:id/remind"     # Admin — send reminder
+
+  recorded_videos:
+    - "POST /api/recorded-videos"         # Admin — create
+    - "GET /api/recorded-videos/course/:courseId" # Enrollment — list
+    - "GET /api/recorded-videos/:id"      # Enrollment — detail
+    - "PATCH /api/recorded-videos/:id"    # Admin — update
+    - "DELETE /api/recorded-videos/:id"   # Admin — delete
+    - "POST /api/recorded-videos/:id/progress" # JWT — save progress
+    - "GET /api/recorded-videos/continue-watching" # JWT — resume data
+
+  materials:
+    - "POST /api/materials"               # Admin — upload
+    - "GET /api/materials/course/:courseId" # Enrollment — list
+    - "GET /api/materials/:id/download"   # Enrollment — download URL
+    - "PATCH /api/materials/:id"          # Admin — update
+    - "DELETE /api/materials/:id"         # Admin — delete
+
+  certificates:
+    - "POST /api/certificates"            # Admin — generate
+    - "GET /api/certificates"             # JWT — my certificates
+    - "GET /api/certificates/:id"         # JWT — certificate detail
+    - "GET /api/certificates/verify/:certId" # Public — verify
+    - "GET /api/certificates/:id/download" # JWT — download PDF
+    - "POST /api/certificates/:id/send"   # Admin — re-send
+    - "PATCH /api/certificates/:id/revoke" # Admin — revoke
+
+  notifications:
+    - "POST /api/notifications/send"      # Admin — manual send
+    - "GET /api/notifications"            # JWT — my notifications
+    - "GET /api/notifications/admin"      # Admin — all notifications
+    - "PATCH /api/notifications/:id/read" # JWT — mark as read
+
+  analytics:
+    - "GET /api/analytics/dashboard"      # Admin — dashboard stats
+    - "GET /api/analytics/revenue"        # Admin — revenue report
+    - "GET /api/analytics/enrollments"    # Admin — enrollment trends
+    - "GET /api/analytics/courses"        # Admin — course performance
+    - "GET /api/analytics/customers"      # Admin — customer growth
+    - "GET /api/analytics/payments"       # Admin — payment stats
+
+# =============================================================================
+# FRONTEND PAGES (~25 pages)
+# =============================================================================
+frontend_pages:
+  landing:
+    - "/"                    # Home — hero, featured, popular, categories, trainers, testimonials, FAQ
+    - "/courses"             # Course Listing — search, filter, sort, pagination
+    - "/courses/:slug"       # Course Detail — banner, syllabus, plans, trainer, enroll CTA
+
+  enrollment:
+    - "/enroll/:courseId"    # Checkout — OTP → details → Razorpay payment
+    - "/payment/success"     # Payment Success — confirmation, next steps
+    - "/payment/failed"      # Payment Failed — error, retry
+    - "/payment/cancelled"   # Payment Cancelled — return to course
+
+  portal:
+    - "/login"               # Login — email OTP authentication
+    - "/dashboard"           # Dashboard — widgets, stats, quick actions
+    - "/my-courses"          # My Courses — enrolled courses with progress
+    - "/my-courses/:id"      # Course Content — live/recorded/materials tabs
+    - "/my-courses/:id/videos/:videoId" # Video Player
+    - "/available-courses"   # Available Courses — browse and purchase
+    - "/dashboard/certificates"  # My Certificates
+    - "/dashboard/payments"  # Payment History
+    - "/dashboard/profile"   # Profile — view/edit details
+    - "/dashboard/notifications" # Notification Center
+
+  admin:
+    - "/admin"               # Admin Dashboard — stats, charts, activity
+    - "/admin/courses"       # Course Management — list, create, edit
+    - "/admin/courses/:id"   # Course Detail — plans, videos, materials
+    - "/admin/customers"     # Customer Management — search, filter
+    - "/admin/customers/:id" # Customer Detail — enrollments, payments
+    - "/admin/enrollments"   # Enrollment Management
+    - "/admin/enrollments/:id" # Enrollment Detail
+    - "/admin/trainers"      # Trainer Management
+    - "/admin/batches"       # Batch Management
+    - "/admin/sessions"      # Session Management
+    - "/admin/payments"      # Payment Management
+    - "/admin/certificates"  # Certificate Management
+    - "/admin/notifications" # Notification Log
+
+  public:
+    - "/certificates/verify/:certId"  # Certificate Verification
+
+# =============================================================================
+# AUTHENTICATION & AUTHORIZATION
+# =============================================================================
+auth:
+  method: "Email OTP (no passwords)"
+  token_strategy:
+    access_token:
+      type: "JWT (HS256)"
+      ttl: "15 minutes"
+      storage: "Memory (Zustand)"
+    refresh_token:
+      type: "JWT (HS256)"
+      ttl: "7 days"
+      storage: "httpOnly cookie + Redis"
+
+  guards:
+    - name: "JwtAuthGuard"
+      scope: "Global (except @Public())"
+      logic: "Extract Bearer token → verify → attach req.user"
+    - name: "AdminGuard"
+      scope: "Admin routes"
+      logic: "Check req.user.role === 'admin'"
+    - name: "EnrollmentGuard"
+      scope: "Course content routes"
+      logic: "Check customer has active/completed enrollment for courseId"
+
+  roles:
+    - "admin"
+    - "customer"
+
+# =============================================================================
+# PAYMENT FLOW
+# =============================================================================
+payment:
+  provider: "Razorpay"
+  flow: |
+    1. Customer selects course + plan
+    2. POST /api/payments/create-order → Razorpay order created
+    3. Frontend launches Razorpay Checkout
+    4. Customer completes payment
+    5. POST /api/payments/verify → HMAC signature verification
+    6. If valid: Customer created (if new) + Enrollment created + Course unlocked
+    7. If invalid: Payment marked as failed
+    8. Webhook handles payment.captured/failed/refunded events
+  signature_algorithm: "HMAC SHA-256"
+  key_field: "RAZORPAY_KEY_SECRET"
+
+# =============================================================================
+# NOTIFICATION CHANNELS
+# =============================================================================
+notifications:
+  email:
+    provider: "SendGrid (prod) / MailHog (dev)"
+    templates:
+      - "OTP Email"
+      - "Payment Success"
+      - "Enrollment Confirmation"
+      - "Trainer Assigned"
+      - "Slot Assigned"
+      - "Session Reminder (1h before)"
+      - "Course Completed"
+      - "Certificate Issued (PDF attachment)"
+      - "New Course Launch"
+
+  whatsapp:
+    provider: "Twilio WhatsApp Business API"
+    templates:
+      - "Payment Success"
+      - "Enrollment Confirmation"
+      - "Trainer Assigned"
+      - "Slot Assigned"
+      - "Session Reminder"
+      - "Course Completed"
+      - "Certificate Ready"
+      - "New Course Launch"
+
+  queue:
+    technology: "Bull/BullMQ (Redis)"
+    workers: ["EmailWorker", "WhatsAppWorker"]
+    retry: "3 attempts with exponential backoff"
+
+# =============================================================================
+# AI DOCUMENTATION (.ai/ directory)
+# =============================================================================
+ai_documentation:
+  directory: ".ai\\"
+  files:
+    - "README.md"              # Entry point & index
+    - "AGENTS.md"              # Master AI agent instructions (~594 lines)
+    - "AI_RULES.md"            # AI thinking & behavior rules (~957 lines)
+    - "AI_WORKFLOW.md"         # Step-by-step AI workflow (~548 lines)
+    - "AI_CHECKLIST.md"        # Pre/post coding checklists
+    - "ARCHITECTURE.md"        # System architecture
+    - "PROJECT_STRUCTURE.md"   # Complete folder tree
+    - "MONOREPO_RULES.md"      # Monorepo conventions
+    - "REACT_RULES.md"         # React 19 rules (~1131 lines)
+    - "NEST_RULES.md"          # NestJS 10 rules (~1143 lines)
+    - "TYPESCRIPT_RULES.md"    # TypeScript strict rules
+    - "PRISMA_RULES.md"        # Prisma ORM rules
+    - "POSTGRES_RULES.md"      # PostgreSQL rules
+    - "REDIS_RULES.md"         # Redis rules
+    - "DOCKER_RULES.md"        # Docker rules
+    - "DOCKER_COMPOSE_RULES.md" # Compose rules
+    - "MAILHOG_RULES.md"       # MailHog rules
+    - "API_RULES.md"           # API design standards
+    - "DATABASE_RULES.md"      # Database management
+    - "AUTH_RULES.md"          # Authentication & authorization
+    - "SECURITY_RULES.md"      # Security best practices (~1379 lines)
+    - "SOLID_DRY.md"           # SOLID, DRY, KISS, YAGNI
+    - "CLEAN_CODE.md"          # Clean code practices
+    - "DESIGN_PATTERNS.md"     # Design patterns used
+    - "PERFORMANCE.md"         # Performance optimization
+    - "ERROR_HANDLING.md"      # Error handling strategy
+    - "GIT_RULES.md"           # Git workflow
+    - "COMMIT_RULES.md"        # Conventional commits
+    - "BRANCHING.md"           # Branching strategy
+    - "TESTING_RULES.md"       # Testing strategy
+    - "DOCUMENTATION_RULES.md" # Documentation standards
+    - "DEPLOYMENT_RULES.md"    # Deployment procedures (~1310 lines)
+    - "REVIEW_CHECKLIST.md"    # Code review checklist
+    - "CODING_CHECKLIST.md"    # Pre-submission checklist
+    - "PROMPTS.md"             # Reusable AI prompts (~705 lines)
+
+# =============================================================================
+# DEVELOPMENT & DEPLOYMENT
+# =============================================================================
+environment:
+  development:
+    description: "Local development — apps on host, infra in Docker"
+    api_url: "http://localhost:4000"
+    web_url: "http://localhost:3000"
+    mailhog_ui: "http://localhost:8025"
+    services:
+      postgres: "localhost:5432"
+      redis: "localhost:6379"
+      mailhog_smtp: "localhost:1025"
+    docker_compose: "docker compose -p antony -f infrastructure/compose/docker-compose.dev.yml up -d"
+    run_command: "turbo dev"
+
+  production:
+    description: "Dockerized — all services in containers behind Nginx"
+    api_port: 4000
+    web_port: 3000 (internal) / 80,443 (via Nginx)
+    services:
+      postgres: "postgres:5432 (internal)"
+      redis: "redis:6379 (internal)"
+    docker_compose: "docker compose -p antony -f infrastructure/compose/docker-compose.prod.yml up -d"
+    dockerfiles:
+      api: "infrastructure/docker/api.Dockerfile"
+      web: "infrastructure/docker/web.Dockerfile"
+    nginx: "infrastructure/nginx/nginx.conf"
+
+commands:
+  install: "pnpm install"
+  dev: "turbo dev"
+  build: "turbo build"
+  lint: "turbo lint"
+  typecheck: "turbo typecheck"
+  docker_up: "docker compose -p antony -f infrastructure/compose/docker-compose.dev.yml up -d"
+  docker_down: "docker compose -p antony -f infrastructure/compose/docker-compose.dev.yml down"
+  prisma_generate: "pnpm --filter @antony/api prisma:generate"
+  prisma_migrate: "pnpm --filter @antony/api prisma:migrate:dev"
+  prisma_push: "pnpm --filter @antony/api prisma:push"
+  prisma_seed: "pnpm --filter @antony/api prisma:seed"
+  prisma_studio: "pnpm --filter @antony/api prisma:studio"
+
+# =============================================================================
+# SESSIONS LOG
+# =============================================================================
+sessions:
+  - session: 1
+    date: "2026-07-30"
+    description: "Initial project architecture — HLD, modules, phases, knowledge files"
+    files_created:
+      - "Devlopment and operation/HLD.md"
+      - "Devlopment and operation/modules/*.md (14 files)"
+      - "Devlopment and operation/phases/*.md (7 files)"
+      - "Devlopment and operation/knowledge/Progress.md"
+      - "Devlopment and operation/knowledge/Session.md"
+      - "Devlopment and operation/knowledge/project.yml"
+      - ".ai/ARCHITECTURE.md (expanded)"
+      - ".ai/PROJECT_STRUCTURE.md (expanded)"
+      - ".ai/MONOREPO_RULES.md (expanded)"
