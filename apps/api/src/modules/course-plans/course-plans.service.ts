@@ -1,0 +1,112 @@
+import {
+  Injectable,
+  NotFoundException,
+  ConflictException,
+  Logger,
+} from '@nestjs/common';
+import { Prisma } from '@prisma/client';
+import { PrismaService } from '../../prisma/prisma.service';
+import { CreateCoursePlanDto } from './dto/create-course-plan.dto';
+import { UpdateCoursePlanDto } from './dto/update-course-plan.dto';
+
+@Injectable()
+export class CoursePlansService {
+  private readonly logger = new Logger(CoursePlansService.name);
+
+  constructor(private prismaService: PrismaService) {}
+
+  async create(dto: CreateCoursePlanDto) {
+    const course = await this.prismaService.course.findUnique({
+      where: { id: dto.courseId },
+    });
+
+    if (!course || course.deletedAt) {
+      throw new NotFoundException('Course not found');
+    }
+
+    const existing = await this.prismaService.coursePlan.findUnique({
+      where: {
+        courseId_planName: {
+          courseId: dto.courseId,
+          planName: dto.planName,
+        },
+      },
+    });
+
+    if (existing) {
+      throw new ConflictException('A plan with this name already exists for the course');
+    }
+
+    const plan = await this.prismaService.coursePlan.create({
+      data: {
+        courseId: dto.courseId,
+        planName: dto.planName,
+        price: dto.price,
+        duration: dto.duration,
+        features: dto.features as Prisma.InputJsonValue | undefined,
+        validity: dto.validity,
+        certAvailable: dto.certAvailable ?? true,
+      },
+    });
+
+    this.logger.log(`Course plan created: ${plan.planName}`);
+    return plan;
+  }
+
+  async findByCourse(courseId: string) {
+    const course = await this.prismaService.course.findUnique({
+      where: { id: courseId },
+    });
+
+    if (!course || course.deletedAt) {
+      throw new NotFoundException('Course not found');
+    }
+
+    const plans = await this.prismaService.coursePlan.findMany({
+      where: { courseId },
+      orderBy: { price: 'asc' },
+    });
+
+    return plans;
+  }
+
+  async update(id: string, dto: UpdateCoursePlanDto) {
+    await this.ensureExists(id);
+
+    const updated = await this.prismaService.coursePlan.update({
+      where: { id },
+      data: {
+        planName: dto.planName,
+        price: dto.price,
+        duration: dto.duration,
+        features: dto.features as Prisma.InputJsonValue | undefined,
+        validity: dto.validity,
+        certAvailable: dto.certAvailable,
+      },
+    });
+
+    this.logger.log(`Course plan updated: ${updated.planName}`);
+    return updated;
+  }
+
+  async remove(id: string) {
+    await this.ensureExists(id);
+
+    await this.prismaService.coursePlan.delete({ where: { id } });
+
+    this.logger.log(`Course plan deleted: ${id}`);
+    return { message: 'Course plan deleted successfully' };
+  }
+
+  private async ensureExists(id: string) {
+    const plan = await this.prismaService.coursePlan.findUnique({
+      where: { id },
+    });
+
+    if (!plan) {
+      throw new NotFoundException('Course plan not found');
+    }
+
+    return plan;
+  }
+}

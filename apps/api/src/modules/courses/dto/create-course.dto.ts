@@ -1,97 +1,80 @@
 import {
   IsString,
-  IsNumber,
   IsOptional,
-  IsEnum,
-  Min,
-  Max,
   MinLength,
   MaxLength,
   IsBoolean,
+  IsInt,
+  IsEnum,
+  IsObject,
+  IsArray,
   IsUUID,
 } from 'class-validator';
 import { ApiProperty, ApiPropertyOptional } from '@nestjs/swagger';
-
-export enum CourseLevelEnum {
-  BEGINNER = 'BEGINNER',
-  INTERMEDIATE = 'INTERMEDIATE',
-  ADVANCED = 'ADVANCED',
-  ALL_LEVELS = 'ALL_LEVELS',
-}
-
-export enum CourseStatusEnum {
-  DRAFT = 'DRAFT',
-  PUBLISHED = 'PUBLISHED',
-  ARCHIVED = 'ARCHIVED',
-}
+import { CourseStatus } from '@prisma/client';
 
 export class CreateCourseDto {
-  @ApiProperty({ example: 'Learn NestJS from Scratch' })
+  @ApiProperty({ example: 'Complete Web Development Bootcamp' })
   @IsString()
   @MinLength(3)
   @MaxLength(200)
   title: string;
 
-  @ApiProperty({ example: 'A comprehensive course on NestJS framework...' })
-  @IsString()
-  @MinLength(20)
-  @MaxLength(5000)
-  description: string;
-
-  @ApiPropertyOptional({ example: 'Learn NestJS, TypeScript, and more' })
+  @ApiPropertyOptional({ example: 'complete-web-development-bootcamp' })
   @IsOptional()
   @IsString()
-  @MaxLength(500)
-  shortDescription?: string;
+  slug?: string;
 
-  @ApiProperty({ example: 49.99 })
-  @IsNumber({ maxDecimalPlaces: 2 })
-  @Min(0)
-  price: number;
-
-  @ApiPropertyOptional({ example: 29.99 })
-  @IsOptional()
-  @IsNumber({ maxDecimalPlaces: 2 })
-  @Min(0)
-  discountPrice?: number;
-
-  @ApiPropertyOptional({ example: 'https://example.com/thumbnail.jpg' })
+  @ApiPropertyOptional({ example: 'Master HTML, CSS, JS and React...' })
   @IsOptional()
   @IsString()
-  thumbnail?: string;
+  @MaxLength(2000)
+  description?: string;
 
-  @ApiPropertyOptional({ example: 'https://example.com/preview.mp4' })
+  @ApiPropertyOptional({ example: 'https://example.com/banner.jpg' })
   @IsOptional()
   @IsString()
-  previewVideo?: string;
+  banner?: string;
 
-  @ApiPropertyOptional({ example: 'https://example.com/promo.mp4' })
+  @ApiPropertyOptional({ example: '12 weeks' })
   @IsOptional()
   @IsString()
-  promoVideo?: string;
+  duration?: string;
 
-  @ApiPropertyOptional({ enum: CourseLevelEnum, default: CourseLevelEnum.BEGINNER })
+  @ApiPropertyOptional({
+    example: { modules: ['HTML & CSS', 'JavaScript', 'React'] },
+  })
   @IsOptional()
-  @IsEnum(CourseLevelEnum)
-  level?: CourseLevelEnum;
+  @IsObject()
+  syllabus?: Record<string, unknown>;
 
-  @ApiPropertyOptional({ example: 40 })
+  @ApiPropertyOptional({ example: ['Certificate included', 'Lifetime access'] })
   @IsOptional()
-  @IsNumber()
-  @Min(0)
-  duration?: number;
+  @IsArray()
+  benefits?: string[];
 
-  @ApiPropertyOptional({ enum: CourseStatusEnum, default: CourseStatusEnum.DRAFT })
+  @ApiPropertyOptional({ enum: CourseStatus, default: CourseStatus.DRAFT })
   @IsOptional()
-  @IsEnum(CourseStatusEnum)
-  status?: CourseStatusEnum;
+  @IsEnum(CourseStatus)
+  status?: CourseStatus;
 
-  @ApiPropertyOptional({ default: false })
+  @ApiPropertyOptional({ example: false })
   @IsOptional()
   @IsBoolean()
   isFree?: boolean;
 
-  @ApiProperty({ example: 'uuid-of-category' })
+  @ApiPropertyOptional({ example: 1 })
+  @IsOptional()
+  @IsInt()
+  featuredOrder?: number | null;
+
+  @ApiPropertyOptional({ example: 'uuid' })
+  @IsOptional()
   @IsUUID()
-  categoryId: string;
+  categoryId?: string | null;
+
+  @ApiPropertyOptional({ example: 'uuid' })
+  @IsOptional()
+  @IsUUID()
+  trainerId?: string | null;
 }

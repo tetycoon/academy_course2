@@ -1,49 +1,66 @@
-import { Link } from 'react-router-dom';
-import { useAuthStore } from '@/store/auth-store';
+import { Link, NavLink } from 'react-router-dom';
+import { useAdminStore } from '@/store/auth-store';
+import { useAdminLogout } from '@/hooks/use-auth';
+
+function navClass(isActive: boolean): string {
+  return `text-sm font-medium transition-colors ${
+    isActive ? 'text-brand-700' : 'text-slate-600 hover:text-brand-700'
+  }`;
+}
 
 export function Header() {
-  const { isAuthenticated, user, logout } = useAuthStore();
+  const { admin, isHydrated } = useAdminStore();
+  const logout = useAdminLogout();
 
   return (
-    <header className="bg-white shadow-sm border-b">
-      <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8">
-        <div className="flex justify-between items-center h-16">
-          <Link to="/" className="text-xl font-bold text-blue-600">
-            Antony Courses
-          </Link>
+    <header className="sticky top-0 z-40 border-b border-slate-200 bg-white/90 backdrop-blur">
+      <div className="container-page flex h-16 items-center justify-between">
+        <Link to="/" className="flex items-center gap-2">
+          <span className="flex h-9 w-9 items-center justify-center rounded-lg bg-gradient-to-br from-brand-600 to-indigo-700 text-sm font-extrabold text-white">
+            A
+          </span>
+          <span className="text-lg font-bold tracking-tight text-slate-900">
+            Antony <span className="text-brand-600">Courses</span>
+          </span>
+        </Link>
 
-          <nav className="flex items-center gap-6">
-            <Link to="/courses" className="text-gray-700 hover:text-blue-600 transition-colors">
-              Courses
+        <nav className="hidden items-center gap-8 md:flex">
+          <NavLink to="/" end className={({ isActive }) => navClass(isActive)}>
+            Home
+          </NavLink>
+          <NavLink
+            to="/courses"
+            className={({ isActive }) => navClass(isActive)}
+          >
+            Courses
+          </NavLink>
+        </nav>
+
+        <div className="flex items-center gap-3">
+          {isHydrated && admin ? (
+            <>
+              <Link
+                to="/dashboard"
+                className="text-sm font-medium text-slate-700 hover:text-brand-700"
+              >
+                {admin.name}
+              </Link>
+              <button
+                type="button"
+                onClick={() => logout.mutate()}
+                className="btn border border-slate-300 px-4 py-2 text-sm text-slate-700 hover:bg-slate-50"
+              >
+                Logout
+              </button>
+            </>
+          ) : (
+            <Link
+              to="/login"
+              className="btn bg-brand-600 px-5 py-2.5 text-sm font-medium text-white hover:bg-brand-700"
+            >
+              Admin Login
             </Link>
-
-            {isAuthenticated ? (
-              <>
-                <Link to="/dashboard" className="text-gray-700 hover:text-blue-600 transition-colors">
-                  Dashboard
-                </Link>
-                <span className="text-sm text-gray-500">{user?.email}</span>
-                <button
-                  onClick={logout}
-                  className="text-gray-700 hover:text-red-600 transition-colors"
-                >
-                  Logout
-                </button>
-              </>
-            ) : (
-              <>
-                <Link to="/login" className="text-gray-700 hover:text-blue-600 transition-colors">
-                  Login
-                </Link>
-                <Link
-                  to="/register"
-                  className="bg-blue-600 text-white px-4 py-2 rounded-md hover:bg-blue-700 transition-colors"
-                >
-                  Sign Up
-                </Link>
-              </>
-            )}
-          </nav>
+          )}
         </div>
       </div>
     </header>

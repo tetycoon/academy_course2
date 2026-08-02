@@ -3,7 +3,6 @@ import {
   IsOptional,
   MinLength,
   MaxLength,
-  IsUUID,
 } from 'class-validator';
 import { ApiProperty, ApiPropertyOptional } from '@nestjs/swagger';
 
@@ -27,13 +26,8 @@ export class CreateCategoryDto {
   @MaxLength(500)
   description?: string;
 
-  @ApiPropertyOptional({ example: 'https://example.com/icon.svg' })
+  @ApiPropertyOptional({ example: '🌐' })
   @IsOptional()
   @IsString()
   icon?: string;
-
-  @ApiPropertyOptional()
-  @IsOptional()
-  @IsUUID()
-  parentId?: string;
 }

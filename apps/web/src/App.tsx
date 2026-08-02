@@ -10,8 +10,10 @@ const Home = lazy(() => import('@/pages/Home'));
 const Courses = lazy(() => import('@/pages/Courses'));
 const CourseDetail = lazy(() => import('@/pages/CourseDetail'));
 const Login = lazy(() => import('@/pages/Login'));
-const Register = lazy(() => import('@/pages/Register'));
 const Dashboard = lazy(() => import('@/pages/Dashboard'));
+const AdminCourses = lazy(() => import('@/pages/AdminCourses'));
+const AdminPlans = lazy(() => import('@/pages/AdminPlans'));
+const AdminTrainers = lazy(() => import('@/pages/AdminTrainers'));
 const NotFound = lazy(() => import('@/pages/NotFound'));
 
 function App() {
@@ -23,7 +25,6 @@ function App() {
           <Route path="courses" element={<Courses />} />
           <Route path="courses/:slug" element={<CourseDetail />} />
           <Route path="login" element={<Login />} />
-          <Route path="register" element={<Register />} />
 
           <Route
             path="dashboard"
@@ -45,6 +46,9 @@ function App() {
             }
           >
             <Route index element={<Dashboard />} />
+            <Route path="courses" element={<AdminCourses />} />
+            <Route path="plans" element={<AdminPlans />} />
+            <Route path="trainers" element={<AdminTrainers />} />
           </Route>
 
           <Route path="*" element={<NotFound />} />

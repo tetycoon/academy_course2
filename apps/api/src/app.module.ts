@@ -4,14 +4,14 @@ import { ThrottlerModule, ThrottlerGuard } from '@nestjs/throttler';
 import { APP_GUARD } from '@nestjs/core';
 import { PrismaModule } from './prisma/prisma.module';
 import { AuthModule } from './modules/auth/auth.module';
-import { UsersModule } from './modules/users/users.module';
-import { CoursesModule } from './modules/courses/courses.module';
 import { CategoriesModule } from './modules/categories/categories.module';
-import { EnrollmentsModule } from './modules/enrollments/enrollments.module';
-import { PaymentsModule } from './modules/payments/payments.module';
-import { ReviewsModule } from './modules/reviews/reviews.module';
-import { CertificatesModule } from './modules/certificates/certificates.module';
+import { CoursesModule } from './modules/courses/courses.module';
+import { CoursePlansModule } from './modules/course-plans/course-plans.module';
+import { TrainersModule } from './modules/trainers/trainers.module';
+import { RecordedVideosModule } from './modules/recorded-videos/recorded-videos.module';
+import { CustomersModule } from './modules/customers/customers.module';
 import { JwtAuthGuard } from './common/guards/jwt-auth.guard';
+import { RolesGuard } from './common/guards/roles.guard';
 
 @Module({
   imports: [
@@ -27,13 +27,12 @@ import { JwtAuthGuard } from './common/guards/jwt-auth.guard';
     ]),
     PrismaModule,
     AuthModule,
-    UsersModule,
-    CoursesModule,
     CategoriesModule,
-    EnrollmentsModule,
-    PaymentsModule,
-    ReviewsModule,
-    CertificatesModule,
+    CoursesModule,
+    CoursePlansModule,
+    TrainersModule,
+    RecordedVideosModule,
+    CustomersModule,
   ],
   providers: [
     {
@@ -43,6 +42,10 @@ import { JwtAuthGuard } from './common/guards/jwt-auth.guard';
     {
       provide: APP_GUARD,
       useClass: JwtAuthGuard,
+    },
+    {
+      provide: APP_GUARD,
+      useClass: RolesGuard,
     },
   ],
 })

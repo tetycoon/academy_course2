@@ -1,6 +1,5 @@
-import { useEffect } from 'react';
 import { Navigate, useLocation } from 'react-router-dom';
-import { useAuthStore } from '@/store/auth-store';
+import { useAdminStore } from '@/store/auth-store';
 import { Loading } from '@/components/ui/Loading';
 
 interface AdminRouteProps {
@@ -8,19 +7,15 @@ interface AdminRouteProps {
 }
 
 export function AdminRoute({ children }: AdminRouteProps) {
-  const { isAuthenticated, isLoading, user } = useAuthStore();
+  const { admin, isHydrated } = useAdminStore();
   const location = useLocation();
 
-  if (isLoading) {
+  if (!isHydrated) {
     return <Loading />;
   }
 
-  if (!isAuthenticated) {
+  if (!admin) {
     return <Navigate to="/login" state={{ from: location }} replace />;
-  }
-
-  if (user?.role !== 'admin') {
-    return <Navigate to="/dashboard" replace />;
   }
 
   return <>{children}</>;

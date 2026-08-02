@@ -1,91 +1,331 @@
 import { useParams } from 'react-router-dom';
-import { useCourse } from '@/hooks/use-courses';
-import { Loading } from '@/components/ui/Loading';
-import { Button } from '@/components/ui/Button';
+import { useCourseBySlug } from '@/hooks/use-courses';
+import { Price } from '@/components/ui/Price';
+import { Seo } from '@/components/ui/Seo';
+import { Skeleton } from '@/components/ui/Skeleton';
+import { EnrollOtpModal } from '@/components/enroll/EnrollOtpModal';
+import { useState } from 'react';
 
 export default function CourseDetail() {
   const { slug } = useParams<{ slug: string }>();
-  const { data: course, isLoading, error } = useCourse(slug!);
+  const { data: course, isLoading, isError } = useCourseBySlug(slug);
+  const [isEnrollOpen, setIsEnrollOpen] = useState(false);
 
   if (isLoading) {
-    return <Loading size="lg" text="Loading course..." />;
+    return (
+      <div className="container-page py-12">
+        <div className="grid gap-8 lg:grid-cols-3">
+          <div className="lg:col-span-2">
+            <Skeleton className="h-12 w-3/4" />
+            <Skeleton className="mt-4 h-6 w-full" />
+            <Skeleton className="mt-2 h-6 w-2/3" />
+            <Skeleton className="mt-8 h-64 w-full" variant="rectangular" />
+          </div>
+          <div>
+            <Skeleton className="h-72 w-full" variant="rectangular" />
+          </div>
+        </div>
+      </div>
+    );
   }
 
-  if (error || !course) {
+  if (isError || !course) {
     return (
-      <div className="max-w-7xl mx-auto px-4 py-12 text-center">
-        <h2 className="text-2xl font-bold text-gray-900 mb-2">Course not found</h2>
-        <p className="text-gray-600">The course you're looking for doesn't exist or has been removed.</p>
+      <div className="container-page py-24 text-center">
+        <h1 className="text-2xl font-bold text-slate-900">Course not found</h1>
+        <p className="mt-2 text-slate-500">
+          The course you are looking for does not exist or has been removed.
+        </p>
       </div>
     );
   }
 
   return (
-    <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 py-12">
-      <div className="grid lg:grid-cols-3 gap-8">
-        <div className="lg:col-span-2">
-          <h1 className="text-3xl font-bold mb-4">{course.title}</h1>
-          <p className="text-gray-600 text-lg mb-6">{course.description}</p>
+    <>
+      <Seo
+        title={`${course.title} — Antony Online Courses`}
+        description={course.description ?? undefined}
+      />
 
-          <div className="flex flex-wrap gap-4 mb-8">
-            <span className="px-3 py-1 bg-blue-100 text-blue-700 rounded-full text-sm">
-              {course.level}
-            </span>
-            <span className="px-3 py-1 bg-green-100 text-green-700 rounded-full text-sm">
-              {course.duration}
-            </span>
-            <span className="px-3 py-1 bg-purple-100 text-purple-700 rounded-full text-sm">
-              {course.category}
-            </span>
+      <section className="bg-gradient-to-r from-slate-900 via-brand-900 to-indigo-900 py-12">
+        <div className="container-page">
+          <div className="flex flex-wrap items-center gap-2 text-xs font-medium text-brand-200">
+            {course.category && <span>{course.category.name}</span>}
+            {course.duration && (
+              <>
+                <span>&middot;</span>
+                <span>{course.duration}</span>
+              </>
+            )}
+            <span>&middot;</span>
+            <span>{course._count?.enrollments ?? 0} students enrolled</span>
           </div>
+          <h1 className="mt-3 max-w-3xl text-3xl font-bold text-white sm:text-4xl">
+            {course.title}
+          </h1>
+          {course.description && (
+            <p className="mt-4 max-w-2xl text-brand-100">{course.description}</p>
+          )}
+        </div>
+      </section>
 
-          <h2 className="text-xl font-semibold mb-4">Course Content</h2>
-          {course.modules?.map((module) => (
-            <div key={module.id} className="border rounded-lg mb-4">
-              <div className="p-4 bg-gray-50 font-medium">{module.title}</div>
-              <div className="divide-y">
-                {module.lessons?.map((lesson) => (
-                  <div key={lesson.id} className="p-4 flex items-center justify-between">
-                    <span>{lesson.title}</span>
-                    <span className="text-sm text-gray-500">{lesson.duration}</span>
+      <div className="container-page grid gap-8 py-12 lg:grid-cols-3">
+        <div className="lg:col-span-2">
+          {course.banner && (
+            <img
+              src={course.banner}
+              alt={course.title}
+              className="mb-8 w-full rounded-2xl object-cover shadow-card"
+            />
+          )}
+
+          <section className="mb-10">
+            <h2 className="mb-4 text-xl font-semibold text-slate-900">
+              About This Course
+            </h2>
+            <p className="text-slate-600">
+              {course.description || 'No description available yet.'}
+            </p>
+          </section>
+
+          {course.benefits && course.benefits.length > 0 && (
+            <section className="mb-10">
+              <h2 className="mb-4 text-xl font-semibold text-slate-900">
+                What You Will Get
+              </h2>
+              <ul className="grid gap-3 sm:grid-cols-2">
+                {course.benefits.map((benefit) => (
+                  <li
+                    key={benefit}
+                    className="flex items-start gap-2 text-sm text-slate-600"
+                  >
+                    <svg
+                      className="mt-0.5 h-4 w-4 shrink-0 text-emerald-500"
+                      fill="currentColor"
+                      viewBox="0 0 20 20"
+                    >
+                      <path
+                        fillRule="evenodd"
+                        d="M16.707 5.293a1 1 0 010 1.414l-8 8a1 1 0 01-1.414 0l-4-4a1 1 0 011.414-1.414L8 12.586l7.293-7.293a1 1 0 011.414 0z"
+                        clipRule="evenodd"
+                      />
+                    </svg>
+                    {benefit}
+                  </li>
+                ))}
+              </ul>
+            </section>
+          )}
+
+          {course.trainer && (
+            <section className="mb-10">
+              <h2 className="mb-4 text-xl font-semibold text-slate-900">
+                Your Instructor
+              </h2>
+              <div className="flex items-center gap-4 rounded-2xl border border-slate-200 p-5">
+                <div className="flex h-16 w-16 shrink-0 items-center justify-center rounded-full bg-brand-50 text-2xl font-bold text-brand-700">
+                  {course.trainer.name.charAt(0)}
+                </div>
+                <div>
+                  <h3 className="font-semibold text-slate-900">
+                    {course.trainer.name}
+                  </h3>
+                  {course.trainer.specialization && (
+                    <p className="text-sm text-brand-600">
+                      {course.trainer.specialization}
+                    </p>
+                  )}
+                  {course.trainer.experience && (
+                    <p className="text-xs text-slate-500">
+                      {course.trainer.experience}
+                    </p>
+                  )}
+                </div>
+              </div>
+            </section>
+          )}
+
+          {course.videos.length > 0 && (
+            <section className="mb-10">
+              <h2 className="mb-4 text-xl font-semibold text-slate-900">
+                Course Content
+              </h2>
+              <div className="overflow-hidden rounded-2xl border border-slate-200">
+                {course.videos.map((video, index) => (
+                  <div
+                    key={video.id}
+                    className={`flex items-center gap-3 px-5 py-3 ${
+                      index > 0 ? 'border-t border-slate-100' : ''
+                    }`}
+                  >
+                    <span className="flex h-8 w-8 shrink-0 items-center justify-center rounded-full bg-slate-100 text-xs font-semibold text-slate-600">
+                      {index + 1}
+                    </span>
+                    <div className="min-w-0 flex-1">
+                      <p className="truncate text-sm font-medium text-slate-900">
+                        {video.title}
+                      </p>
+                      {video.moduleName && (
+                        <p className="text-xs text-slate-500">
+                          {video.moduleName}
+                        </p>
+                      )}
+                    </div>
+                    {video.isFree && (
+                      <span className="shrink-0 rounded-full bg-emerald-100 px-2 py-0.5 text-xs font-medium text-emerald-700">
+                        Free
+                      </span>
+                    )}
+                    {video.duration && (
+                      <span className="shrink-0 text-xs text-slate-400">
+                        {video.duration}
+                      </span>
+                    )}
                   </div>
                 ))}
               </div>
-            </div>
-          ))}
+            </section>
+          )}
+
+          {course.materials.length > 0 && (
+            <section className="mb-10">
+              <h2 className="mb-4 text-xl font-semibold text-slate-900">
+                Course Materials
+              </h2>
+              <div className="overflow-hidden rounded-2xl border border-slate-200">
+                {course.materials.map((material, index) => (
+                  <div
+                    key={material.id}
+                    className={`flex items-center justify-between px-5 py-3 ${
+                      index > 0 ? 'border-t border-slate-100' : ''
+                    }`}
+                  >
+                    <div className="min-w-0">
+                      <p className="truncate text-sm font-medium text-slate-900">
+                        {material.title}
+                      </p>
+                      <p className="text-xs text-slate-500">
+                        {material.type ?? 'Document'}
+                      </p>
+                    </div>
+                    {material.fileSize != null && (
+                      <span className="shrink-0 text-xs text-slate-400">
+                        {formatFileSize(material.fileSize)}
+                      </span>
+                    )}
+                  </div>
+                ))}
+              </div>
+            </section>
+          )}
         </div>
 
-        <div className="lg:col-span-1">
-          <div className="border rounded-lg p-6 sticky top-8">
-            <p className="text-3xl font-bold text-blue-600 mb-6">
-              {course.price === 0 ? 'Free' : `$${course.price}`}
+        <aside>
+          <div className="sticky top-24 rounded-2xl border border-slate-200 bg-white p-6 shadow-card">
+            <div className="mb-1 text-3xl font-bold text-slate-900">
+              <Price
+                value={course.plans[0]?.price ?? 0}
+                isFree={course.isFree}
+              />
+            </div>
+            <p className="mb-5 text-sm text-slate-500">
+              {course.isFree
+                ? 'Enroll for free today'
+                : `${course.plans.length} plan${course.plans.length === 1 ? '' : 's'} available`}
             </p>
-            <Button className="w-full mb-4" size="lg">
+
+            <button
+              type="button"
+              onClick={() => setIsEnrollOpen(true)}
+              className="btn w-full bg-brand-600 py-3 text-sm font-semibold text-white transition-colors hover:bg-brand-700"
+            >
               Enroll Now
-            </Button>
-            <ul className="space-y-3 text-sm text-gray-600">
+            </button>
+
+            <ul className="mt-6 space-y-3 text-sm text-slate-600">
+              {course.isFree && (
+                <li className="flex items-center gap-2">
+                  <CheckIcon />
+                  Free lifetime access
+                </li>
+              )}
+              {course.batches.length > 0 && (
+                <li className="flex items-center gap-2">
+                  <CheckIcon />
+                  Live batches included
+                </li>
+              )}
+              {course.plans.some((plan) => plan.certAvailable) && (
+                <li className="flex items-center gap-2">
+                  <CheckIcon />
+                  Certificate of completion
+                </li>
+              )}
               <li className="flex items-center gap-2">
-                <svg className="w-4 h-4 text-green-500" fill="currentColor" viewBox="0 0 20 20">
-                  <path fillRule="evenodd" d="M16.707 5.293a1 1 0 010 1.414l-8 8a1 1 0 01-1.414 0l-4-4a1 1 0 011.414-1.414L8 12.586l7.293-7.293a1 1 0 011.414 0z" clipRule="evenodd" />
-                </svg>
-                Full lifetime access
-              </li>
-              <li className="flex items-center gap-2">
-                <svg className="w-4 h-4 text-green-500" fill="currentColor" viewBox="0 0 20 20">
-                  <path fillRule="evenodd" d="M16.707 5.293a1 1 0 010 1.414l-8 8a1 1 0 01-1.414 0l-4-4a1 1 0 011.414-1.414L8 12.586l7.293-7.293a1 1 0 011.414 0z" clipRule="evenodd" />
-                </svg>
-                Certificate of completion
-              </li>
-              <li className="flex items-center gap-2">
-                <svg className="w-4 h-4 text-green-500" fill="currentColor" viewBox="0 0 20 20">
-                  <path fillRule="evenodd" d="M16.707 5.293a1 1 0 010 1.414l-8 8a1 1 0 01-1.414 0l-4-4a1 1 0 011.414-1.414L8 12.586l7.293-7.293a1 1 0 011.414 0z" clipRule="evenodd" />
-                </svg>
-                Downloadable resources
+                <CheckIcon />
+                Downloadable materials
               </li>
             </ul>
           </div>
-        </div>
+
+          {course.batches.length > 0 && (
+            <div className="mt-6 rounded-2xl border border-slate-200 bg-white p-6">
+              <h3 className="mb-4 font-semibold text-slate-900">
+                Upcoming Batches
+              </h3>
+              <ul className="space-y-4">
+                {course.batches.map((batch) => (
+                  <li key={batch.id}>
+                    <p className="font-medium text-slate-900">{batch.name}</p>
+                    <p className="text-xs text-slate-500">
+                      {batch.slotTime}
+                      {batch.startDate && (
+                        <>
+                          {' '}
+                          &middot;{' '}
+                          {new Date(batch.startDate).toLocaleDateString()}
+                        </>
+                      )}
+                    </p>
+                  </li>
+                ))}
+              </ul>
+            </div>
+          )}
+        </aside>
       </div>
-    </div>
+
+      <EnrollOtpModal
+        open={isEnrollOpen}
+        onClose={() => setIsEnrollOpen(false)}
+        courseTitle={course.title}
+      />
+    </>
   );
+}
+
+function CheckIcon() {
+  return (
+    <svg
+      className="h-4 w-4 shrink-0 text-emerald-500"
+      fill="currentColor"
+      viewBox="0 0 20 20"
+    >
+      <path
+        fillRule="evenodd"
+        d="M16.707 5.293a1 1 0 010 1.414l-8 8a1 1 0 01-1.414 0l-4-4a1 1 0 011.414-1.414L8 12.586l7.293-7.293a1 1 0 011.414 0z"
+        clipRule="evenodd"
+      />
+    </svg>
+  );
+}
+
+function formatFileSize(bytes: number): string {
+  if (bytes < 1024) {
+    return `${bytes} B`;
+  }
+  if (bytes < 1024 * 1024) {
+    return `${(bytes / 1024).toFixed(1)} KB`;
+  }
+  return `${(bytes / (1024 * 1024)).toFixed(1)} MB`;
 }

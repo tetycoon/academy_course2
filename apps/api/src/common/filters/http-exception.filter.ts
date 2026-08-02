@@ -28,11 +28,13 @@ export class HttpExceptionFilter implements ExceptionFilter {
       message:
         typeof exceptionResponse === 'string'
           ? exceptionResponse
-          : (exceptionResponse as any).message || exception.message,
+          : (exceptionResponse as Record<string, unknown>).message ||
+            exception.message,
       error:
         typeof exceptionResponse === 'string'
           ? exception.name
-          : (exceptionResponse as any).error || exception.name,
+          : (exceptionResponse as Record<string, unknown>).error ||
+            exception.name,
     };
 
     if (status === HttpStatus.INTERNAL_SERVER_ERROR) {

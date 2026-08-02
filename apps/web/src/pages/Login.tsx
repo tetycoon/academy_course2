@@ -1,68 +1,96 @@
 import { useState } from 'react';
-import { Link } from 'react-router-dom';
-import { useAuth } from '@/hooks/use-auth';
-import { Button } from '@/components/ui/Button';
-import { Input } from '@/components/ui/Input';
+import { useLocation, useNavigate } from 'react-router-dom';
+import { useAdminLogin } from '@/hooks/use-auth';
+import { useToast } from '@/components/ui/Toast';
+import { Seo } from '@/components/ui/Seo';
 
 export default function Login() {
-  const { login, isLoading } = useAuth();
+  const navigate = useNavigate();
+  const location = useLocation();
+  const toast = useToast();
+  const login = useAdminLogin();
   const [email, setEmail] = useState('');
   const [password, setPassword] = useState('');
-  const [error, setError] = useState('');
 
-  const handleSubmit = async (e: React.FormEvent) => {
-    e.preventDefault();
-    setError('');
+  const from = (location.state as { from?: { pathname?: string } } | null)
+    ?.from?.pathname;
 
-    try {
-      await login({ email, password });
-    } catch (err: any) {
-      setError(err.response?.data?.message || 'Invalid email or password');
-    }
+  const handleSubmit = async (event: React.FormEvent) => {
+    event.preventDefault();
+    login.mutate(
+      { email, password },
+      {
+        onSuccess: () => {
+          toast.success('Logged in successfully');
+          navigate(from ?? '/dashboard', { replace: true });
+        },
+        onError: () => {
+          toast.error('Invalid email or password');
+        },
+      },
+    );
   };
 
   return (
-    <div className="min-h-[calc(100vh-4rem)] flex items-center justify-center px-4">
-      <div className="w-full max-w-md">
-        <h1 className="text-3xl font-bold text-center mb-8">Sign In</h1>
+    <>
+      <Seo
+        title="Admin Login — Antony Online Courses"
+        description="Admin login for the Antony online course platform."
+      />
+      <div className="flex min-h-[calc(100vh-4rem)] items-center justify-center px-4 py-12">
+        <div className="w-full max-w-md">
+          <div className="rounded-2xl border border-slate-200 bg-white p-8 shadow-card">
+            <h1 className="text-2xl font-bold text-slate-900">Admin Login</h1>
+            <p className="mt-1 text-sm text-slate-500">
+              Sign in to manage your courses.
+            </p>
 
-        <form onSubmit={handleSubmit} className="space-y-4">
-          {error && (
-            <div className="p-3 bg-red-50 border border-red-200 rounded-md">
-              <p className="text-sm text-red-600">{error}</p>
-            </div>
-          )}
+            <form onSubmit={handleSubmit} className="mt-6 space-y-4">
+              <div>
+                <label htmlFor="login-email" className="input-label">
+                  Email
+                </label>
+                <input
+                  id="login-email"
+                  type="email"
+                  required
+                  value={email}
+                  onChange={(event) => setEmail(event.target.value)}
+                  placeholder="admin@example.com"
+                  autoComplete="email"
+                  disabled={login.isPending}
+                  className="input-base"
+                />
+              </div>
 
-          <Input
-            label="Email"
-            type="email"
-            value={email}
-            onChange={(e) => setEmail(e.target.value)}
-            required
-            placeholder="you@example.com"
-          />
+              <div>
+                <label htmlFor="login-password" className="input-label">
+                  Password
+                </label>
+                <input
+                  id="login-password"
+                  type="password"
+                  required
+                  value={password}
+                  onChange={(event) => setPassword(event.target.value)}
+                  placeholder="Enter your password"
+                  autoComplete="current-password"
+                  disabled={login.isPending}
+                  className="input-base"
+                />
+              </div>
 
-          <Input
-            label="Password"
-            type="password"
-            value={password}
-            onChange={(e) => setPassword(e.target.value)}
-            required
-            placeholder="Enter your password"
-          />
-
-          <Button type="submit" loading={isLoading} className="w-full" size="lg">
-            Sign In
-          </Button>
-        </form>
-
-        <p className="text-center mt-6 text-sm text-gray-600">
-          Don't have an account?{' '}
-          <Link to="/register" className="text-blue-600 hover:underline">
-            Sign up
-          </Link>
-        </p>
+              <button
+                type="submit"
+                disabled={login.isPending}
+                className="btn w-full bg-brand-600 py-2.5 text-sm font-semibold text-white transition-colors hover:bg-brand-700 disabled:opacity-50"
+              >
+                {login.isPending ? 'Signing in...' : 'Sign In'}
+              </button>
+            </form>
+          </div>
+        </div>
       </div>
-    </div>
+    </>
   );
 }

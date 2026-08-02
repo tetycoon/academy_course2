@@ -1,47 +1,59 @@
-import { useCallback } from 'react';
+import { useMutation } from '@tanstack/react-query';
 import { useNavigate } from 'react-router-dom';
-import { api } from '@/lib/axios';
-import { useAuthStore } from '@/store/auth-store';
-import type { User, LoginInput } from '@/types';
+import { httpPost } from '@/lib/axios';
+import { useAdminStore, useOtpStore } from '@/store/auth-store';
+import type { AdminLoginResult, LoginInput } from '@/types';
 
-export function useAuth() {
+interface OtpSendResult {
+  message: string;
+  expiresIn: number;
+}
+
+interface OtpVerifyInput {
+  email: string;
+  otp: string;
+}
+
+export function useAdminLogin() {
   const navigate = useNavigate();
-  const { user, isAuthenticated, isLoading, setUser, logout: storeLogout, setLoading } = useAuthStore();
+  const setSession = useAdminStore((state) => state.setSession);
 
-  const login = useCallback(async (input: LoginInput) => {
-    setLoading(true);
-    try {
-      const { data } = await api.post<{ user: User; accessToken: string }>('/auth/login', input);
-      localStorage.setItem('accessToken', data.accessToken);
-      setUser(data.user);
+  return useMutation({
+    mutationFn: (input: LoginInput) =>
+      httpPost<AdminLoginResult>('/auth/login', input),
+    onSuccess: (data) => {
+      setSession(data.admin, data.accessToken, data.refreshToken);
       navigate('/dashboard');
-    } finally {
-      setLoading(false);
-    }
-  }, [navigate, setUser, setLoading]);
+    },
+  });
+}
 
-  const logout = useCallback(async () => {
-    try {
-      await api.post('/auth/logout');
-    } catch {
-      // ignore
-    } finally {
-      storeLogout();
+export function useAdminLogout() {
+  const navigate = useNavigate();
+  const clearSession = useAdminStore((state) => state.clearSession);
+
+  return useMutation({
+    mutationFn: () => httpPost<{ message: string }>('/auth/logout'),
+    onSettled: () => {
+      clearSession();
       navigate('/login');
-    }
-  }, [storeLogout, navigate]);
+    },
+  });
+}
 
-  const fetchUser = useCallback(async () => {
-    setLoading(true);
-    try {
-      const { data } = await api.get<User>('/auth/me');
-      setUser(data);
-    } catch {
-      setUser(null);
-    } finally {
-      setLoading(false);
-    }
-  }, [setUser, setLoading]);
+export function useSendOtp() {
+  return useMutation({
+    mutationFn: (input: { email: string }) =>
+      httpPost<OtpSendResult>('/auth/otp/send', input),
+  });
+}
 
-  return { user, isAuthenticated, isLoading, login, logout, fetchUser };
+export function useVerifyOtp() {
+  const markVerified = useOtpStore((state) => state.markVerified);
+
+  return useMutation({
+    mutationFn: (input: OtpVerifyInput) =>
+      httpPost<{ message: string }>('/auth/otp/verify', input),
+    onSuccess: () => markVerified(),
+  });
 }

@@ -7,24 +7,13 @@ datasource db {
   url      = env("DATABASE_URL")
 }
 
+// =============================================================================
+// ENUMS
+// =============================================================================
+
 enum Role {
-  STUDENT
-  INSTRUCTOR
   ADMIN
-}
-
-enum CourseLevel {
-  BEGINNER
-  INTERMEDIATE
-  ADVANCED
-  ALL_LEVELS
-}
-
-enum PaymentStatus {
-  PENDING
-  SUCCESS
-  FAILED
-  REFUNDED
+  CUSTOMER
 }
 
 enum CourseStatus {
@@ -39,263 +28,383 @@ enum EnrollmentStatus {
   CANCELLED
 }
 
-enum OtpType {
-  EMAIL_VERIFICATION
-  PASSWORD_RESET
+enum PaymentStatus {
+  CREATED
+  CAPTURED
+  FAILED
+  REFUNDED
 }
 
-model User {
-  id              String   @id @default(uuid())
-  email           String   @unique
-  password        String
-  firstName       String
-  lastName        String
-  avatar          String?
-  role            Role     @default(STUDENT)
-  isActive        Boolean  @default(true)
-  isEmailVerified Boolean  @default(false)
-  refreshToken    String?
-  lastLoginAt     DateTime?
-  createdAt       DateTime @default(now())
-  updatedAt       DateTime @updatedAt
-  deletedAt       DateTime?
+enum SessionStatus {
+  SCHEDULED
+  LIVE
+  COMPLETED
+  CANCELLED
+}
+
+enum NotificationType {
+  OTP
+  PAYMENT
+  ENROLLMENT
+  SESSION
+  CERTIFICATE
+  NEW_COURSE
+}
+
+enum NotificationChannel {
+  EMAIL
+  WHATSAPP
+  IN_APP
+}
+
+enum NotificationStatus {
+  PENDING
+  SENT
+  FAILED
+}
+
+enum CertificateStatus {
+  GENERATED
+  SENT
+  REVOKED
+}
+
+enum MaterialType {
+  PDF
+  DOC
+  LINK
+  ZIP
+}
+
+// =============================================================================
+// AUTH & IDENTITY
+// =============================================================================
+
+// Admin users — manage courses, plans, trainers, batches, sessions, content.
+// Phase 2 only needs admin identity for protected CRUD endpoints; the full
+// admin panel (login UI, dashboards) is built in Phase 3.
+model Admin {
+  id           String    @id @default(uuid())
+  email        String    @unique
+  passwordHash String
+  name         String
+  role         Role      @default(ADMIN)
+  lastLoginAt  DateTime?
+  createdAt    DateTime  @default(now())
+  updatedAt    DateTime  @updatedAt
+
+  @@index([email])
+}
+
+// Temporary OTP storage — auto-expires after 5 minutes, never linked to Customer.
+// Business rule: unpaid visitors are never stored in the Customer table.
+model OTPSession {
+  id         String    @id @default(uuid())
+  email      String
+  otpHash    String
+  expiresAt  DateTime
+  verifiedAt DateTime?
+  createdAt  DateTime  @default(now())
+
+  @@index([email])
+  @@index([expiresAt])
+}
+
+// Paid customer records — created ONLY after a successful Razorpay payment.
+model Customer {
+  id          String    @id @default(uuid())
+  name        String
+  email       String    @unique
+  mobile      String?
+  city        String?
+  state       String?
+  lastLoginAt DateTime?
+  createdAt   DateTime  @default(now())
+  updatedAt   DateTime  @updatedAt
+  deletedAt   DateTime?
 
   enrollments  Enrollment[]
   payments     Payment[]
   certificates Certificate[]
-  reviews      Review[]
-  otps         OTP[]
-  auditLogs    AuditLog[]
-  courses      Course[]
-  refreshTokens RefreshToken[]
+  notifications Notification[]
+
+  @@index([email])
+  @@index([mobile])
+  @@index([createdAt])
 }
 
-model RefreshToken {
-  id        String   @id @default(uuid())
-  token     String
-  userId    String
-  userAgent String?
-  ipAddress String?
-  expiresAt DateTime
-  isRevoked Boolean  @default(false)
-  createdAt DateTime @default(now())
-
-  user User @relation(fields: [userId], references: [id], onDelete: Cascade)
-
-  @@index([userId])
-  @@index([token])
-}
+// =============================================================================
+// CONTENT
+// =============================================================================
 
 model Category {
-  id          String     @id @default(uuid())
-  name        String     @unique
-  slug        String     @unique
+  id          String    @id @default(uuid())
+  name        String    @unique
+  slug        String    @unique
   description String?
   icon        String?
-  parentId    String?
-  isActive    Boolean    @default(true)
-  createdAt   DateTime   @default(now())
-  updatedAt   DateTime   @updatedAt
   deletedAt   DateTime?
+  createdAt   DateTime  @default(now())
+  updatedAt   DateTime  @updatedAt
 
-  parent   Category?  @relation("CategoryTree", fields: [parentId], references: [id])
-  children Category[] @relation("CategoryTree")
-  courses  Course[]
+  courses Course[]
 
-  @@index([parentId])
+  @@index([slug])
 }
 
 model Course {
-  id             String        @id @default(uuid())
-  title          String
-  slug           String        @unique
-  description    String?
-  shortDescription String?
-  price          Decimal
-  discountPrice  Decimal?
-  thumbnail      String?
-  previewVideo   String?
-  promoVideo     String?
-  level          CourseLevel   @default(BEGINNER)
-  duration       Int
-  status         CourseStatus  @default(DRAFT)
-  isPublished    Boolean       @default(false)
-  isFree         Boolean       @default(false)
-  publishedAt    DateTime?
-  averageRating  Float         @default(0)
-  totalStudents  Int           @default(0)
-  totalReviews   Int           @default(0)
-  categoryId     String
-  instructorId   String
-  createdAt      DateTime      @default(now())
-  updatedAt      DateTime      @updatedAt
-  deletedAt      DateTime?
+  id            String       @id @default(uuid())
+  title         String
+  slug          String       @unique
+  description   String?
+  banner        String?
+  duration      String?
+  syllabus      Json?
+  benefits      Json?
+  status        CourseStatus @default(DRAFT)
+  isFree        Boolean      @default(false)
+  featuredOrder Int?
+  categoryId    String?
+  trainerId     String?
+  deletedAt     DateTime?
+  createdAt     DateTime     @default(now())
+  updatedAt     DateTime     @updatedAt
 
-  category     Category     @relation(fields: [categoryId], references: [id])
-  instructor   User         @relation(fields: [instructorId], references: [id])
-  modules      Module[]
-  enrollments  Enrollment[]
-  reviews      Review[]
-  payments     Payment[]
+  category   Category?        @relation(fields: [categoryId], references: [id], onDelete: SetNull)
+  trainer    Trainer?         @relation(fields: [trainerId], references: [id], onDelete: SetNull)
+  plans      CoursePlan[]
+  enrollments Enrollment[]
+  sessions   Session[]
+  videos     RecordedVideo[]
+  materials  Material[]
   certificates Certificate[]
+  batches    Batch[]
 
+  @@index([status])
+  @@index([slug])
+  @@index([createdAt])
   @@index([categoryId])
-  @@index([instructorId])
-  @@index([isPublished])
-  @@index([level])
+  @@index([trainerId])
+  @@index([featuredOrder])
 }
 
-model Module {
-  id          String    @id @default(uuid())
-  title       String
-  description String?
-  sortOrder   Int
-  courseId    String
-  createdAt   DateTime  @default(now())
-  updatedAt   DateTime  @updatedAt
-  deletedAt   DateTime?
+model CoursePlan {
+  id            String        @id @default(uuid())
+  courseId      String
+  planName      String
+  price         Decimal       @db.Decimal(10, 2)
+  duration      String?
+  features      Json?
+  validity      Int?
+  certAvailable Boolean       @default(true)
+  createdAt     DateTime      @default(now())
+  updatedAt     DateTime      @updatedAt
 
-  course  Course   @relation(fields: [courseId], references: [id], onDelete: Cascade)
-  lessons Lesson[]
+  course      Course       @relation(fields: [courseId], references: [id], onDelete: Cascade)
+  enrollments Enrollment[]
+
+  @@unique([courseId, planName])
+  @@index([courseId])
+}
+
+model Trainer {
+  id             String    @id @default(uuid())
+  name           String
+  qualification  String?
+  experience     String?
+  specialization String?
+  bio            String?
+  image          String?
+  deletedAt      DateTime?
+  createdAt      DateTime  @default(now())
+  updatedAt      DateTime  @updatedAt
+
+  courses     Course[]
+  enrollments Enrollment[]
+  batches     Batch[]
+  sessions    Session[]
+
+  @@index([name])
+}
+
+model RecordedVideo {
+  id         String   @id @default(uuid())
+  courseId   String
+  moduleName String?
+  title      String
+  videoUrl   String
+  duration   String?
+  order      Int      @default(0)
+  isFree     Boolean  @default(false)
+  createdAt  DateTime @default(now())
+  updatedAt  DateTime @updatedAt
+
+  course Course @relation(fields: [courseId], references: [id], onDelete: Cascade)
 
   @@index([courseId])
-  @@index([courseId, sortOrder])
+  @@index([order])
 }
 
-model Lesson {
+model Material {
+  id        String       @id @default(uuid())
+  courseId  String
+  title     String
+  fileUrl   String
+  type      MaterialType?
+  fileSize  Int?
+  order     Int          @default(0)
+  createdAt DateTime     @default(now())
+  updatedAt DateTime     @updatedAt
+
+  course Course @relation(fields: [courseId], references: [id], onDelete: Cascade)
+
+  @@index([courseId])
+  @@index([order])
+}
+
+// =============================================================================
+// LEARNING OPERATIONS
+// =============================================================================
+
+model Batch {
   id          String    @id @default(uuid())
-  title       String
-  description String?
-  content     String?
-  videoUrl    String?
-  duration    Int       @default(0)
-  sortOrder   Int
-  isFree      Boolean   @default(false)
-  moduleId    String
+  name        String
+  courseId    String?
+  trainerId   String?
+  slotTime    String?
+  meetingLink String?
+  startDate   DateTime?
+  endDate     DateTime?
   createdAt   DateTime  @default(now())
   updatedAt   DateTime  @updatedAt
-  deletedAt   DateTime?
 
-  module Module @relation(fields: [moduleId], references: [id], onDelete: Cascade)
+  course      Course?      @relation(fields: [courseId], references: [id], onDelete: SetNull)
+  trainer     Trainer?     @relation(fields: [trainerId], references: [id], onDelete: SetNull)
+  enrollments Enrollment[]
+  sessions    Session[]
 
-  @@index([moduleId])
-  @@index([moduleId, sortOrder])
+  @@index([trainerId])
+  @@index([courseId])
+}
+
+model Session {
+  id           String        @id @default(uuid())
+  courseId     String
+  trainerId    String?
+  batchId      String?
+  title        String
+  meetingLink  String
+  scheduledAt  DateTime
+  duration     Int?
+  status       SessionStatus @default(SCHEDULED)
+  createdAt    DateTime      @default(now())
+  updatedAt    DateTime      @updatedAt
+
+  course  Course   @relation(fields: [courseId], references: [id], onDelete: Cascade)
+  trainer Trainer? @relation(fields: [trainerId], references: [id], onDelete: SetNull)
+  batch   Batch?   @relation(fields: [batchId], references: [id], onDelete: SetNull)
+
+  @@index([courseId])
+  @@index([scheduledAt])
+  @@index([status])
+  @@index([trainerId])
+  @@index([batchId])
 }
 
 model Enrollment {
   id          String           @id @default(uuid())
-  userId      String
+  customerId  String
   courseId    String
-  progress    Int              @default(0)
-  isCompleted Boolean          @default(false)
+  planId      String?
+  trainerId   String?
+  batchId     String?
   status      EnrollmentStatus @default(ACTIVE)
-  paymentId   String?
+  progress    Int              @default(0)
   enrolledAt  DateTime         @default(now())
   completedAt DateTime?
   createdAt   DateTime         @default(now())
   updatedAt   DateTime         @updatedAt
 
-  user   User   @relation(fields: [userId], references: [id], onDelete: Cascade)
-  course Course @relation(fields: [courseId], references: [id], onDelete: Cascade)
+  customer    Customer    @relation(fields: [customerId], references: [id], onDelete: Cascade)
+  course      Course      @relation(fields: [courseId], references: [id], onDelete: Restrict)
+  plan        CoursePlan? @relation(fields: [planId], references: [id], onDelete: SetNull)
+  trainer     Trainer?    @relation(fields: [trainerId], references: [id], onDelete: SetNull)
+  batch       Batch?      @relation(fields: [batchId], references: [id], onDelete: SetNull)
+  payment     Payment?
+  certificate Certificate?
 
-  @@unique([userId, courseId])
-  @@index([userId])
+  @@unique([customerId, courseId])
+  @@index([customerId])
   @@index([courseId])
-  @@index([paymentId])
+  @@index([status])
+  @@index([trainerId])
+  @@index([batchId])
 }
+
+// =============================================================================
+// PAYMENTS & CERTIFICATES
+// =============================================================================
 
 model Payment {
-  id               String        @id @default(uuid())
-  userId           String
-  courseId         String
-  enrollmentId     String?
-  amount           Decimal
-  currency         String        @default("INR")
-  status           PaymentStatus @default(PENDING)
-  paymentMethod    String?
-  refundedAt       DateTime?
-  razorpayOrderId  String?
-  razorpayPaymentId String?
-  razorpaySignature String?
-  createdAt        DateTime      @default(now())
-  updatedAt        DateTime      @updatedAt
+  id                String        @id @default(uuid())
+  customerId        String?
+  enrollmentId      String?       @unique
+  razorpayOrderId   String        @unique
+  razorpayPaymentId String?       @unique
+  amount            Decimal       @db.Decimal(10, 2)
+  currency          String        @default("INR")
+  status            PaymentStatus @default(CREATED)
+  paidAt            DateTime?
+  refundedAt        DateTime?
+  createdAt         DateTime      @default(now())
+  updatedAt         DateTime      @updatedAt
 
-  user   User   @relation(fields: [userId], references: [id], onDelete: Cascade)
-  course Course @relation(fields: [courseId], references: [id], onDelete: Cascade)
+  customer   Customer?   @relation(fields: [customerId], references: [id], onDelete: SetNull)
+  enrollment Enrollment? @relation(fields: [enrollmentId], references: [id], onDelete: SetNull)
 
-  @@index([userId])
-  @@index([courseId])
-  @@index([userId, status])
-  @@index([razorpayOrderId])
-}
-
-model Review {
-  id        String   @id @default(uuid())
-  userId    String
-  courseId   String
-  title     String?
-  rating    Int
-  comment   String?
-  isApproved Boolean @default(false)
-  createdAt DateTime @default(now())
-  updatedAt DateTime @updatedAt
-
-  user   User   @relation(fields: [userId], references: [id], onDelete: Cascade)
-  course Course @relation(fields: [courseId], references: [id], onDelete: Cascade)
-
-  @@unique([userId, courseId])
-  @@index([courseId])
-  @@index([courseId, rating])
+  @@index([customerId])
+  @@index([status])
+  @@index([paidAt])
 }
 
 model Certificate {
-  id                String    @id @default(uuid())
-  userId            String
-  courseId           String
-  enrollmentId      String?
-  certificateNumber String?   @unique
-  certificateUrl    String?
-  issuedAt          DateTime  @default(now())
-  createdAt         DateTime  @default(now())
-  updatedAt         DateTime  @updatedAt
+  id             String            @id @default(uuid())
+  customerId     String
+  courseId       String
+  enrollmentId   String?           @unique
+  certificateId  String            @unique
+  certificateUrl String?
+  issuedAt       DateTime          @default(now())
+  status         CertificateStatus @default(GENERATED)
+  createdAt      DateTime          @default(now())
+  updatedAt      DateTime          @updatedAt
 
-  user   User   @relation(fields: [userId], references: [id], onDelete: Cascade)
-  course Course @relation(fields: [courseId], references: [id], onDelete: Cascade)
+  customer   Customer    @relation(fields: [customerId], references: [id], onDelete: Cascade)
+  course     Course      @relation(fields: [courseId], references: [id], onDelete: Restrict)
+  enrollment Enrollment? @relation(fields: [enrollmentId], references: [id], onDelete: SetNull)
 
-  @@unique([userId, courseId])
-  @@index([userId])
-  @@index([courseId])
+  @@index([customerId])
+  @@index([certificateId])
+  @@index([status])
 }
 
-model OTP {
-  id        String   @id @default(uuid())
-  userId    String
-  otp       String
-  type      OtpType
-  expiresAt DateTime
-  isUsed    Boolean  @default(false)
-  createdAt DateTime @default(now())
+model Notification {
+  id        String              @id @default(uuid())
+  customerId String
+  type      NotificationType
+  channel   NotificationChannel
+  title     String
+  message   String?
+  status    NotificationStatus  @default(PENDING)
+  sentAt    DateTime?
+  readAt    DateTime?
+  createdAt DateTime            @default(now())
+  updatedAt DateTime            @updatedAt
 
-  user User @relation(fields: [userId], references: [id], onDelete: Cascade)
+  customer Customer @relation(fields: [customerId], references: [id], onDelete: Cascade)
 
-  @@index([userId])
-  @@index([expiresAt])
-}
-
-model AuditLog {
-  id        String   @id @default(uuid())
-  userId    String
-  action    String
-  entity    String
-  entityId  String
-  metadata  Json?
-  ipAddress String?
-  userAgent String?
-  createdAt DateTime @default(now())
-
-  user User @relation(fields: [userId], references: [id], onDelete: Cascade)
-
-  @@index([userId])
-  @@index([action])
+  @@index([customerId])
+  @@index([status])
+  @@index([type])
   @@index([createdAt])
 }

@@ -1,10 +1,7 @@
 import { SetMetadata } from '@nestjs/common';
+import { Role } from '@prisma/client';
 
-export enum Role {
-  USER = 'USER',
-  INSTRUCTOR = 'INSTRUCTOR',
-  ADMIN = 'ADMIN',
-}
+export { Role } from '@prisma/client';
 
 export const ROLES_KEY = 'roles';
 export const Roles = (...roles: Role[]) => SetMetadata(ROLES_KEY, roles);

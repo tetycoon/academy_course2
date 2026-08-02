@@ -2,6 +2,125 @@
 
 ---
 
+## Session 3 — 2 August 2026 (continued)
+
+### Duration
+Few hours
+
+### Focus
+Complete Phase 2 to 100% — admin course/plan/trainer management UI + admin dashboard
+
+### What Was Done
+
+| # | Task | Details | Status |
+|---|------|---------|--------|
+| 1 | Added admin API endpoints | `GET /courses/admin` + `GET /courses/admin/:id` in CoursesService/Controller (list all courses regardless of status, filter by status/search/category, with pagination) | ✅ |
+| 2 | Added admin web types | `AdminCourseListItem`, `AdminCourseListParams`, `CreateCourseInput`, `UpdateCourseInput`, `CreateTrainerInput`, `UpdateTrainerInput`, `CreateCoursePlanInput`, `UpdateCoursePlanInput` | ✅ |
+| 3 | Added admin hooks | `use-admin-courses.ts`, `use-admin-trainers.ts`, `use-admin-plans.ts` (list + create/update/publish/archive/delete mutations with query invalidation) | ✅ |
+| 4 | Built Admin Dashboard | Stats cards (total/published courses, trainers, categories) with quick actions and latest-courses list | ✅ |
+| 5 | Built Admin Courses UI | `AdminCourses.tsx` + `CourseFormModal.tsx` — table with search/status filter/pagination, create/edit modal, publish/archive/delete with confirm dialog | ✅ |
+| 6 | Built Admin Plans UI | `AdminPlans.tsx` — course selector, plan cards, create/edit modal, delete with confirm | ✅ |
+| 7 | Built Admin Trainers UI | `AdminTrainers.tsx` + `TrainerFormModal.tsx` — table, create/edit modal, delete with confirm | ✅ |
+| 8 | Wired admin routes | App.tsx `/admin/*` routes (dashboard, courses, plans, trainers); DashboardLayout sidebar updated | ✅ |
+| 9 | Added admin API tests | 5 new Jest tests for `adminFindAll` / `adminFindOne` (list, status filter, search, not-found) — 59 total passing | ✅ |
+| 10 | Verified everything | Web lint clean (1 pre-existing warning), web build passes, API build passes, root turbo build passes, live smoke test of admin endpoints against running API | ✅ |
+
+### Files Created/Modified
+
+| File | Action |
+|------|--------|
+| `apps/api/src/modules/courses/courses.service.ts` | Modified (adminFindAll, adminFindOne, status in query type) |
+| `apps/api/src/modules/courses/courses.controller.ts` | Modified (GET /admin, GET /admin/:id) |
+| `apps/api/src/modules/courses/courses.service.spec.ts` | Modified (5 new tests) |
+| `apps/web/src/types/index.ts` | Modified (admin types) |
+| `apps/web/src/hooks/use-admin-courses.ts` | Created |
+| `apps/web/src/hooks/use-admin-trainers.ts` | Created |
+| `apps/web/src/hooks/use-admin-plans.ts` | Created |
+| `apps/web/src/components/admin/AdminPageHeader.tsx` | Created |
+| `apps/web/src/components/admin/ConfirmDialog.tsx` | Created |
+| `apps/web/src/components/admin/courses/CourseFormModal.tsx` | Created |
+| `apps/web/src/components/admin/trainers/TrainerFormModal.tsx` | Created |
+| `apps/web/src/pages/AdminCourses.tsx` | Created |
+| `apps/web/src/pages/AdminPlans.tsx` | Created |
+| `apps/web/src/pages/AdminTrainers.tsx` | Created |
+| `apps/web/src/pages/Dashboard.tsx` | Rewritten (real stats) |
+| `apps/web/src/components/layout/DashboardLayout.tsx` | Modified (admin sidebar links) |
+| `apps/web/src/App.tsx` | Modified (admin routes) |
+
+### Next Session Priority
+
+1. Begin Phase 3 — expand admin panel (categories, customers, enrollments, batches, sessions, videos, materials, certificates, payments)
+2. Begin Phase 4 — customer portal (OTP login → dashboard, my courses, content player)
+
+---
+
+## Session 2 — 2 August 2026
+
+### Duration
+Full day
+
+### Focus
+Backend service unit tests (Jest) + Phase 2 public landing website frontend build (Tailwind, shared UI, pages)
+
+### What Was Done
+
+| # | Task | Details | Status |
+|---|------|---------|--------|
+| 1 | Set up Jest for API | Installed jest/ts-jest/@types/jest/@nestjs/testing; created `apps/api/jest.config.js`; added `test`/`test:watch`/`test:cov` scripts | ✅ |
+| 2 | Wrote API service unit tests | 4 spec files (courses, trainers, course-plans, auth services) — 54 tests passing; mocked bcrypt/nodemailer; OTP test uses fake timers | ✅ |
+| 3 | Fixed pre-existing build error | `jwt-auth.guard.ts` `handleRequest` typing (TS2416) — made generic `<TUser = unknown>` | ✅ |
+| 4 | Installed Tailwind for web | tailwindcss v3.4 + postcss + autoprefixer; `tailwind.config.cjs` (brand palette, Inter), `postcss.config.cjs`, rewrote `globals.css` (container-page, section-pad, btn, input-base, input-label) | ✅ |
+| 5 | Rewrote web data layer | types/index.ts (new schema), lib/axios.ts (unwrap `data.data`, refresh-token retry, http helpers), store/auth-store.ts (useAdminStore + useOtpStore), hooks (use-courses, use-categories, use-trainers, use-auth) | ✅ |
+| 6 | Built shared UI components | Price, Modal, OtpInput, Toast (provider + hook), Seo, ErrorState, CourseCard | ✅ |
+| 7 | Rewrote layout | Header (brand, nav, admin login/logout), Footer (4-column), RootLayout | ✅ |
+| 8 | Built Home page | Hero, Featured/New/Popular course grids, Categories, WhyUs, Trainers, Testimonials, FAQ, CTA banner | ✅ |
+| 9 | Built Courses listing | Search, category filter, sort (newest/popular), pagination via URL search params | ✅ |
+| 10 | Built CourseDetail + EnrollOtpModal | Banner, about, benefits, trainer, videos, materials, plans, batches; OTP send/verify enroll flow with toasts | ✅ |
+| 11 | Admin login + routes | Rewrote Login (admin), removed Register, ProtectedRoute/AdminRoute use useAdminStore, updated App routes + Dashboard + NotFound | ✅ |
+| 12 | Verified build/lint | `pnpm --filter @antony/web lint` clean (1 pre-existing warning), `pnpm --filter @antony/web build` passes, root `pnpm build` passes, API tests still green | ✅ |
+
+### Files Created/Modified
+
+| File | Action |
+|------|--------|
+| `apps/api/jest.config.js` | Created |
+| `apps/api/package.json` | Modified (test scripts + dev deps) |
+| `apps/api/src/modules/courses/courses.service.spec.ts` | Created |
+| `apps/api/src/modules/trainers/trainers.service.spec.ts` | Created |
+| `apps/api/src/modules/course-plans/course-plans.service.spec.ts` | Created |
+| `apps/api/src/modules/auth/auth.service.spec.ts` | Created |
+| `apps/api/src/common/guards/jwt-auth.guard.ts` | Modified (handleRequest typing) |
+| `apps/web/tailwind.config.cjs` | Created |
+| `apps/web/postcss.config.cjs` | Created |
+| `apps/web/.eslintrc.cjs` | Created |
+| `apps/web/index.html` | Modified (meta, Inter font) |
+| `apps/web/src/styles/globals.css` | Rewritten |
+| `apps/web/src/types/index.ts` | Rewritten |
+| `apps/web/src/lib/axios.ts` | Rewritten |
+| `apps/web/src/store/auth-store.ts` | Rewritten |
+| `apps/web/src/hooks/use-courses.ts` | Created |
+| `apps/web/src/hooks/use-categories.ts` | Created |
+| `apps/web/src/hooks/use-trainers.ts` | Created |
+| `apps/web/src/hooks/use-auth.ts` | Created |
+| `apps/web/src/components/ui/{Price,Modal,OtpInput,Toast,Seo,ErrorState,CourseCard}.tsx` | Created |
+| `apps/web/src/components/enroll/EnrollOtpModal.tsx` | Created |
+| `apps/web/src/components/home/{Hero,CourseGridSection,CategoriesSection,WhyUs,TrainersSection,Testimonials,FaqSection,CtaBanner}.tsx` | Created |
+| `apps/web/src/components/layout/{Header,Footer,RootLayout,DashboardLayout}.tsx` | Rewritten |
+| `apps/web/src/components/auth/{ProtectedRoute,AdminRoute}.tsx` | Rewritten |
+| `apps/web/src/pages/{Home,Courses,CourseDetail,Login,Dashboard,NotFound}.tsx` | Rewritten |
+| `apps/web/src/App.tsx` | Rewritten (removed Register route) |
+| `apps/web/src/vite-env.d.ts` | Created |
+| `apps/web/src/hooks/use-users.ts` | Deleted |
+| `apps/web/src/pages/Register.tsx` | Deleted |
+
+### Next Session Priority
+
+1. Start Phase 3 — Admin panel (sidebar layout, dashboard stats, course/plan/trainer management tables + forms)
+2. Verify live API + web in Docker (bring up postgres/redis/mailhog, restart API, smoke-test endpoints)
+3. Begin Phase 4 — Customer portal (OTP login → dashboard, my courses, content player)
+
+---
+
 ## Session 1 — 30 July 2026
 
 ### Duration

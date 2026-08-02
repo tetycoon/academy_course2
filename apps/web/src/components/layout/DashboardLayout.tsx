@@ -1,51 +1,41 @@
 import { NavLink, Outlet } from 'react-router-dom';
-import { useAuthStore } from '@/store/auth-store';
+import { useAdminStore } from '@/store/auth-store';
 
 const sidebarLinks = [
-  { to: '/dashboard', label: 'Overview', end: true },
-  { to: '/dashboard/courses', label: 'My Courses' },
-  { to: '/dashboard/settings', label: 'Settings' },
+  { to: '/admin', label: 'Dashboard', end: true },
+  { to: '/admin/courses', label: 'Courses' },
+  { to: '/admin/plans', label: 'Course Plans' },
+  { to: '/admin/trainers', label: 'Trainers' },
 ];
 
 export function DashboardLayout() {
-  const { user } = useAuthStore();
-  const isAdmin = user?.role === 'admin';
+  const { admin } = useAdminStore();
 
   return (
     <div className="flex min-h-[calc(100vh-4rem)]">
-      <aside className="w-64 bg-gray-50 border-r p-6">
-        <h2 className="text-lg font-semibold mb-6">Dashboard</h2>
-        <nav className="flex flex-col gap-2">
+      <aside className="w-64 shrink-0 border-r border-slate-200 bg-slate-50 p-6">
+        <h2 className="mb-1 text-lg font-semibold text-slate-900">Admin</h2>
+        <p className="mb-6 truncate text-xs text-slate-500">{admin?.email}</p>
+        <nav className="flex flex-col gap-1">
           {sidebarLinks.map((link) => (
             <NavLink
               key={link.to}
               to={link.to}
               end={link.end}
               className={({ isActive }) =>
-                `px-3 py-2 rounded-md transition-colors ${
-                  isActive ? 'bg-blue-100 text-blue-700' : 'text-gray-700 hover:bg-gray-100'
+                `rounded-md px-3 py-2 text-sm font-medium transition-colors ${
+                  isActive
+                    ? 'bg-brand-100 text-brand-700'
+                    : 'text-slate-700 hover:bg-slate-100'
                 }`
               }
             >
               {link.label}
             </NavLink>
           ))}
-          {isAdmin && (
-            <NavLink
-              to="/admin"
-              end
-              className={({ isActive }) =>
-                `px-3 py-2 rounded-md transition-colors ${
-                  isActive ? 'bg-blue-100 text-blue-700' : 'text-gray-700 hover:bg-gray-100'
-                }`
-              }
-            >
-              Admin Panel
-            </NavLink>
-          )}
         </nav>
       </aside>
-      <main className="flex-1 p-8">
+      <main className="min-w-0 flex-1 p-8">
         <Outlet />
       </main>
     </div>

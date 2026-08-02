@@ -31,8 +31,10 @@ export class PrismaClientExceptionFilter implements ExceptionFilter {
         break;
       case 'P2002':
         status = HttpStatus.CONFLICT;
-        const target = (exception.meta?.target as string[]) || [];
-        message = `Unique constraint violation on: ${target.join(', ')}`;
+        {
+          const target = (exception.meta?.target as string[]) || [];
+          message = `Unique constraint violation on: ${target.join(', ')}`;
+        }
         break;
       case 'P2003':
         status = HttpStatus.BAD_REQUEST;

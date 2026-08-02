@@ -31,7 +31,6 @@ export class CategoriesService {
         slug,
         description: dto.description,
         icon: dto.icon,
-        parentId: dto.parentId,
       },
     });
 
@@ -41,16 +40,10 @@ export class CategoriesService {
 
   async findAll() {
     const categories = await this.prismaService.category.findMany({
+      where: { deletedAt: null },
       include: {
         _count: {
-          select: { courses: true },
-        },
-        children: {
-          include: {
-            _count: {
-              select: { courses: true },
-            },
-          },
+          select: { courses: { where: { deletedAt: null } } },
         },
       },
       orderBy: { name: 'asc' },
@@ -69,22 +62,12 @@ export class CategoriesService {
       where: { id },
       include: {
         _count: {
-          select: { courses: true },
-        },
-        parent: {
-          select: { id: true, name: true, slug: true },
-        },
-        children: {
-          include: {
-            _count: {
-              select: { courses: true },
-            },
-          },
+          select: { courses: { where: { deletedAt: null } } },
         },
       },
     });
 
-    if (!category) {
+    if (!category || category.deletedAt) {
       throw new NotFoundException('Category not found');
     }
 
@@ -96,7 +79,7 @@ export class CategoriesService {
       where: { id },
     });
 
-    if (!category) {
+    if (!category || category.deletedAt) {
       throw new NotFoundException('Category not found');
     }
 
@@ -124,12 +107,12 @@ export class CategoriesService {
       where: { id },
       include: {
         _count: {
-          select: { courses: true },
+          select: { courses: { where: { deletedAt: null } } },
         },
       },
     });
 
-    if (!category) {
+    if (!category || category.deletedAt) {
       throw new NotFoundException('Category not found');
     }
 
@@ -139,11 +122,12 @@ export class CategoriesService {
       );
     }
 
-    await this.prismaService.category.delete({
+    await this.prismaService.category.update({
       where: { id },
+      data: { deletedAt: new Date() },
     });
 
-    this.logger.log(`Category deleted: ${category.name}`);
+    this.logger.log(`Category soft-deleted: ${category.name}`);
     return { message: 'Category deleted successfully' };
   }
 }

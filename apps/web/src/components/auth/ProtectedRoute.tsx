@@ -1,6 +1,5 @@
-import { useEffect } from 'react';
 import { Navigate, useLocation } from 'react-router-dom';
-import { useAuthStore } from '@/store/auth-store';
+import { useAdminStore } from '@/store/auth-store';
 import { Loading } from '@/components/ui/Loading';
 
 interface ProtectedRouteProps {
@@ -8,14 +7,14 @@ interface ProtectedRouteProps {
 }
 
 export function ProtectedRoute({ children }: ProtectedRouteProps) {
-  const { isAuthenticated, isLoading } = useAuthStore();
+  const { admin, isHydrated } = useAdminStore();
   const location = useLocation();
 
-  if (isLoading) {
+  if (!isHydrated) {
     return <Loading />;
   }
 
-  if (!isAuthenticated) {
+  if (!admin) {
     return <Navigate to="/login" state={{ from: location }} replace />;
   }
 

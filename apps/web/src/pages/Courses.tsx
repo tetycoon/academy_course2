@@ -1,73 +1,228 @@
-import { useState } from 'react';
-import { Link } from 'react-router-dom';
-import { useCourses } from '@/hooks/use-courses';
+import { useEffect, useMemo, useState } from 'react';
+import { useSearchParams } from 'react-router-dom';
+import { useCourseList } from '@/hooks/use-courses';
+import { useCategories } from '@/hooks/use-categories';
+import { CourseCard } from '@/components/ui/CourseCard';
 import { Skeleton } from '@/components/ui/Skeleton';
+import { Seo } from '@/components/ui/Seo';
+import type { CourseSort } from '@/types';
+
+const PAGE_SIZE = 9;
+
+const SORT_OPTIONS: Array<{ value: CourseSort; label: string }> = [
+  { value: 'newest', label: 'Newest' },
+  { value: 'popular', label: 'Most Popular' },
+];
 
 export default function Courses() {
+  const [searchParams, setSearchParams] = useSearchParams();
+  const categoryId = searchParams.get('category') ?? '';
+  const sortParam = searchParams.get('sort');
+
   const [search, setSearch] = useState('');
-  const { data, isLoading, error } = useCourses({ search });
+  const [page, setPage] = useState(1);
+  const sort: CourseSort = sortParam === 'popular' ? 'popular' : 'newest';
+
+  const categories = useCategories();
+  const courses = useCourseList({
+    page,
+    pageSize: PAGE_SIZE,
+    categoryId: categoryId || undefined,
+    search: search.trim() || undefined,
+    sort,
+  });
+
+  useEffect(() => {
+    setPage(1);
+  }, [categoryId, search, sort]);
+
+  const handleSearchChange = (event: React.ChangeEvent<HTMLInputElement>) => {
+    setSearch(event.target.value);
+  };
+
+  const handleCategoryChange = (event: React.ChangeEvent<HTMLSelectElement>) => {
+    const next = new URLSearchParams(searchParams);
+    if (event.target.value) {
+      next.set('category', event.target.value);
+    } else {
+      next.delete('category');
+    }
+    setSearchParams(next, { replace: true });
+  };
+
+  const handleSortChange = (event: React.ChangeEvent<HTMLSelectElement>) => {
+    const next = new URLSearchParams(searchParams);
+    if (event.target.value) {
+      next.set('sort', event.target.value);
+    } else {
+      next.delete('sort');
+    }
+    setSearchParams(next, { replace: true });
+  };
+
+  const meta = courses.data?.meta;
+  const pageCount = meta?.pageCount ?? 0;
+
+  const pageButtons = useMemo(() => {
+    if (pageCount <= 1) {
+      return [];
+    }
+    const buttons = new Set<number>([1, pageCount, page - 1, page, page + 1]);
+    return Array.from(buttons)
+      .filter((value) => value >= 1 && value <= pageCount)
+      .sort((a, b) => a - b);
+  }, [page, pageCount]);
 
   return (
-    <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 py-12">
-      <div className="flex flex-col sm:flex-row justify-between items-start sm:items-center gap-4 mb-8">
-        <h1 className="text-3xl font-bold">All Courses</h1>
-        <input
-          type="text"
-          placeholder="Search courses..."
-          value={search}
-          onChange={(e) => setSearch(e.target.value)}
-          className="w-full sm:w-72 px-4 py-2 border border-gray-300 rounded-md focus:outline-none focus:ring-2 focus:ring-blue-500"
-        />
-      </div>
-
-      {isLoading && (
-        <div className="grid md:grid-cols-2 lg:grid-cols-3 gap-6">
-          {Array.from({ length: 6 }).map((_, i) => (
-            <div key={i} className="border rounded-lg p-6">
-              <Skeleton className="h-40 w-full mb-4" variant="rectangular" />
-              <Skeleton className="h-6 w-3/4 mb-2" />
-              <Skeleton className="h-4 w-full mb-1" />
-              <Skeleton className="h-4 w-2/3" />
-            </div>
-          ))}
+    <>
+      <Seo
+        title="All Courses — Antony Online Courses"
+        description="Browse our catalog of expert-led online courses. Search, filter by category and enroll today."
+      />
+      <div className="container-page py-12">
+        <div className="mb-8">
+          <h1 className="text-3xl font-bold text-slate-900 sm:text-4xl">
+            All Courses
+          </h1>
+          <p className="mt-2 text-slate-500">
+            Search, filter and find the course that fits your goals.
+          </p>
         </div>
-      )}
 
-      {error && (
-        <div className="text-center py-12">
-          <p className="text-red-600">Failed to load courses. Please try again.</p>
-        </div>
-      )}
-
-      {data && data.data.length === 0 && (
-        <div className="text-center py-12">
-          <p className="text-gray-500 text-lg">No courses found.</p>
-        </div>
-      )}
-
-      {data && data.data.length > 0 && (
-        <div className="grid md:grid-cols-2 lg:grid-cols-3 gap-6">
-          {data.data.map((course) => (
-            <Link
-              key={course.id}
-              to={`/courses/${course.slug}`}
-              className="border rounded-lg overflow-hidden hover:shadow-lg transition-shadow"
+        <div className="mb-8 grid gap-4 sm:grid-cols-2 lg:grid-cols-4">
+          <div className="lg:col-span-2">
+            <label htmlFor="course-search" className="sr-only">
+              Search courses
+            </label>
+            <input
+              id="course-search"
+              type="text"
+              value={search}
+              onChange={handleSearchChange}
+              placeholder="Search courses..."
+              className="input-base"
+            />
+          </div>
+          <div>
+            <label htmlFor="course-category" className="sr-only">
+              Category
+            </label>
+            <select
+              id="course-category"
+              value={categoryId}
+              onChange={handleCategoryChange}
+              className="input-base"
             >
-              <div className="h-40 bg-gradient-to-br from-blue-500 to-indigo-600 flex items-center justify-center">
-                <span className="text-white text-lg font-semibold">{course.title}</span>
-              </div>
-              <div className="p-4">
-                <h3 className="font-semibold text-lg mb-2">{course.title}</h3>
-                <p className="text-gray-600 text-sm line-clamp-2">{course.description}</p>
-                <div className="flex items-center justify-between mt-4 text-sm text-gray-500">
-                  <span>{course.duration}</span>
-                  <span>{course.level}</span>
+              <option value="">All categories</option>
+              {categories.data?.data.map((category) => (
+                <option key={category.id} value={category.id}>
+                  {category.name}
+                </option>
+              ))}
+            </select>
+          </div>
+          <div>
+            <label htmlFor="course-sort" className="sr-only">
+              Sort by
+            </label>
+            <select
+              id="course-sort"
+              value={sort}
+              onChange={handleSortChange}
+              className="input-base"
+            >
+              {SORT_OPTIONS.map((option) => (
+                <option key={option.value} value={option.value}>
+                  {option.label}
+                </option>
+              ))}
+            </select>
+          </div>
+        </div>
+
+        {courses.isLoading && (
+          <div className="grid gap-6 sm:grid-cols-2 lg:grid-cols-3">
+            {Array.from({ length: PAGE_SIZE }).map((_, index) => (
+              <div
+                key={index}
+                className="overflow-hidden rounded-2xl border border-slate-200"
+              >
+                <Skeleton className="h-44 w-full" variant="rectangular" />
+                <div className="p-5">
+                  <Skeleton className="h-5 w-3/4" />
+                  <Skeleton className="mt-2 h-4 w-full" />
+                  <Skeleton className="mt-1 h-4 w-2/3" />
                 </div>
               </div>
-            </Link>
-          ))}
-        </div>
-      )}
-    </div>
+            ))}
+          </div>
+        )}
+
+        {courses.isError && (
+          <div className="rounded-xl border border-red-200 bg-red-50 p-6 text-center">
+            <p className="text-red-700">
+              Failed to load courses. Please try again later.
+            </p>
+          </div>
+        )}
+
+        {!courses.isLoading && !courses.isError && courses.data?.data.length === 0 && (
+          <div className="rounded-xl border border-slate-200 p-12 text-center">
+            <h2 className="text-lg font-semibold text-slate-900">
+              No courses found
+            </h2>
+            <p className="mt-1 text-sm text-slate-500">
+              Try adjusting your search or filter selections.
+            </p>
+          </div>
+        )}
+
+        {!courses.isLoading && courses.data && courses.data.data.length > 0 && (
+          <div className="grid gap-6 sm:grid-cols-2 lg:grid-cols-3">
+            {courses.data.data.map((course) => (
+              <CourseCard key={course.id} course={course} />
+            ))}
+          </div>
+        )}
+
+        {pageCount > 1 && (
+          <nav
+            aria-label="Pagination"
+            className="mt-10 flex items-center justify-center gap-2"
+          >
+            {pageButtons.map((buttonPage) => {
+              const isGap =
+                buttonPage !== pageButtons[0] &&
+                buttonPage - 1 !== pageButtons[pageButtons.indexOf(buttonPage) - 1];
+              if (isGap) {
+                return (
+                  <span
+                    key={`gap-${buttonPage}`}
+                    className="px-1 text-slate-400"
+                  >
+                    &hellip;
+                  </span>
+                );
+              }
+              return (
+                <button
+                  key={buttonPage}
+                  type="button"
+                  onClick={() => setPage(buttonPage)}
+                  aria-current={buttonPage === page ? 'page' : undefined}
+                  className={`min-w-10 rounded-lg px-3 py-2 text-sm font-medium transition-colors ${
+                    buttonPage === page
+                      ? 'bg-brand-600 text-white'
+                      : 'text-slate-700 hover:bg-slate-100'
+                  }`}
+                >
+                  {buttonPage}
+                </button>
+              );
+            })}
+          </nav>
+        )}
+      </div>
+    </>
   );
 }
