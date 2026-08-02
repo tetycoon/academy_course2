@@ -1,0 +1,85 @@
+import {
+  Controller,
+  Get,
+  Post,
+  Patch,
+  Param,
+  Query,
+  Body,
+  HttpCode,
+  HttpStatus,
+} from '@nestjs/common';
+import { ApiTags, ApiOperation, ApiResponse, ApiQuery } from '@nestjs/swagger';
+import { CertificateStatus } from '@prisma/client';
+import { CertificatesService } from './certificates.service';
+import { GenerateCertificateDto } from './dto/generate-certificate.dto';
+import { Roles } from '../../common/decorators/roles.decorator';
+import { Role } from '@prisma/client';
+
+@ApiTags('Certificates')
+@Roles(Role.ADMIN)
+@Controller('certificates')
+export class CertificatesController {
+  constructor(private readonly certificatesService: CertificatesService) {}
+
+  @Post()
+  @HttpCode(HttpStatus.CREATED)
+  @ApiOperation({ summary: '[Admin] Generate a certificate' })
+  @ApiResponse({ status: 201, description: 'Certificate generated' })
+  @ApiResponse({ status: 404, description: 'Customer or course not found' })
+  @ApiResponse({ status: 409, description: 'Certificate already exists' })
+  generate(@Body() dto: GenerateCertificateDto) {
+    return this.certificatesService.generate(dto);
+  }
+
+  @Get()
+  @HttpCode(HttpStatus.OK)
+  @ApiOperation({ summary: '[Admin] List certificates (paginated)' })
+  @ApiQuery({ name: 'page', required: false, type: Number })
+  @ApiQuery({ name: 'pageSize', required: false, type: Number })
+  @ApiQuery({ name: 'status', required: false, enum: CertificateStatus })
+  @ApiQuery({ name: 'search', required: false, type: String })
+  @ApiQuery({ name: 'courseId', required: false, type: String })
+  findAll(
+    @Query('page') page?: string,
+    @Query('pageSize') pageSize?: string,
+    @Query('status') status?: CertificateStatus,
+    @Query('search') search?: string,
+    @Query('courseId') courseId?: string,
+  ) {
+    return this.certificatesService.findAll({
+      page: page ? parseInt(page, 10) : undefined,
+      pageSize: pageSize ? parseInt(pageSize, 10) : undefined,
+      status,
+      search,
+      courseId,
+    });
+  }
+
+  @Get(':id')
+  @HttpCode(HttpStatus.OK)
+  @ApiOperation({ summary: '[Admin] Get certificate by ID' })
+  @ApiResponse({ status: 200, description: 'Certificate found' })
+  @ApiResponse({ status: 404, description: 'Certificate not found' })
+  findOne(@Param('id') id: string) {
+    return this.certificatesService.findOne(id);
+  }
+
+  @Post(':id/send')
+  @HttpCode(HttpStatus.OK)
+  @ApiOperation({ summary: '[Admin] Send a certificate to the customer' })
+  @ApiResponse({ status: 200, description: 'Certificate sent' })
+  @ApiResponse({ status: 404, description: 'Certificate not found' })
+  send(@Param('id') id: string) {
+    return this.certificatesService.send(id);
+  }
+
+  @Patch(':id/revoke')
+  @HttpCode(HttpStatus.OK)
+  @ApiOperation({ summary: '[Admin] Revoke a certificate' })
+  @ApiResponse({ status: 200, description: 'Certificate revoked' })
+  @ApiResponse({ status: 404, description: 'Certificate not found' })
+  revoke(@Param('id') id: string) {
+    return this.certificatesService.revoke(id);
+  }
+}

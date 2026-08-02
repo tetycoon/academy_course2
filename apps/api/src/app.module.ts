@@ -10,6 +10,15 @@ import { CoursePlansModule } from './modules/course-plans/course-plans.module';
 import { TrainersModule } from './modules/trainers/trainers.module';
 import { RecordedVideosModule } from './modules/recorded-videos/recorded-videos.module';
 import { CustomersModule } from './modules/customers/customers.module';
+import { EnrollmentsModule } from './modules/enrollments/enrollments.module';
+import { PaymentsModule } from './modules/payments/payments.module';
+import { BatchesModule } from './modules/batches/batches.module';
+import { SessionsModule } from './modules/sessions/sessions.module';
+import { MaterialsModule } from './modules/materials/materials.module';
+import { CertificatesModule } from './modules/certificates/certificates.module';
+import { NotificationsModule } from './modules/notifications/notifications.module';
+import { AnalyticsModule } from './modules/analytics/analytics.module';
+import { UploadsModule } from './modules/uploads/uploads.module';
 import { JwtAuthGuard } from './common/guards/jwt-auth.guard';
 import { RolesGuard } from './common/guards/roles.guard';
 
@@ -33,6 +42,15 @@ import { RolesGuard } from './common/guards/roles.guard';
     TrainersModule,
     RecordedVideosModule,
     CustomersModule,
+    EnrollmentsModule,
+    PaymentsModule,
+    BatchesModule,
+    SessionsModule,
+    MaterialsModule,
+    CertificatesModule,
+    NotificationsModule,
+    AnalyticsModule,
+    UploadsModule,
   ],
   providers: [
     {

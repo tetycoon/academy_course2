@@ -1,0 +1,438 @@
+import { useEffect, useState } from 'react';
+import { useSearchParams } from 'react-router-dom';
+import { AdminPageHeader } from '@/components/admin/AdminPageHeader';
+import { SearchInput } from '@/components/admin/SearchInput';
+import { Select } from '@/components/admin/Select';
+import { Pagination } from '@/components/admin/Pagination';
+import { EmptyState } from '@/components/admin/EmptyState';
+import { StatusBadge } from '@/components/admin/StatusBadge';
+import { Modal } from '@/components/ui/Modal';
+import { Skeleton } from '@/components/ui/Skeleton';
+import { useToast } from '@/components/ui/Toast';
+import {
+  useAdminNotifications,
+  useAdminNotificationMutations,
+} from '@/hooks/use-admin-notifications';
+import { useAdminCustomers } from '@/hooks/use-admin-customers';
+import { useAdminCourses } from '@/hooks/use-admin-courses';
+import { formatDateTime } from '@/lib/format';
+import type {
+  NotificationChannelType,
+  NotificationStatusType,
+  NotificationTypeType,
+  SendNotificationInput,
+} from '@/types';
+
+const PAGE_SIZE = 10;
+
+const TYPE_OPTIONS: { value: '' | NotificationTypeType; label: string }[] = [
+  { value: '', label: 'All types' },
+  { value: 'OTP', label: 'OTP' },
+  { value: 'PAYMENT', label: 'Payment' },
+  { value: 'ENROLLMENT', label: 'Enrollment' },
+  { value: 'SESSION', label: 'Session' },
+  { value: 'CERTIFICATE', label: 'Certificate' },
+  { value: 'NEW_COURSE', label: 'New Course' },
+];
+
+const STATUS_OPTIONS: { value: '' | NotificationStatusType; label: string }[] = [
+  { value: '', label: 'All statuses' },
+  { value: 'PENDING', label: 'Pending' },
+  { value: 'SENT', label: 'Sent' },
+  { value: 'FAILED', label: 'Failed' },
+];
+
+const CHANNEL_OPTIONS: { value: '' | NotificationChannelType; label: string }[] = [
+  { value: '', label: 'All channels' },
+  { value: 'EMAIL', label: 'Email' },
+  { value: 'WHATSAPP', label: 'WhatsApp' },
+  { value: 'IN_APP', label: 'In-App' },
+];
+
+export default function AdminNotifications() {
+  const [searchParams, setSearchParams] = useSearchParams();
+  const [page, setPage] = useState(1);
+  const [search, setSearch] = useState('');
+  const [type, setType] = useState<'' | NotificationTypeType>('');
+  const [channel, setChannel] = useState<'' | NotificationChannelType>('');
+  const [status, setStatus] = useState<'' | NotificationStatusType>('');
+
+  const notifications = useAdminNotifications({
+    page,
+    pageSize: PAGE_SIZE,
+    search: search || undefined,
+    type: type || undefined,
+    channel: channel || undefined,
+    status: status || undefined,
+  });
+
+  const [sendOpen, setSendOpen] = useState(false);
+
+  useEffect(() => {
+    setPage(1);
+  }, [search, type, channel, status]);
+
+  useEffect(() => {
+    if (searchParams.get('action') === 'new') {
+      setSendOpen(true);
+      searchParams.delete('action');
+      setSearchParams(searchParams, { replace: true });
+    }
+  }, [searchParams, setSearchParams]);
+
+  const meta = notifications.data?.meta;
+
+  return (
+    <div>
+      <AdminPageHeader
+        title="Notifications"
+        subtitle="Send one-off notifications and view the delivery log."
+        actions={
+          <div className="flex flex-wrap items-center gap-3">
+            <SearchInput value={search} onChange={setSearch} placeholder="Search notifications…" />
+            <div className="w-40">
+              <Select value={type} onChange={(event) => setType(event.target.value as '' | NotificationTypeType)}>
+                {TYPE_OPTIONS.map((option) => (
+                  <option key={option.value} value={option.value}>
+                    {option.label}
+                  </option>
+                ))}
+              </Select>
+            </div>
+            <div className="w-36">
+              <Select value={channel} onChange={(event) => setChannel(event.target.value as '' | NotificationChannelType)}>
+                {CHANNEL_OPTIONS.map((option) => (
+                  <option key={option.value} value={option.value}>
+                    {option.label}
+                  </option>
+                ))}
+              </Select>
+            </div>
+            <div className="w-36">
+              <Select value={status} onChange={(event) => setStatus(event.target.value as '' | NotificationStatusType)}>
+                {STATUS_OPTIONS.map((option) => (
+                  <option key={option.value} value={option.value}>
+                    {option.label}
+                  </option>
+                ))}
+              </Select>
+            </div>
+            <button
+              type="button"
+              onClick={() => setSendOpen(true)}
+              className="btn bg-brand-600 px-4 py-2 text-sm font-medium text-white hover:bg-brand-700"
+            >
+              Send Notification
+            </button>
+          </div>
+        }
+      />
+
+      <div className="overflow-hidden rounded-2xl border border-slate-200 bg-white shadow-card">
+        <div className="overflow-x-auto">
+          <table className="w-full text-left text-sm">
+            <thead className="border-b border-slate-200 bg-slate-50">
+              <tr>
+                <th className="px-5 py-3 font-medium text-slate-600">Notification</th>
+                <th className="px-5 py-3 font-medium text-slate-600">Customer</th>
+                <th className="px-5 py-3 font-medium text-slate-600">Type</th>
+                <th className="px-5 py-3 font-medium text-slate-600">Channel</th>
+                <th className="px-5 py-3 font-medium text-slate-600">Status</th>
+                <th className="px-5 py-3 font-medium text-slate-600">Sent</th>
+              </tr>
+            </thead>
+            <tbody className="divide-y divide-slate-100">
+              {notifications.isLoading &&
+                Array.from({ length: 5 }).map((_, index) => (
+                  <tr key={index}>
+                    <td colSpan={6} className="px-5 py-4">
+                      <Skeleton className="h-5 w-full" />
+                    </td>
+                  </tr>
+                ))}
+
+              {notifications.isError && (
+                <tr>
+                  <td colSpan={6} className="px-5 py-10 text-center text-slate-500">
+                    Failed to load notifications.
+                  </td>
+                </tr>
+              )}
+
+              {!notifications.isLoading &&
+                !notifications.isError &&
+                notifications.data &&
+                notifications.data.data.length === 0 && (
+                  <EmptyState colSpan={6} message="No notifications found." />
+                )}
+
+              {!notifications.isLoading &&
+                notifications.data?.data.map((notification) => (
+                  <tr key={notification.id} className="hover:bg-slate-50">
+                    <td className="px-5 py-4">
+                      <p className="font-medium text-slate-900">{notification.title}</p>
+                      {notification.message && (
+                        <p className="line-clamp-1 max-w-[20rem] text-xs text-slate-500">
+                          {notification.message}
+                        </p>
+                      )}
+                    </td>
+                    <td className="px-5 py-4 text-slate-600">
+                      {notification.customer?.name ?? '—'}
+                    </td>
+                    <td className="px-5 py-4">
+                      <StatusBadge status={notification.type} />
+                    </td>
+                    <td className="px-5 py-4">
+                      <StatusBadge status={notification.channel} />
+                    </td>
+                    <td className="px-5 py-4">
+                      <StatusBadge status={notification.status} />
+                    </td>
+                    <td className="px-5 py-4 text-slate-600">
+                      {formatDateTime(notification.sentAt ?? notification.createdAt)}
+                    </td>
+                  </tr>
+                ))}
+            </tbody>
+          </table>
+        </div>
+        {meta && <Pagination meta={meta} onPageChange={setPage} />}
+      </div>
+
+      {sendOpen && <SendNotificationModal onClose={() => setSendOpen(false)} />}
+    </div>
+  );
+}
+
+type TargetMode = 'all' | 'course' | 'customers';
+
+function SendNotificationModal({ onClose }: { onClose: () => void }) {
+  const toast = useToast();
+  const customers = useAdminCustomers({ page: 1, pageSize: 200 });
+  const courses = useAdminCourses({ page: 1, pageSize: 200 });
+  const mutations = useAdminNotificationMutations();
+
+  const [mode, setMode] = useState<TargetMode>('all');
+  const [courseId, setCourseId] = useState('');
+  const [selected, setSelected] = useState<Record<string, boolean>>({});
+  const [type, setType] = useState<NotificationTypeType>('ENROLLMENT');
+  const [channel, setChannel] = useState<NotificationChannelType>('EMAIL');
+  const [title, setTitle] = useState('');
+  const [message, setMessage] = useState('');
+
+  const toggle = (id: string) => {
+    setSelected((prev) => ({ ...prev, [id]: !prev[id] }));
+  };
+
+  const handleSubmit = (event: React.FormEvent) => {
+    event.preventDefault();
+
+    const input: SendNotificationInput = {
+      type,
+      channel,
+      title,
+      message: message || undefined,
+    };
+
+    if (mode === 'course') {
+      if (!courseId) {
+        toast.error('Select a course');
+        return;
+      }
+      input.courseId = courseId;
+    } else if (mode === 'customers') {
+      const customerIds = Object.entries(selected)
+        .filter(([, isSelected]) => isSelected)
+        .map(([id]) => id);
+      if (customerIds.length === 0) {
+        toast.error('Select at least one customer');
+        return;
+      }
+      input.customerIds = customerIds;
+    }
+
+    mutations.sendNotification.mutate(input, {
+      onSuccess: () => {
+        toast.success('Notification sent');
+        onClose();
+      },
+      onError: () => toast.error('Failed to send notification'),
+    });
+  };
+
+  return (
+    <Modal
+      open
+      onClose={onClose}
+      title="Send Notification"
+      maxWidth="max-w-xl"
+    >
+      <form onSubmit={handleSubmit} className="space-y-4">
+        <div>
+          <label className="input-label">Send to</label>
+          <div className="flex flex-wrap gap-3">
+            {(
+              [
+                { value: 'all', label: 'All customers' },
+                { value: 'course', label: 'Course enrollments' },
+                { value: 'customers', label: 'Specific customers' },
+              ] as { value: TargetMode; label: string }[]
+            ).map((option) => (
+              <label
+                key={option.value}
+                className={`flex cursor-pointer items-center gap-2 rounded-lg border px-3 py-2 text-sm ${
+                  mode === option.value
+                    ? 'border-brand-500 bg-brand-50 text-brand-700'
+                    : 'border-slate-300 text-slate-600 hover:bg-slate-50'
+                }`}
+              >
+                <input
+                  type="radio"
+                  name="target-mode"
+                  checked={mode === option.value}
+                  onChange={() => setMode(option.value)}
+                  className="h-4 w-4 text-brand-600"
+                />
+                {option.label}
+              </label>
+            ))}
+          </div>
+        </div>
+
+        {mode === 'course' && (
+          <div>
+            <label htmlFor="notif-course" className="input-label">
+              Course <span className="text-red-500">*</span>
+            </label>
+            <Select
+              id="notif-course"
+              required
+              value={courseId}
+              onChange={(event) => setCourseId(event.target.value)}
+            >
+              <option value="">Select course…</option>
+              {courses.data?.data.map((course) => (
+                <option key={course.id} value={course.id}>
+                  {course.title}
+                </option>
+              ))}
+            </Select>
+          </div>
+        )}
+
+        {mode === 'customers' && (
+          <div className="max-h-48 overflow-y-auto rounded-xl border border-slate-200">
+            {customers.isLoading ? (
+              <div className="space-y-3 p-4">
+                <Skeleton className="h-6 w-full" />
+                <Skeleton className="h-6 w-full" />
+              </div>
+            ) : customers.data && customers.data.data.length > 0 ? (
+              <ul className="divide-y divide-slate-100">
+                {customers.data.data.map((customer) => (
+                  <li key={customer.id}>
+                    <label className="flex cursor-pointer items-center gap-3 px-4 py-2.5 hover:bg-slate-50">
+                      <input
+                        type="checkbox"
+                        checked={selected[customer.id] ?? false}
+                        onChange={() => toggle(customer.id)}
+                        className="h-4 w-4 rounded border-slate-300 text-brand-600"
+                      />
+                      <span className="min-w-0 flex-1 truncate text-sm text-slate-700">
+                        {customer.name} · {customer.email}
+                      </span>
+                    </label>
+                  </li>
+                ))}
+              </ul>
+            ) : (
+              <p className="px-4 py-8 text-center text-sm text-slate-500">
+                No customers found.
+              </p>
+            )}
+          </div>
+        )}
+
+        <div className="grid gap-4 sm:grid-cols-2">
+          <div>
+            <label htmlFor="notif-type" className="input-label">
+              Type
+            </label>
+            <Select
+              id="notif-type"
+              value={type}
+              onChange={(event) => setType(event.target.value as NotificationTypeType)}
+            >
+              {TYPE_OPTIONS.filter((option) => option.value !== '').map((option) => (
+                <option key={option.value} value={option.value}>
+                  {option.label}
+                </option>
+              ))}
+            </Select>
+          </div>
+          <div>
+            <label htmlFor="notif-channel" className="input-label">
+              Channel
+            </label>
+            <Select
+              id="notif-channel"
+              value={channel}
+              onChange={(event) => setChannel(event.target.value as NotificationChannelType)}
+            >
+              {CHANNEL_OPTIONS.filter((option) => option.value !== '').map((option) => (
+                <option key={option.value} value={option.value}>
+                  {option.label}
+                </option>
+              ))}
+            </Select>
+          </div>
+        </div>
+
+        <div>
+          <label htmlFor="notif-title" className="input-label">
+            Title <span className="text-red-500">*</span>
+          </label>
+          <input
+            id="notif-title"
+            required
+            value={title}
+            onChange={(event) => setTitle(event.target.value)}
+            className="input-base"
+          />
+        </div>
+
+        <div>
+          <label htmlFor="notif-message" className="input-label">
+            Message
+          </label>
+          <textarea
+            id="notif-message"
+            rows={3}
+            value={message}
+            onChange={(event) => setMessage(event.target.value)}
+            className="input-base"
+          />
+        </div>
+
+        <div className="flex justify-end gap-3 border-t border-slate-100 pt-4">
+          <button
+            type="button"
+            onClick={onClose}
+            disabled={mutations.sendNotification.isPending}
+            className="btn border border-slate-300 px-4 py-2 text-sm text-slate-700 hover:bg-slate-50 disabled:opacity-50"
+          >
+            Cancel
+          </button>
+          <button
+            type="submit"
+            disabled={mutations.sendNotification.isPending}
+            className="btn bg-brand-600 px-4 py-2 text-sm font-medium text-white hover:bg-brand-700 disabled:opacity-50"
+          >
+            {mutations.sendNotification.isPending ? 'Sending…' : 'Send'}
+          </button>
+        </div>
+      </form>
+    </Modal>
+  );
+}

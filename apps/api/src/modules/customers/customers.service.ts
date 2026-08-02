@@ -97,4 +97,27 @@ export class CustomersService {
     this.logger.log(`Customer soft-deleted: ${customer.email}`);
     return { message: 'Customer deleted successfully' };
   }
+
+  async update(id: string, dto: { name?: string; mobile?: string; city?: string; state?: string }) {
+    const customer = await this.prismaService.customer.findUnique({
+      where: { id },
+    });
+
+    if (!customer || customer.deletedAt) {
+      throw new NotFoundException('Customer not found');
+    }
+
+    const updated = await this.prismaService.customer.update({
+      where: { id },
+      data: {
+        name: dto.name,
+        mobile: dto.mobile,
+        city: dto.city,
+        state: dto.state,
+      },
+    });
+
+    this.logger.log(`Customer updated: ${updated.email}`);
+    return updated;
+  }
 }

@@ -1,0 +1,226 @@
+import {
+  Injectable,
+  NotFoundException,
+  ConflictException,
+  BadRequestException,
+  Logger,
+} from '@nestjs/common';
+import { CertificateStatus, NotificationType, Prisma } from '@prisma/client';
+import { PrismaService } from '../../prisma/prisma.service';
+import { GenerateCertificateDto } from './dto/generate-certificate.dto';
+
+export type CertificateListQuery = {
+  page?: number;
+  pageSize?: number;
+  status?: CertificateStatus;
+  search?: string;
+  courseId?: string;
+};
+
+@Injectable()
+export class CertificatesService {
+  private readonly logger = new Logger(CertificatesService.name);
+
+  constructor(private prismaService: PrismaService) {}
+
+  async generate(dto: GenerateCertificateDto) {
+    const customer = await this.prismaService.customer.findFirst({
+      where: { id: dto.customerId, deletedAt: null },
+    });
+
+    if (!customer) {
+      throw new NotFoundException('Customer not found');
+    }
+
+    const course = await this.prismaService.course.findFirst({
+      where: { id: dto.courseId, deletedAt: null },
+    });
+
+    if (!course) {
+      throw new NotFoundException('Course not found');
+    }
+
+    if (dto.enrollmentId) {
+      const existing = await this.prismaService.certificate.findUnique({
+        where: { enrollmentId: dto.enrollmentId },
+      });
+
+      if (existing) {
+        throw new ConflictException(
+          'A certificate already exists for this enrollment',
+        );
+      }
+
+      const enrollment = await this.prismaService.enrollment.findFirst({
+        where: {
+          id: dto.enrollmentId,
+          customerId: dto.customerId,
+          courseId: dto.courseId,
+        },
+      });
+
+      if (!enrollment) {
+        throw new BadRequestException(
+          'Enrollment does not match the given customer and course',
+        );
+      }
+    }
+
+    const certificate = await this.prismaService.certificate.create({
+      data: {
+        customerId: dto.customerId,
+        courseId: dto.courseId,
+        enrollmentId: dto.enrollmentId ?? null,
+        certificateId: this.generateCertificateId(),
+        certificateUrl: dto.certificateUrl,
+      },
+      include: {
+        customer: { select: { id: true, name: true, email: true } },
+        course: { select: { id: true, title: true } },
+      },
+    });
+
+    this.logger.log(`Certificate generated: ${certificate.certificateId}`);
+    return certificate;
+  }
+
+  async findAll(query: CertificateListQuery = {}) {
+    const page = query.page && query.page > 0 ? query.page : 1;
+    const pageSize = query.pageSize && query.pageSize > 0 ? query.pageSize : 10;
+    const skip = (page - 1) * pageSize;
+
+    const where: Prisma.CertificateWhereInput = {};
+
+    if (query.status) {
+      where.status = query.status;
+    }
+
+    if (query.courseId) {
+      where.courseId = query.courseId;
+    }
+
+    if (query.search) {
+      where.OR = [
+        {
+          certificateId: { contains: query.search, mode: 'insensitive' },
+        },
+        {
+          customer: {
+            OR: [
+              { name: { contains: query.search, mode: 'insensitive' } },
+              { email: { contains: query.search, mode: 'insensitive' } },
+            ],
+          },
+        },
+      ];
+    }
+
+    const [data, total] = await Promise.all([
+      this.prismaService.certificate.findMany({
+        where,
+        skip,
+        take: pageSize,
+        include: {
+          customer: { select: { id: true, name: true, email: true } },
+          course: { select: { id: true, title: true } },
+        },
+        orderBy: { issuedAt: 'desc' },
+      }),
+      this.prismaService.certificate.count({ where }),
+    ]);
+
+    return {
+      data,
+      meta: {
+        total,
+        page,
+        pageSize,
+        pageCount: Math.ceil(total / pageSize),
+      },
+    };
+  }
+
+  async findOne(id: string) {
+    const certificate = await this.prismaService.certificate.findFirst({
+      where: { id },
+      include: {
+        customer: { select: { id: true, name: true, email: true } },
+        course: { select: { id: true, title: true, slug: true } },
+        enrollment: { select: { id: true, progress: true, status: true } },
+      },
+    });
+
+    if (!certificate) {
+      throw new NotFoundException('Certificate not found');
+    }
+
+    return certificate;
+  }
+
+  async send(id: string) {
+    const certificate = await this.ensureExists(id);
+
+    const updated = await this.prismaService.certificate.update({
+      where: { id },
+      data: { status: CertificateStatus.SENT },
+      include: {
+        customer: { select: { id: true, name: true, email: true } },
+        course: { select: { id: true, title: true } },
+      },
+    });
+
+    await this.prismaService.notification.create({
+      data: {
+        customerId: certificate.customerId,
+        type: NotificationType.CERTIFICATE,
+        channel: 'EMAIL',
+        title: `Your certificate is ready`,
+        message: `Certificate ${certificate.certificateId} for course "${certificate.course.title}" has been issued.`,
+      },
+    });
+
+    this.logger.log(`Certificate sent: ${certificate.certificateId}`);
+    return updated;
+  }
+
+  async revoke(id: string) {
+    const certificate = await this.ensureExists(id);
+
+    if (certificate.status === CertificateStatus.REVOKED) {
+      throw new BadRequestException('Certificate has already been revoked');
+    }
+
+    const updated = await this.prismaService.certificate.update({
+      where: { id },
+      data: { status: CertificateStatus.REVOKED },
+    });
+
+    this.logger.log(`Certificate revoked: ${certificate.certificateId}`);
+    return updated;
+  }
+
+  private generateCertificateId(): string {
+    const segments = [
+      Math.random().toString(36).toUpperCase().slice(2, 6),
+      Math.random().toString(36).toUpperCase().slice(2, 6),
+      Math.random().toString(36).toUpperCase().slice(2, 6),
+    ];
+
+    return `CERT-${segments.join('-')}`;
+  }
+
+  private async ensureExists(id: string) {
+    const certificate = await this.prismaService.certificate.findUnique({
+      where: { id },
+      include: {
+        course: { select: { id: true, title: true } },
+      },
+    });
+
+    if (!certificate) {
+      throw new NotFoundException('Certificate not found');
+    }
+
+    return certificate;
+  }
+}

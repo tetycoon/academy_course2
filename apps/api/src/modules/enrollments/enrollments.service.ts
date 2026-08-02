@@ -1,0 +1,195 @@
+import {
+  Injectable,
+  NotFoundException,
+  BadRequestException,
+  Logger,
+} from '@nestjs/common';
+import { EnrollmentStatus, Prisma } from '@prisma/client';
+import { PrismaService } from '../../prisma/prisma.service';
+
+export type EnrollmentListQuery = {
+  page?: number;
+  pageSize?: number;
+  search?: string;
+  status?: EnrollmentStatus;
+  courseId?: string;
+  trainerId?: string;
+  batchId?: string;
+};
+
+@Injectable()
+export class EnrollmentsService {
+  private readonly logger = new Logger(EnrollmentsService.name);
+
+  constructor(private prismaService: PrismaService) {}
+
+  async findAll(query: EnrollmentListQuery = {}) {
+    const page = query.page && query.page > 0 ? query.page : 1;
+    const pageSize = query.pageSize && query.pageSize > 0 ? query.pageSize : 10;
+    const skip = (page - 1) * pageSize;
+
+    const where: Prisma.EnrollmentWhereInput = {};
+
+    if (query.status) {
+      where.status = query.status;
+    }
+
+    if (query.courseId) {
+      where.courseId = query.courseId;
+    }
+
+    if (query.trainerId) {
+      where.trainerId = query.trainerId;
+    }
+
+    if (query.batchId) {
+      where.batchId = query.batchId;
+    }
+
+    if (query.search) {
+      where.customer = {
+        OR: [
+          { name: { contains: query.search, mode: 'insensitive' } },
+          { email: { contains: query.search, mode: 'insensitive' } },
+          { mobile: { contains: query.search } },
+        ],
+      };
+    }
+
+    const [data, total] = await Promise.all([
+      this.prismaService.enrollment.findMany({
+        where,
+        skip,
+        take: pageSize,
+        include: {
+          customer: { select: { id: true, name: true, email: true, mobile: true } },
+          course: { select: { id: true, title: true, slug: true, banner: true } },
+          plan: { select: { id: true, planName: true, price: true } },
+          trainer: { select: { id: true, name: true } },
+          batch: { select: { id: true, name: true, slotTime: true } },
+        },
+        orderBy: { enrolledAt: 'desc' },
+      }),
+      this.prismaService.enrollment.count({ where }),
+    ]);
+
+    return {
+      data,
+      meta: {
+        total,
+        page,
+        pageSize,
+        pageCount: Math.ceil(total / pageSize),
+      },
+    };
+  }
+
+  async findOne(id: string) {
+    const enrollment = await this.prismaService.enrollment.findFirst({
+      where: { id },
+      include: {
+        customer: true,
+        course: { select: { id: true, title: true, slug: true, banner: true } },
+        plan: true,
+        trainer: true,
+        batch: true,
+        payment: true,
+        certificate: true,
+      },
+    });
+
+    if (!enrollment) {
+      throw new NotFoundException('Enrollment not found');
+    }
+
+    return enrollment;
+  }
+
+  async assignTrainer(id: string, trainerId: string) {
+    await this.ensureExists(id);
+
+    const trainer = await this.prismaService.trainer.findFirst({
+      where: { id: trainerId, deletedAt: null },
+    });
+
+    if (!trainer) {
+      throw new BadRequestException('Trainer not found');
+    }
+
+    const updated = await this.prismaService.enrollment.update({
+      where: { id },
+      data: { trainerId },
+      include: {
+        trainer: { select: { id: true, name: true } },
+      },
+    });
+
+    this.logger.log(`Trainer assigned to enrollment: ${id}`);
+    return updated;
+  }
+
+  async assignBatch(id: string, batchId: string) {
+    const enrollment = await this.ensureExists(id);
+
+    const batch = await this.prismaService.batch.findFirst({
+      where: { id: batchId, courseId: enrollment.courseId },
+    });
+
+    if (!batch) {
+      throw new BadRequestException(
+        'Batch not found or does not belong to this course',
+      );
+    }
+
+    const updated = await this.prismaService.enrollment.update({
+      where: { id },
+      data: { batchId },
+      include: {
+        batch: { select: { id: true, name: true, slotTime: true } },
+      },
+    });
+
+    this.logger.log(`Batch assigned to enrollment: ${id}`);
+    return updated;
+  }
+
+  async updateProgress(id: string, progress: number) {
+    await this.ensureExists(id);
+
+    const updated = await this.prismaService.enrollment.update({
+      where: { id },
+      data: { progress },
+    });
+
+    this.logger.log(`Enrollment progress updated: ${id} -> ${progress}%`);
+    return updated;
+  }
+
+  async complete(id: string) {
+    await this.ensureExists(id);
+
+    const updated = await this.prismaService.enrollment.update({
+      where: { id },
+      data: {
+        status: EnrollmentStatus.COMPLETED,
+        progress: 100,
+        completedAt: new Date(),
+      },
+    });
+
+    this.logger.log(`Enrollment completed: ${id}`);
+    return updated;
+  }
+
+  private async ensureExists(id: string) {
+    const enrollment = await this.prismaService.enrollment.findUnique({
+      where: { id },
+    });
+
+    if (!enrollment) {
+      throw new NotFoundException('Enrollment not found');
+    }
+
+    return enrollment;
+  }
+}

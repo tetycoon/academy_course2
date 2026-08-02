@@ -2,6 +2,101 @@
 
 ---
 
+## Session 6 — 2 August 2026 (Phase 3 completed to 100%)
+
+### Focus
+Complete Phase 3 (Admin Panel) to 100% — build the remaining backend admin modules (sessions, materials, certificates, notifications, analytics, uploads) and the full admin frontend UI (dashboard charts + 8 management pages), following `.ai/*.md` rules
+
+### What Was Done
+
+| # | Task | Details | Status |
+|---|------|---------|--------|
+| 1 | Built Sessions admin module | `apps/api/src/modules/sessions/` — CRUD `/sessions` (paginated + filters courseId/trainerId/batchId/status/search/from/to) + `POST /sessions/:id/remind` which queues `Notification` rows for ACTIVE/COMPLETED enrollments | ✅ |
+| 2 | Built Materials admin module | `apps/api/src/modules/materials/` — CRUD `/materials` + `GET /materials/course/:courseId`; auto-detects `MaterialType` from file extension | ✅ |
+| 3 | Built Certificates admin module | `apps/api/src/modules/certificates/` — `POST /certificates` (generate, id format `CERT-XXXX-XXXX-XXXX`, 409 if already issued), list/GET, `POST /:id/send` (queues CERTIFICATE notification), `PATCH /:id/revoke` | ✅ |
+| 4 | Built Notifications admin module | `apps/api/src/modules/notifications/` — `POST /notifications/send` (targets customerIds[] OR courseId enrollments OR all customers), paginated list with type/channel/status/search filters | ✅ |
+| 5 | Built Analytics admin module | `apps/api/src/modules/analytics/` — `GET /analytics/dashboard`, `/revenue?days=`, `/enrollments?days=`, `/courses`, `/customers`, `/payments` | ✅ |
+| 6 | Built Uploads service + static serving | `apps/api/src/modules/uploads/` — `POST /uploads/image` (5MB jpg/png/webp/gif) + `POST /uploads/file` (20MB pdf/doc/docx/zip/txt); disk storage to `uploads/images` + `uploads/files`; installed `multer` + `@types/multer`; `main.ts` switched to `NestExpressApplication` with `useStaticAssets` at `/uploads` + `/api/health` route | ✅ |
+| 7 | Extended Customers module | Added `UpdateCustomerDto` (name/mobile/city/state) + `PATCH /customers/:id` | ✅ |
+| 8 | Registered modules | Added SessionsModule, MaterialsModule, CertificatesModule, NotificationsModule, AnalyticsModule, UploadsModule to AppModule | ✅ |
+| 9 | Added admin frontend types | `apps/web/src/types/index.ts` — admin types for customers, enrollments, batches, sessions, videos, materials, certificates, notifications, payments + analytics dashboard payloads | ✅ |
+| 10 | Added admin hooks | `use-admin-{customers,enrollments,batches,sessions,videos,materials,certificates,notifications,payments,analytics}.ts` following the existing `use-admin-courses` pattern | ✅ |
+| 11 | Built shared admin UI | `StatusBadge`, `EmptyState`, `Pagination`, `SearchInput`, `Select`, `FileUploadInput`, SVG charts (`AreaChart`, `BarChart`, `HorizontalBars`), `lib/format.ts` helpers | ✅ |
+| 12 | Rewrote Admin Dashboard | Real analytics via `/analytics/*` — stat cards, revenue + enrollment charts, top courses, payment breakdown, recent activity | ✅ |
+| 13 | Built 8 admin pages | AdminCustomers (search/edit/delete), AdminEnrollments (filters + manage modal: assign trainer/batch, progress, complete), AdminBatches (CRUD + assign customers), AdminSessions (CRUD + remind), AdminMaterials (videos + materials tabs per course), AdminCertificates (generate/send/revoke), AdminPayments (filters + refund), AdminNotifications (send + log) | ✅ |
+| 14 | Wired routes + sidebar | App.tsx lazy routes for all 8 new pages; DashboardLayout sidebar now lists all 12 admin sections | ✅ |
+| 15 | Verified everything | API build + lint green; API tests 59/59 pass; web build green (all pages bundled as lazy chunks); web lint clean (1 pre-existing warning) | ✅ |
+| 16 | Updated docs | Progress.md — Phase 3 → 100%, overall 26% → 39%, completed phases 1 → 2; Session.md — this entry | ✅ |
+
+### Files Created/Modified
+
+| File | Action |
+|------|--------|
+| `apps/api/src/modules/sessions/*` | Created (service, controller, module, create/update DTOs) |
+| `apps/api/src/modules/materials/*` | Created (service, controller, module, create/update DTOs) |
+| `apps/api/src/modules/certificates/*` | Created (service, controller, module, generate DTO) |
+| `apps/api/src/modules/notifications/*` | Created (service, controller, module, send DTO) |
+| `apps/api/src/modules/analytics/*` | Created (service, controller, module) |
+| `apps/api/src/modules/uploads/*` | Created (controller + module) |
+| `apps/api/src/modules/customers/dto/update-customer.dto.ts` | Created |
+| `apps/api/src/main.ts` | Modified (NestExpressApplication, static assets, health route) |
+| `apps/api/src/app.module.ts` | Modified (register 6 new modules) |
+| `apps/api/package.json` + `pnpm-lock.yaml` | Modified (multer, @types/multer) |
+| `apps/web/src/types/index.ts` | Modified (admin module types) |
+| `apps/web/src/hooks/use-admin-{customers,enrollments,batches,sessions,videos,materials,certificates,notifications,payments,analytics}.ts` | Created (10 files) |
+| `apps/web/src/components/admin/{StatusBadge,EmptyState,Pagination,SearchInput,Select,FileUploadInput}.tsx` | Created |
+| `apps/web/src/components/admin/charts/{AreaChart,BarChart,HorizontalBars}.tsx` | Created |
+| `apps/web/src/lib/format.ts` | Created |
+| `apps/web/src/pages/{Dashboard,AdminCustomers,AdminEnrollments,AdminBatches,AdminSessions,AdminMaterials,AdminCertificates,AdminPayments,AdminNotifications}.tsx` | Created/Rewritten |
+| `apps/web/src/components/layout/DashboardLayout.tsx` | Modified (12 sidebar links) |
+| `apps/web/src/App.tsx` | Modified (lazy routes for all admin pages) |
+| `Devlopment and operation/knowledge/Progress.md` | Phase 3 → 100%, overall → 39% |
+| `Devlopment and operation/knowledge/Session.md` | This entry |
+
+### Next Session Priority
+
+1. Begin Phase 4 — customer portal (portal APIs at 30%: enrollments `my`, batches `my`, payments `my`, content access; build portal layout, my courses, video player, certificates, notifications center)
+2. Phase 5 — Razorpay order creation / verification / webhook (needed to actually create enrollments)
+3. Resolve Phase 1 stragglers (wireframes + remaining third-party setup: SMTP auth, WhatsApp, cloud storage)
+
+---
+
+## Session 5 — 2 August 2026 (Phase 3 admin APIs)
+
+### Focus
+Build the remaining Phase 3 backend admin API modules (enrollments, payments, batches) and align them with the documented module contracts
+
+### What Was Done
+
+| # | Task | Details | Status |
+|---|------|---------|--------|
+| 1 | Built Enrollments admin module | `GET /enrollments` (paginated + filter by status/courseId/trainerId/batchId/search), `GET /enrollments/:id`, `PATCH /enrollments/:id/trainer`, `PATCH /enrollments/:id/batch`, `PATCH /enrollments/:id/progress`, `PATCH /enrollments/:id/complete` | ✅ |
+| 2 | Built Payments admin module | `GET /payments` (paginated + filter by status/courseId/date range/search), `GET /payments/:id`, `POST /payments/:id/refund` (only CAPTURED → REFUNDED) | ✅ |
+| 3 | Built Batches admin module | Full CRUD (`GET`/`GET :id`/`POST`/`PATCH`/`DELETE /batches`) + `POST /batches/:id/assign` to link customers to a batch via their course enrollments | ✅ |
+| 4 | Registered modules | Added EnrollmentsModule, PaymentsModule, BatchesModule to AppModule | ✅ |
+| 5 | Fixed gaps vs module docs | Enrollments list now supports the documented `trainerId` + `batchId` filters (05-Enrollments-Module.md); Batches create/update now enforce the documented trainer slot-conflict detection (08-Batches-Module.md) | ✅ |
+| 6 | Verified | `pnpm --filter @antony/api build` + `lint` both green | ✅ |
+
+### Files Created/Modified
+
+| File | Action |
+|------|--------|
+| `apps/api/src/modules/enrollments/{enrollments.service,controller,module}.ts` | Created (admin APIs) |
+| `apps/api/src/modules/payments/{payments.service,controller,module}.ts` | Created (admin APIs) |
+| `apps/api/src/modules/batches/{batches.service,controller,module}.ts` | Created (admin APIs) |
+| `apps/api/src/modules/batches/dto/{create,update,assign-batch-customers}.dto.ts` | Created |
+| `apps/api/src/app.module.ts` | Modified (register 3 new modules) |
+| `Devlopment and operation/knowledge/Progress.md` | Phase 3 backend admin APIs listed explicitly |
+| `Devlopment and operation/knowledge/Session.md` | This entry |
+
+### Next Session Priority
+
+1. Begin Phase 3 admin UI — enrollments, batches, sessions, payments tables/forms
+2. Begin Phase 4 — customer portal (portal APIs at 30%: enrollments `my`, batches `my`, payments `my`, content access)
+3. Phase 5 — Razorpay order creation / verification / webhook (needed to actually create enrollments)
+
+---
+
 ## Session 4 — 2 August 2026 (Phase 1/2 audit)
 
 ### Focus

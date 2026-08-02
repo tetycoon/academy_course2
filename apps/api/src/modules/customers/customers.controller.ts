@@ -2,13 +2,16 @@ import {
   Controller,
   Get,
   Param,
+  Patch,
+  Body,
   Delete,
   Query,
   HttpCode,
   HttpStatus,
 } from '@nestjs/common';
-import { ApiTags, ApiOperation, ApiQuery } from '@nestjs/swagger';
+import { ApiTags, ApiOperation, ApiQuery, ApiResponse } from '@nestjs/swagger';
 import { CustomersService } from './customers.service';
+import { UpdateCustomerDto } from './dto/update-customer.dto';
 import { Roles } from '../../common/decorators/roles.decorator';
 import { Role } from '@prisma/client';
 
@@ -41,6 +44,15 @@ export class CustomersController {
   @ApiOperation({ summary: '[Admin] Get customer by ID' })
   findOne(@Param('id') id: string) {
     return this.customersService.findOne(id);
+  }
+
+  @Patch(':id')
+  @HttpCode(HttpStatus.OK)
+  @ApiOperation({ summary: '[Admin] Update a customer' })
+  @ApiResponse({ status: 200, description: 'Customer updated' })
+  @ApiResponse({ status: 404, description: 'Customer not found' })
+  update(@Param('id') id: string, @Body() dto: UpdateCustomerDto) {
+    return this.customersService.update(id, dto);
   }
 
   @Delete(':id')

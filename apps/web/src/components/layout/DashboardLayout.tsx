@@ -6,6 +6,14 @@ const sidebarLinks = [
   { to: '/admin/courses', label: 'Courses' },
   { to: '/admin/plans', label: 'Course Plans' },
   { to: '/admin/trainers', label: 'Trainers' },
+  { to: '/admin/customers', label: 'Customers' },
+  { to: '/admin/enrollments', label: 'Enrollments' },
+  { to: '/admin/batches', label: 'Batches' },
+  { to: '/admin/sessions', label: 'Sessions' },
+  { to: '/admin/content', label: 'Course Content' },
+  { to: '/admin/certificates', label: 'Certificates' },
+  { to: '/admin/payments', label: 'Payments' },
+  { to: '/admin/notifications', label: 'Notifications' },
 ];
 
 export function DashboardLayout() {

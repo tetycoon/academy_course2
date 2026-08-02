@@ -209,3 +209,275 @@ export interface CreateCoursePlanInput {
 export type UpdateCoursePlanInput = Partial<
   Omit<CreateCoursePlanInput, 'courseId'>
 >;
+
+// ---- Admin module types ----
+
+export type CustomerRef = { id: string; name: string; email: string };
+export type CourseRef = { id: string; title: string };
+
+export interface CustomerListItem {
+  id: string;
+  name: string;
+  email: string;
+  mobile: string | null;
+  city: string | null;
+  state: string | null;
+  lastLoginAt: string | null;
+  createdAt: string;
+  _count: { enrollments: number; payments: number };
+}
+
+export interface CustomerDetail extends CustomerListItem {
+  enrollments: {
+    id: string;
+    status: EnrollmentStatusType;
+    progress: number;
+    enrolledAt: string;
+    course: { id: string; title: string; slug: string; banner: string | null };
+  }[];
+  payments: PaymentListItem[];
+}
+
+export interface UpdateCustomerInput {
+  name?: string;
+  mobile?: string;
+  city?: string;
+  state?: string;
+}
+
+export type EnrollmentStatusType = 'ACTIVE' | 'COMPLETED' | 'CANCELLED';
+export type SessionStatusType = 'SCHEDULED' | 'LIVE' | 'COMPLETED' | 'CANCELLED';
+export type CertificateStatusType = 'GENERATED' | 'SENT' | 'REVOKED';
+export type NotificationTypeType =
+  | 'OTP'
+  | 'PAYMENT'
+  | 'ENROLLMENT'
+  | 'SESSION'
+  | 'CERTIFICATE'
+  | 'NEW_COURSE';
+export type NotificationChannelType = 'EMAIL' | 'WHATSAPP' | 'IN_APP';
+export type NotificationStatusType = 'PENDING' | 'SENT' | 'FAILED';
+export type PaymentStatusType = 'CREATED' | 'CAPTURED' | 'FAILED' | 'REFUNDED';
+export type MaterialTypeType = 'PDF' | 'DOC' | 'LINK' | 'ZIP';
+
+export interface EnrollmentListItem {
+  id: string;
+  status: EnrollmentStatusType;
+  progress: number;
+  enrolledAt: string;
+  completedAt: string | null;
+  customer: { id: string; name: string; email: string; mobile: string | null };
+  course: { id: string; title: string; slug: string; banner: string | null };
+  plan: { id: string; planName: string; price: number | string } | null;
+  trainer: { id: string; name: string } | null;
+  batch: { id: string; name: string; slotTime: string | null } | null;
+}
+
+export interface EnrollmentDetail extends EnrollmentListItem {
+  payment: PaymentListItem | null;
+  certificate: { id: string; certificateId: string; status: CertificateStatusType } | null;
+}
+
+export interface UpdateEnrollmentTrainerInput {
+  trainerId: string;
+}
+export interface UpdateEnrollmentBatchInput {
+  batchId: string;
+}
+export interface UpdateEnrollmentProgressInput {
+  progress: number;
+}
+
+export interface BatchListItem {
+  id: string;
+  name: string;
+  slotTime: string | null;
+  meetingLink: string | null;
+  startDate: string | null;
+  endDate: string | null;
+  course: CourseRef | null;
+  trainer: { id: string; name: string } | null;
+  _count: { enrollments: number };
+}
+
+export interface CreateBatchInput {
+  name: string;
+  courseId?: string | null;
+  trainerId?: string | null;
+  slotTime?: string;
+  meetingLink?: string;
+  startDate?: string;
+  endDate?: string;
+}
+export type UpdateBatchInput = Partial<CreateBatchInput>;
+
+export interface AssignBatchCustomersInput {
+  customerIds: string[];
+}
+
+export interface SessionListItem {
+  id: string;
+  title: string;
+  meetingLink: string;
+  scheduledAt: string;
+  duration: number | null;
+  status: SessionStatusType;
+  course: CourseRef;
+  trainer: { id: string; name: string } | null;
+  batch: { id: string; name: string } | null;
+}
+
+export interface CreateSessionInput {
+  courseId: string;
+  trainerId?: string;
+  batchId?: string;
+  title: string;
+  meetingLink: string;
+  scheduledAt: string;
+  duration?: number;
+  status?: SessionStatusType;
+}
+export type UpdateSessionInput = Partial<CreateSessionInput>;
+
+export interface AdminVideo {
+  id: string;
+  moduleName: string | null;
+  title: string;
+  videoUrl: string;
+  duration: string | null;
+  order: number;
+  isFree: boolean;
+}
+
+export interface CreateVideoInput {
+  courseId: string;
+  moduleName?: string;
+  title: string;
+  videoUrl: string;
+  duration?: string;
+  order?: number;
+  isFree?: boolean;
+}
+export type UpdateVideoInput = Partial<Omit<CreateVideoInput, 'courseId'>>;
+
+export interface AdminMaterial {
+  id: string;
+  courseId: string;
+  title: string;
+  fileUrl: string;
+  type: MaterialTypeType | null;
+  fileSize: number | null;
+  order: number;
+  course: CourseRef;
+}
+
+export interface CreateMaterialInput {
+  courseId: string;
+  title: string;
+  fileUrl: string;
+  type?: MaterialTypeType;
+  fileSize?: number;
+  order?: number;
+}
+export type UpdateMaterialInput = Partial<Omit<CreateMaterialInput, 'courseId'>>;
+
+export interface CertificateListItem {
+  id: string;
+  certificateId: string;
+  certificateUrl: string | null;
+  status: CertificateStatusType;
+  issuedAt: string;
+  customer: CustomerRef;
+  course: CourseRef;
+}
+
+export interface GenerateCertificateInput {
+  customerId: string;
+  courseId: string;
+  enrollmentId?: string;
+  certificateUrl?: string;
+}
+
+export interface NotificationListItem {
+  id: string;
+  type: NotificationTypeType;
+  channel: NotificationChannelType;
+  title: string;
+  message: string | null;
+  status: NotificationStatusType;
+  sentAt: string | null;
+  readAt: string | null;
+  createdAt: string;
+  customer: CustomerRef;
+}
+
+export interface SendNotificationInput {
+  customerIds?: string[];
+  courseId?: string;
+  type: NotificationTypeType;
+  channel: NotificationChannelType;
+  title: string;
+  message?: string;
+}
+
+export interface PaymentListItem {
+  id: string;
+  razorpayOrderId: string;
+  razorpayPaymentId: string | null;
+  amount: number | string;
+  currency: string;
+  status: PaymentStatusType;
+  paidAt: string | null;
+  refundedAt: string | null;
+  createdAt: string;
+  customer: { id: string; name: string; email: string } | null;
+  enrollment: {
+    id: string;
+    course: { id: string; title: string };
+    plan: { id: string; planName: string } | null;
+  } | null;
+}
+
+export interface DashboardStats {
+  customers: number;
+  courses: number;
+  publishedCourses: number;
+  trainers: number;
+  enrollments: number;
+  activeEnrollments: number;
+  completedEnrollments: number;
+  certificates: number;
+  newCustomersThisMonth: number;
+  newEnrollmentsThisMonth: number;
+  revenue: { today: number; week: number; month: number; total: number };
+}
+
+export interface DashboardData {
+  stats: DashboardStats;
+  recentActivity: {
+    type: 'enrollment' | 'payment';
+    id: string;
+    title: string;
+    createdAt: string;
+  }[];
+}
+
+export interface RevenueData {
+  series: { date: string; amount: number }[];
+  total: number;
+}
+
+export interface EnrollmentTrendData {
+  series: { date: string; count: number }[];
+  total: number;
+}
+
+export interface TopCoursesData {
+  top: { id: string; title: string; enrollments: number; revenue: number }[];
+}
+
+export interface PaymentBreakdownData {
+  byStatus: Record<string, { count: number; amount: number }>;
+  total: number;
+}
+
