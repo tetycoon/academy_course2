@@ -100,9 +100,13 @@ export interface BatchSummary {
   startDate: string | null;
 }
 
+export interface CourseSyllabus {
+  modules: string[];
+}
+
 export interface CourseDetail extends CourseCard {
   status: CourseStatus;
-  syllabus: unknown | null;
+  syllabus: CourseSyllabus | null;
   benefits: string[] | null;
   plans: CoursePlan[];
   videos: RecordedVideo[];

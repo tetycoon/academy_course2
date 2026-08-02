@@ -88,6 +88,27 @@ export default function CourseDetail() {
             </p>
           </section>
 
+          {getSyllabusModules(course.syllabus).length > 0 && (
+            <section className="mb-10">
+              <h2 className="mb-4 text-xl font-semibold text-slate-900">
+                Course Syllabus
+              </h2>
+              <ol className="space-y-2">
+                {getSyllabusModules(course.syllabus).map((module, index) => (
+                  <li
+                    key={module}
+                    className="flex items-center gap-3 rounded-xl border border-slate-200 px-5 py-3 text-sm text-slate-600"
+                  >
+                    <span className="flex h-7 w-7 shrink-0 items-center justify-center rounded-full bg-brand-50 text-xs font-semibold text-brand-700">
+                      {index + 1}
+                    </span>
+                    {module}
+                  </li>
+                ))}
+              </ol>
+            </section>
+          )}
+
           {course.benefits && course.benefits.length > 0 && (
             <section className="mb-10">
               <h2 className="mb-4 text-xl font-semibold text-slate-900">
@@ -328,4 +349,18 @@ function formatFileSize(bytes: number): string {
     return `${(bytes / 1024).toFixed(1)} KB`;
   }
   return `${(bytes / (1024 * 1024)).toFixed(1)} MB`;
+}
+
+function getSyllabusModules(syllabus: unknown): string[] {
+  if (
+    typeof syllabus === 'object' &&
+    syllabus !== null &&
+    'modules' in syllabus &&
+    Array.isArray((syllabus as Record<string, unknown>).modules)
+  ) {
+    return ((syllabus as Record<string, unknown>).modules as unknown[]).filter(
+      (module): module is string => typeof module === 'string',
+    );
+  }
+  return [];
 }
