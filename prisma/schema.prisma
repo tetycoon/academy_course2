@@ -180,6 +180,7 @@ model Course {
   materials  Material[]
   certificates Certificate[]
   batches    Batch[]
+  payments   Payment[]
 
   @@index([status])
   @@index([slug])
@@ -203,6 +204,7 @@ model CoursePlan {
 
   course      Course       @relation(fields: [courseId], references: [id], onDelete: Cascade)
   enrollments Enrollment[]
+  payments    Payment[]
 
   @@unique([courseId, planName])
   @@index([courseId])
@@ -347,15 +349,26 @@ model Enrollment {
 // PAYMENTS & CERTIFICATES
 // =============================================================================
 
+// Guest snapshot fields (customerName/customerEmail/customerMobile) capture
+// the buyer's details at order time — before a Customer row exists. Business
+// rule: unpaid visitors are never stored in the Customer table, so the Payment
+// row carries the snapshot until the payment is verified.
 model Payment {
   id                String        @id @default(uuid())
   customerId        String?
   enrollmentId      String?       @unique
+  courseId          String
+  planId            String
   razorpayOrderId   String        @unique
   razorpayPaymentId String?       @unique
   amount            Decimal       @db.Decimal(10, 2)
   currency          String        @default("INR")
   status            PaymentStatus @default(CREATED)
+  customerName      String
+  customerEmail     String
+  customerMobile    String?
+  customerCity      String?
+  customerState     String?
   paidAt            DateTime?
   refundedAt        DateTime?
   createdAt         DateTime      @default(now())
@@ -363,8 +376,12 @@ model Payment {
 
   customer   Customer?   @relation(fields: [customerId], references: [id], onDelete: SetNull)
   enrollment Enrollment? @relation(fields: [enrollmentId], references: [id], onDelete: SetNull)
+  course     Course      @relation(fields: [courseId], references: [id], onDelete: Restrict)
+  plan       CoursePlan  @relation(fields: [planId], references: [id], onDelete: Restrict)
 
   @@index([customerId])
+  @@index([courseId])
+  @@index([planId])
   @@index([status])
   @@index([paidAt])
 }

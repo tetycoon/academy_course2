@@ -4,21 +4,96 @@ import {
   Post,
   Param,
   Query,
+  Body,
+  Req,
+  Headers,
   HttpCode,
   HttpStatus,
 } from '@nestjs/common';
-import { ApiTags, ApiOperation, ApiResponse, ApiQuery } from '@nestjs/swagger';
+import {
+  ApiTags,
+  ApiOperation,
+  ApiResponse,
+  ApiQuery,
+  ApiBearerAuth,
+} from '@nestjs/swagger';
+import { Request } from 'express';
 import { PaymentStatus } from '@prisma/client';
 import { PaymentsService } from './payments.service';
+import { CreateOrderDto } from './dto/create-order.dto';
+import { VerifyPaymentDto } from './dto/verify-payment.dto';
 import { Roles } from '../../common/decorators/roles.decorator';
+import { Public } from '../../common/decorators/public.decorator';
+import { CurrentUser } from '../../common/decorators/current-user.decorator';
 import { Role } from '@prisma/client';
 
 @ApiTags('Payments')
-@Roles(Role.ADMIN)
 @Controller('payments')
 export class PaymentsController {
   constructor(private readonly paymentsService: PaymentsService) {}
 
+  @Public()
+  @Post('create-order')
+  @HttpCode(HttpStatus.OK)
+  @ApiOperation({ summary: 'Create a Razorpay order for a course plan' })
+  @ApiResponse({ status: 200, description: 'Order created' })
+  @ApiResponse({ status: 404, description: 'Course not found or not published' })
+  @ApiResponse({ status: 400, description: 'Plan not found for this course' })
+  createOrder(@Body() dto: CreateOrderDto) {
+    return this.paymentsService.createOrder(dto);
+  }
+
+  @Public()
+  @Post('verify')
+  @HttpCode(HttpStatus.OK)
+  @ApiOperation({ summary: 'Verify a Razorpay payment signature' })
+  @ApiResponse({ status: 200, description: 'Payment verified' })
+  @ApiResponse({ status: 400, description: 'Invalid payment signature' })
+  verifyPayment(@Body() dto: VerifyPaymentDto) {
+    return this.paymentsService.verifyPayment(dto);
+  }
+
+  @Public()
+  @Post('webhook')
+  @HttpCode(HttpStatus.OK)
+  @ApiOperation({ summary: 'Razorpay webhook handler' })
+  @ApiResponse({ status: 200, description: 'Webhook accepted' })
+  @ApiResponse({ status: 401, description: 'Invalid webhook signature' })
+  webhook(
+    @Req() req: Request & { rawBody?: Buffer },
+    @Headers('x-razorpay-signature') signature?: string,
+  ) {
+    return this.paymentsService.handleWebhook(
+      req.rawBody ?? Buffer.from(JSON.stringify(req.body ?? {})),
+      signature ?? '',
+    );
+  }
+
+  @Roles(Role.CUSTOMER)
+  @Get('my')
+  @HttpCode(HttpStatus.OK)
+  @ApiBearerAuth('JWT-auth')
+  @ApiOperation({ summary: '[Customer] Get my payment history' })
+  @ApiResponse({ status: 200, description: 'Payments retrieved' })
+  findMy(@CurrentUser('id') customerId: string) {
+    return this.paymentsService.findMy(customerId);
+  }
+
+  @Roles(Role.CUSTOMER)
+  @Get('my/invoice/:id')
+  @HttpCode(HttpStatus.OK)
+  @ApiBearerAuth('JWT-auth')
+  @ApiOperation({ summary: '[Customer] Get invoice for my payment' })
+  @ApiResponse({ status: 200, description: 'Invoice generated' })
+  @ApiResponse({ status: 404, description: 'Payment not found' })
+  findMyInvoice(
+    @Param('id') id: string,
+    @CurrentUser('id') customerId: string,
+  ) {
+    return this.paymentsService.generateInvoice(id, customerId);
+  }
+
+  @Roles(Role.ADMIN)
   @Get()
   @HttpCode(HttpStatus.OK)
   @ApiOperation({ summary: '[Admin] List payments (paginated, filterable)' })
@@ -49,6 +124,17 @@ export class PaymentsController {
     });
   }
 
+  @Roles(Role.ADMIN)
+  @Get(':id/invoice')
+  @HttpCode(HttpStatus.OK)
+  @ApiOperation({ summary: '[Admin] Get invoice for a payment' })
+  @ApiResponse({ status: 200, description: 'Invoice generated' })
+  @ApiResponse({ status: 404, description: 'Payment not found' })
+  findInvoice(@Param('id') id: string) {
+    return this.paymentsService.generateInvoice(id);
+  }
+
+  @Roles(Role.ADMIN)
   @Get(':id')
   @HttpCode(HttpStatus.OK)
   @ApiOperation({ summary: '[Admin] Get payment by ID' })
@@ -58,6 +144,7 @@ export class PaymentsController {
     return this.paymentsService.findOne(id);
   }
 
+  @Roles(Role.ADMIN)
   @Post(':id/refund')
   @HttpCode(HttpStatus.OK)
   @ApiOperation({ summary: '[Admin] Refund a captured payment' })

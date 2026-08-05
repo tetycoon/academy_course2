@@ -628,3 +628,82 @@ export interface PortalNotification {
   createdAt: string;
 }
 
+// ---- Checkout & payments (Phase 5) ----
+
+export interface CheckoutCustomerData {
+  name: string;
+  email: string;
+  mobile?: string;
+  city?: string;
+  state?: string;
+}
+
+export interface CreateOrderInput {
+  courseId: string;
+  planId: string;
+  customerData: CheckoutCustomerData;
+}
+
+export interface CreateOrderResult {
+  orderId: string;
+  amount: number;
+  currency: string;
+  keyId: string;
+  customerEmail: string;
+  customerName: string;
+}
+
+export interface VerifyPaymentInput {
+  razorpayOrderId: string;
+  razorpayPaymentId: string;
+  razorpaySignature: string;
+}
+
+export interface VerifyPaymentResult {
+  success: boolean;
+  enrollmentId: string | null;
+  customer: { id: string; name: string; email: string } | null;
+}
+
+export interface OtpVerifyResult {
+  message: string;
+  customerExists: boolean;
+}
+
+export interface MyPaymentListItem {
+  id: string;
+  razorpayOrderId: string;
+  razorpayPaymentId: string | null;
+  amount: number | string;
+  currency: string;
+  status: PaymentStatusType;
+  paidAt: string | null;
+  refundedAt: string | null;
+  createdAt: string;
+  course: { id: string; title: string; slug: string };
+  plan: { id: string; planName: string } | null;
+  enrollment: { id: string; status: EnrollmentStatusType } | null;
+}
+
+export interface InvoiceData {
+  invoiceNumber: string;
+  paymentId: string;
+  razorpayOrderId: string;
+  razorpayPaymentId: string | null;
+  status: PaymentStatusType;
+  currency: string;
+  amount: number;
+  customer: {
+    name: string;
+    email: string;
+    mobile: string | null;
+    city: string | null;
+    state: string | null;
+  };
+  course: { id: string; title: string };
+  plan: { id: string; planName: string } | null;
+  paidAt: string | null;
+  refundedAt: string | null;
+  issuedAt: string;
+}
+

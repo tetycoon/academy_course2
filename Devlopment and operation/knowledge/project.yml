@@ -16,7 +16,7 @@ project:
     certificate delivery with public verification.
   version: "1.0.0"
   status: "In Development"
-  overall_progress_percent: 53
+  overall_progress_percent: 67
 
   business_rules:
     - "Unpaid visitors are NEVER stored in the Customer table"
@@ -242,8 +242,8 @@ phases:
     name: "Razorpay Integration"
     file: "Phase-05-Razorpay-Integration.md"
     duration_days: "7-10"
-    progress_percent: 0
-    status: "planned"
+    progress_percent: 100
+    status: "completed"
     modules_involved: [2, 3, 4, 5, 6, 13]
 
   - id: 6
@@ -330,19 +330,26 @@ database:
       constraints: ["UNIQUE(customerId, courseId)"]
 
     - name: "Payment"
-      description: "Razorpay payment records"
+      description: "Razorpay payment records — holds course/plan + guest snapshot until capture"
       key_fields:
         - "id (UUID, PK)"
         - "customerId (FK → Customer?)"
         - "enrollmentId (FK → Enrollment?)"
+        - "courseId (FK → Course, Restrict)"
+        - "planId (FK → CoursePlan, Restrict)"
         - "razorpayOrderId (String, UNIQUE)"
         - "razorpayPaymentId (String, UNIQUE)"
+        - "customerName (String)"
+        - "customerEmail (String)"
+        - "customerMobile (String?)"
+        - "customerCity (String?)"
+        - "customerState (String?)"
         - "amount (Decimal)"
         - "currency (String: INR)"
         - "status (String: created/captured/failed/refunded)"
         - "paidAt (DateTime)"
         - "refundedAt (DateTime?)"
-      indexes: ["customerId", "razorpayOrderId", "status", "paidAt"]
+      indexes: ["customerId", "courseId", "planId", "razorpayOrderId", "status", "paidAt"]
 
     - name: "Trainer"
       description: "Trainer profiles managed by admin"
@@ -789,6 +796,23 @@ commands:
 # SESSIONS LOG
 # =============================================================================
 sessions:
+  - session: 8
+    date: "2026-08-05"
+    description: "Phase 5 Razorpay Integration completed to 100% — order/verify/webhook/refund/invoice backend, checkout flow (OTP→details→Razorpay modal→result pages), portal Payment History + receipts, env webhook secret, 25 new Jest tests (84 total)"
+    files_created:
+      - "apps/api/src/modules/payments/razorpay.service.ts"
+      - "apps/api/src/modules/payments/dto/create-order.dto.ts"
+      - "apps/api/src/modules/payments/dto/verify-payment.dto.ts"
+      - "apps/api/src/modules/payments/payments.service.spec.ts"
+      - "prisma/migrations/20260805173104_add_payment_course_plan_guest_data/"
+      - "prisma/migrations/20260805173423_add_payment_customer_city_state/"
+      - "apps/web/src/lib/razorpay.ts"
+      - "apps/web/src/hooks/use-checkout.ts"
+      - "apps/web/src/pages/Checkout.tsx"
+      - "apps/web/src/pages/payment/PaymentSuccess.tsx"
+      - "apps/web/src/pages/payment/PaymentFailed.tsx"
+      - "apps/web/src/pages/payment/PaymentCancelled.tsx"
+      - "apps/web/src/pages/portal/PortalPayments.tsx"
   - session: 7
     date: "2026-08-05"
     description: "Phase 4 Customer Portal completed to 100% — DB auth fix (P1000), all customer portal APIs, portal frontend (OTP login, layout, 7 pages), e2e verified"

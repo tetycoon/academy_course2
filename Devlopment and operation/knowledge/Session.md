@@ -2,6 +2,67 @@
 
 ---
 
+## Session 8 — 5 August 2026 (Phase 5 Razorpay Integration completed to 100%)
+
+### Focus
+Implement Phase 5 (Razorpay) end-to-end — order creation / verification / webhook / refund / invoice backend, the public checkout flow (OTP → details → Razorpay modal → success/failed/cancelled), and the customer Payment History + receipt UI, then verify with builds, lint, Jest, and impact analysis
+
+### What Was Done
+
+| # | Task | Details | Status |
+|---|------|---------|--------|
+| 1 | Added Razorpay SDK | `pnpm --filter @antony/api add razorpay` (2.9.8) — ships its own TS types (`typings` → `dist/razorpay`), no `@types/razorpay` needed; API: `orders.create`, `orders.fetchPayments`, `payments.refund(paymentId, { amount })`, static `validateWebhookSignature` | ✅ |
+| 2 | Extended Payment model | `prisma/schema.prisma` — added `courseId`, `planId` (FK, Restrict), guest snapshot `customerName/customerEmail` (required) + `customerMobile/customerCity/customerState` (optional), indexes on courseId/planId, back-relations on Course/CoursePlan; 2 migrations applied (`20260805173104_add_payment_course_plan_guest_data`, `20260805173423_add_payment_customer_city_state`) + client regenerated | ✅ |
+| 3 | Built RazorpayService | `razorpay.service.ts` — `createOrder`/`fetchPayment`/`createRefund`/`getKeyId`/`validateWebhookSignature`; keys from ConfigService | ✅ |
+| 4 | Built payment DTOs | `create-order.dto.ts` (courseId/planId + required nested `customerData` name/email, optional mobile/city/state), `verify-payment.dto.ts` (razorpayOrderId/paymentId/signature) | ✅ |
+| 5 | Rewrote PaymentsService | `createOrder` (course published + plan-must-belong-to-course checks → Razorpay order → CREATED Payment with guest snapshot), `verifyPayment` (HMAC `sha256(orderId\|paymentId)` via `RAZORPAY_KEY_SECRET`, marks FAILED on bad signature, idempotent re-verify on already-CAPTURED), `handleWebhook` (payment.captured/failed/refund.processed; skips sig check with warning when `RAZORPAY_WEBHOOK_SECRET` unset), `findAll` (filters status/courseId/date/search), `findOne`, `findMy` (customer-scoped), `generateInvoice` (INV-XXXX receipt, guest-snapshot fallback), `refund` (only CAPTURED → Razorpay refund → REFUNDED + enrollment CANCELLED), private `captureAndEnroll` (inline customer + enrollment creation in one Prisma `$transaction` — no dependency on Customers/Enrollments modules) | ✅ |
+| 6 | Rewrote PaymentsController + module | `@Public()` POST `/payments/create-order`, POST `/payments/verify`, POST `/payments/webhook` (declared before `:id`); CUSTOMER GET `/payments/my` + `/payments/my/invoice/:id`; ADMIN GET `/payments` + `/payments/:id` + `/payments/:id/invoice` + POST `/payments/:id/refund`; `PaymentsModule` imports `NotificationsModule` + provides `RazorpayService` | ✅ |
+| 7 | Enabled raw body | `main.ts` → `NestFactory.create<NestExpressApplication>(AppModule, { rawBody: true })` (required for webhook signature) | ✅ |
+| 8 | Updated verifyOtp | `AuthService.verifyOtp` now also returns `customerExists` (looks up customer by email) so checkout can skip OTP for existing customers; no customer auto-creation — first-time customers are created only in `captureAndEnroll` after payment | ✅ |
+| 9 | Added webhook secret env | `RAZORPAY_WEBHOOK_SECRET` added to `.env`, `.env.development`, `.env.example` | ✅ |
+| 10 | Built checkout frontend | types (CheckoutCustomerData/CreateOrderInput/Result, VerifyPaymentInput/Result, OtpVerifyResult, MyPaymentListItem, InvoiceData), `lib/razorpay.ts` (lazy checkout.js loader + `openRazorpay` modal wrapper), `hooks/use-checkout.ts` (create-order/verify/otp/my-payments/my-invoice), `pages/Checkout.tsx` (4-step wizard email → OTP → details → payment; plan radio cards from `course.plans`; Razorpay modal; verify → navigate success with enrollmentId; modal dismiss → cancelled; verify failure → failed), 3 result pages (`PaymentSuccess/Failed/Cancelled`), portal `PortalPayments.tsx` (history table + invoice modal + print) | ✅ |
+| 11 | Wired routes + CTA + refund fix | `App.tsx` lazy routes `/enroll/:slug` (Checkout) + `/payment/{success,failed,cancelled}` + `/portal/payments`; `PortalLayout` sidebar "Payments" link; `CourseDetail` paid CTA → `/enroll/:slug` (free courses keep EnrollOtpModal); `use-admin-payments` refund switched `httpPatch` → `httpPost` | ✅ |
+| 12 | Updated auth tests | `auth.service.spec.ts` — added `customer.findFirst` mock + `customerExists: true` assertion; `payments.service.spec.ts` created (25 tests: createOrder/verify/webhook/findAll/findOne/findMy/invoice/refund incl. bad signature → FAILED, idempotent re-verify, guest-snapshot invoice, refund enroll-cancel) | ✅ |
+| 13 | Verified everything | API Jest 84/84 pass, API build + lint green, web tsc + vite build green, web lint clean (1 pre-existing warning), root `pnpm build` (turbo) green, API health OK | ✅ |
+| 14 | Impact analysis | `detect_changes` → medium risk, changed scope exactly matches touched symbols (payments service/controller, auth verifyOtp, App routes, checkout/portal pages); affected processes are additive App.tsx routing + a false-attribute auth adminLogin; no HIGH/CRITICAL findings | ✅ |
+| 15 | Updated docs | Progress.md — Phase 5 → 100%, overall 53% → 67%, completed phases 3 → 4; Session.md — this entry | ✅ |
+
+### Files Created/Modified
+
+| File | Action |
+|------|--------|
+| `apps/api/src/modules/payments/razorpay.service.ts` | Created |
+| `apps/api/src/modules/payments/dto/create-order.dto.ts` + `verify-payment.dto.ts` | Created |
+| `apps/api/src/modules/payments/payments.service.ts` + `payments.controller.ts` + `payments.module.ts` | Rewritten |
+| `apps/api/src/modules/payments/payments.service.spec.ts` | Created (25 tests) |
+| `apps/api/src/main.ts` | Modified (`rawBody: true`) |
+| `apps/api/src/modules/auth/auth.service.ts` + `auth.service.spec.ts` | Modified (verifyOtp returns `customerExists`) |
+| `prisma/schema.prisma` | Modified (Payment course/plan FKs + guest snapshot) |
+| `prisma/migrations/20260805173104_add_payment_course_plan_guest_data/` + `20260805173423_add_payment_customer_city_state/` | Created |
+| `apps/api/package.json` + `pnpm-lock.yaml` | Modified (razorpay) |
+| `.env` + `.env.development` + `.env.example` | Modified (RAZORPAY_WEBHOOK_SECRET) |
+| `apps/web/src/types/index.ts` | Modified (checkout/payment/invoice types) |
+| `apps/web/src/lib/razorpay.ts` | Created |
+| `apps/web/src/hooks/use-checkout.ts` | Created |
+| `apps/web/src/hooks/use-admin-payments.ts` | Modified (refund → POST) |
+| `apps/web/src/pages/Checkout.tsx` | Created |
+| `apps/web/src/pages/payment/{PaymentSuccess,PaymentFailed,PaymentCancelled}.tsx` | Created (3 files) |
+| `apps/web/src/pages/portal/PortalPayments.tsx` | Created |
+| `apps/web/src/pages/CourseDetail.tsx` | Modified (paid CTA → checkout) |
+| `apps/web/src/components/layout/PortalLayout.tsx` | Modified (Payments link) |
+| `apps/web/src/App.tsx` | Modified (checkout + payment result + portal payments routes) |
+| `Devlopment and operation/knowledge/Progress.md` | Phase 5 → 100%, overall → 67% |
+| `Devlopment and operation/knowledge/Session.md` | This entry |
+| `Devlopment and operation/knowledge/project.yml` | Phase 5 statuses + Payment model changes + Session 8 |
+
+### Next Session Priority
+
+1. Phase 6 — Email & WhatsApp automation workers (Redis Bull queue, email + WhatsApp workers, 9 email / 8 WhatsApp templates, trigger integrations, notification history)
+2. Phase 7 — Testing & deployment (E2E visitor→certificate flows, security, performance, responsive, prod env + CI/CD)
+3. Resolve Phase 1 stragglers (wireframes + remaining third-party setup: SMTP auth, WhatsApp, cloud storage)
+
+---
+
 ## Session 7 — 5 August 2026 (Phase 4 Customer Portal completed to 100%)
 
 ### Focus

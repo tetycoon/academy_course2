@@ -31,6 +31,9 @@ const mockPrismaService = {
     findFirst: jest.fn(),
     update: jest.fn(),
   },
+  customer: {
+    findFirst: jest.fn(),
+  },
   admin: {
     findUnique: jest.fn(),
     update: jest.fn(),
@@ -129,6 +132,9 @@ describe('AuthService', () => {
       mockPrismaService.oTPSession.findFirst.mockResolvedValue(mockOtpSession);
       bcryptMock.compare.mockResolvedValue(true as never);
       mockPrismaService.oTPSession.update.mockResolvedValue(mockOtpSession);
+      mockPrismaService.customer.findFirst.mockResolvedValue({
+        id: 'customer-1',
+      });
 
       const result = await service.verifyOtp({
         email: 'student@example.com',
@@ -137,7 +143,14 @@ describe('AuthService', () => {
 
       jest.useRealTimers();
 
-      expect(result).toEqual({ message: 'OTP verified successfully' });
+      expect(result).toEqual({
+        message: 'OTP verified successfully',
+        customerExists: true,
+      });
+      expect(mockPrismaService.customer.findFirst).toHaveBeenCalledWith({
+        where: { email: 'student@example.com', deletedAt: null },
+        select: { id: true },
+      });
       expect(mockPrismaService.oTPSession.update).toHaveBeenCalledWith({
         where: { id: 'otp-1' },
         data: { verifiedAt: expect.any(Date) },

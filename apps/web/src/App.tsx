@@ -11,6 +11,10 @@ import { PortalLayout } from '@/components/layout/PortalLayout';
 const Home = lazy(() => import('@/pages/Home'));
 const Courses = lazy(() => import('@/pages/Courses'));
 const CourseDetail = lazy(() => import('@/pages/CourseDetail'));
+const Checkout = lazy(() => import('@/pages/Checkout'));
+const PaymentSuccess = lazy(() => import('@/pages/payment/PaymentSuccess'));
+const PaymentFailed = lazy(() => import('@/pages/payment/PaymentFailed'));
+const PaymentCancelled = lazy(() => import('@/pages/payment/PaymentCancelled'));
 const Login = lazy(() => import('@/pages/Login'));
 const PortalLogin = lazy(() => import('@/pages/PortalLogin'));
 const PortalDashboard = lazy(() => import('@/pages/portal/PortalDashboard'));
@@ -20,6 +24,7 @@ const AvailableCourses = lazy(() => import('@/pages/portal/AvailableCourses'));
 const PortalCertificates = lazy(() => import('@/pages/portal/PortalCertificates'));
 const PortalNotifications = lazy(() => import('@/pages/portal/PortalNotifications'));
 const PortalProfile = lazy(() => import('@/pages/portal/PortalProfile'));
+const PortalPayments = lazy(() => import('@/pages/portal/PortalPayments'));
 const Dashboard = lazy(() => import('@/pages/Dashboard'));
 const AdminCourses = lazy(() => import('@/pages/AdminCourses'));
 const AdminPlans = lazy(() => import('@/pages/AdminPlans'));
@@ -42,6 +47,10 @@ function App() {
           <Route index element={<Home />} />
           <Route path="courses" element={<Courses />} />
           <Route path="courses/:slug" element={<CourseDetail />} />
+          <Route path="enroll/:slug" element={<Checkout />} />
+          <Route path="payment/success" element={<PaymentSuccess />} />
+          <Route path="payment/failed" element={<PaymentFailed />} />
+          <Route path="payment/cancelled" element={<PaymentCancelled />} />
           <Route path="login" element={<Login />} />
           <Route path="portal/login" element={<PortalLogin />} />
 
@@ -57,6 +66,7 @@ function App() {
             <Route path="my-courses" element={<MyCourses />} />
             <Route path="my-courses/:id" element={<CourseContent />} />
             <Route path="available-courses" element={<AvailableCourses />} />
+            <Route path="payments" element={<PortalPayments />} />
             <Route path="certificates" element={<PortalCertificates />} />
             <Route path="notifications" element={<PortalNotifications />} />
             <Route path="profile" element={<PortalProfile />} />

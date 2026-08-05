@@ -1,4 +1,4 @@
-import { useParams } from 'react-router-dom';
+import { useParams, useNavigate } from 'react-router-dom';
 import { useCourseBySlug } from '@/hooks/use-courses';
 import { Price } from '@/components/ui/Price';
 import { Seo } from '@/components/ui/Seo';
@@ -8,8 +8,20 @@ import { useState } from 'react';
 
 export default function CourseDetail() {
   const { slug } = useParams<{ slug: string }>();
+  const navigate = useNavigate();
   const { data: course, isLoading, isError } = useCourseBySlug(slug);
   const [isEnrollOpen, setIsEnrollOpen] = useState(false);
+
+  const handleEnroll = () => {
+    if (!course) {
+      return;
+    }
+    if (course.isFree) {
+      setIsEnrollOpen(true);
+      return;
+    }
+    navigate(`/enroll/${course.slug}`);
+  };
 
   if (isLoading) {
     return (
@@ -257,10 +269,10 @@ export default function CourseDetail() {
 
             <button
               type="button"
-              onClick={() => setIsEnrollOpen(true)}
+              onClick={handleEnroll}
               className="btn w-full bg-brand-600 py-3 text-sm font-semibold text-white transition-colors hover:bg-brand-700"
             >
-              Enroll Now
+              {course.isFree ? 'Enroll Now' : 'Enroll Now — Pay Securely'}
             </button>
 
             <ul className="mt-6 space-y-3 text-sm text-slate-600">

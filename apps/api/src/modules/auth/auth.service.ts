@@ -80,7 +80,15 @@ export class AuthService {
       data: { verifiedAt: new Date() },
     });
 
-    return { message: 'OTP verified successfully' };
+    const customer = await this.prismaService.customer.findFirst({
+      where: { email, deletedAt: null },
+      select: { id: true },
+    });
+
+    return {
+      message: 'OTP verified successfully',
+      customerExists: Boolean(customer),
+    };
   }
 
   async verifyOtpAndLogin(dto: VerifyOtpDto) {

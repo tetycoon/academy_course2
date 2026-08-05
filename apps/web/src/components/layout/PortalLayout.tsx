@@ -7,6 +7,7 @@ const sidebarLinks = [
   { to: '/portal', label: 'Dashboard', end: true },
   { to: '/portal/my-courses', label: 'My Courses' },
   { to: '/portal/available-courses', label: 'Available Courses' },
+  { to: '/portal/payments', label: 'Payments' },
   { to: '/portal/certificates', label: 'Certificates' },
   { to: '/portal/notifications', label: 'Notifications' },
   { to: '/portal/profile', label: 'Profile' },

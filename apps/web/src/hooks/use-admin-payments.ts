@@ -1,5 +1,5 @@
 import { useQuery, useMutation, useQueryClient } from '@tanstack/react-query';
-import { httpGet, httpPatch } from '@/lib/axios';
+import { httpGet, httpPost } from '@/lib/axios';
 import type { Paginated, PaymentListItem, PaymentStatusType } from '@/types';
 
 const PAYMENTS_ADMIN_KEY = ['admin', 'payments'];
@@ -27,7 +27,7 @@ export function useAdminPaymentMutations() {
   };
 
   const refundPayment = useMutation({
-    mutationFn: (id: string) => httpPatch(`/payments/${id}/refund`),
+    mutationFn: (id: string) => httpPost(`/payments/${id}/refund`),
     onSuccess: invalidate,
   });
 

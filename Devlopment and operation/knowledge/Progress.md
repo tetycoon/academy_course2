@@ -1,7 +1,7 @@
 # Project Progress
 
 > **Last Updated:** 5 August 2026  
-> **Overall Progress:** 53% ███████████░░░░░░░░░
+> **Overall Progress:** 67% █████████████░░░░░░░
 
 ---
 
@@ -86,18 +86,22 @@
 
 ---
 
-## Phase 5 — Razorpay Integration [0%] ░░░░░░░░░░░░░░░░░░░░
+## Phase 5 — Razorpay Integration [100%] ████████████████████
 
 | Activity | Status | % |
 |----------|--------|---|
-| Razorpay SDK Setup | 📋 Planned | 0% |
-| Order Creation API | 📋 Planned | 0% |
-| Payment Verification API | 📋 Planned | 0% |
-| Webhook Handler | 📋 Planned | 0% |
-| Refund API | 📋 Planned | 0% |
-| Checkout Page (OTP → Details → Pay) | 📋 Planned | 0% |
-| Razorpay Checkout Integration | 📋 Planned | 0% |
-| Payment Result Pages | 📋 Planned | 0% |
+| Razorpay SDK Setup | ✅ Completed | 100% |
+| Order Creation API | ✅ Completed | 100% |
+| Payment Verification API | ✅ Completed | 100% |
+| Webhook Handler | ✅ Completed | 100% |
+| Refund API | ✅ Completed | 100% |
+| Invoice Generation API | ✅ Completed | 100% |
+| Customer My Payments API | ✅ Completed | 100% |
+| Checkout Page (OTP → Details → Pay) | ✅ Completed | 100% |
+| Razorpay Checkout Integration | ✅ Completed | 100% |
+| Payment Result Pages | ✅ Completed | 100% |
+| Portal Payment History + Receipt UI | ✅ Completed | 100% |
+| Backend Payment Unit Tests (Jest) | ✅ Completed | 100% |
 
 ---
 
@@ -145,9 +149,9 @@
 | Metric | Value |
 |--------|-------|
 | **Total Phases** | 7 |
-| **Completed Phases** | 3 |
+| **Completed Phases** | 4 |
 | **Active Phases** | 0 |
-| **Planned Phases** | 3 (Phase 5, 6, 7) |
+| **Planned Phases** | 2 (Phase 6, 7) |
 | **Module Files Created** | 14 / 14 |
 | **Phase Files Created** | 7 / 7 |
 | **API Endpoints Specified** | ~90 |

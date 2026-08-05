@@ -2,10 +2,24 @@ import {
   Injectable,
   NotFoundException,
   BadRequestException,
+  UnauthorizedException,
   Logger,
 } from '@nestjs/common';
-import { PaymentStatus, Prisma } from '@prisma/client';
+import { ConfigService } from '@nestjs/config';
+import { createHmac } from 'crypto';
+import {
+  CourseStatus,
+  EnrollmentStatus,
+  NotificationChannel,
+  NotificationType,
+  PaymentStatus,
+  Prisma,
+} from '@prisma/client';
 import { PrismaService } from '../../prisma/prisma.service';
+import { RazorpayService } from './razorpay.service';
+import { NotificationsService } from '../notifications/notifications.service';
+import { CreateOrderDto } from './dto/create-order.dto';
+import { VerifyPaymentDto } from './dto/verify-payment.dto';
 
 export type PaymentListQuery = {
   page?: number;
@@ -17,11 +31,194 @@ export type PaymentListQuery = {
   to?: string;
 };
 
+type Tx = Prisma.TransactionClient;
+
 @Injectable()
 export class PaymentsService {
   private readonly logger = new Logger(PaymentsService.name);
 
-  constructor(private prismaService: PrismaService) {}
+  constructor(
+    private prismaService: PrismaService,
+    private razorpayService: RazorpayService,
+    private configService: ConfigService,
+    private notificationsService: NotificationsService,
+  ) {}
+
+  async createOrder(dto: CreateOrderDto) {
+    const course = await this.prismaService.course.findFirst({
+      where: { id: dto.courseId, status: CourseStatus.PUBLISHED, deletedAt: null },
+    });
+
+    if (!course) {
+      throw new NotFoundException('Course not found or not published');
+    }
+
+    const plan = await this.prismaService.coursePlan.findUnique({
+      where: { id: dto.planId },
+    });
+
+    if (!plan || plan.courseId !== dto.courseId) {
+      throw new BadRequestException('Plan not found for this course');
+    }
+
+    const amountInPaise = Math.round(Number(plan.price) * 100);
+
+    const razorpayOrder = await this.razorpayService.createOrder({
+      amount: amountInPaise,
+      currency: 'INR',
+      receipt: `rcpt_${Date.now()}`,
+    });
+
+    await this.prismaService.payment.create({
+      data: {
+        razorpayOrderId: razorpayOrder.id,
+        amount: plan.price,
+        currency: 'INR',
+        status: PaymentStatus.CREATED,
+        courseId: dto.courseId,
+        planId: dto.planId,
+        customerName: dto.customerData.name,
+        customerEmail: dto.customerData.email.toLowerCase().trim(),
+        customerMobile: dto.customerData.mobile,
+        customerCity: dto.customerData.city,
+        customerState: dto.customerData.state,
+      },
+    });
+
+    this.logger.log(`Razorpay order created: ${razorpayOrder.id}`);
+
+    return {
+      orderId: razorpayOrder.id,
+      amount: amountInPaise,
+      currency: 'INR',
+      keyId: this.razorpayService.getKeyId(),
+      customerEmail: dto.customerData.email.toLowerCase().trim(),
+      customerName: dto.customerData.name,
+    };
+  }
+
+  async verifyPayment(dto: VerifyPaymentDto) {
+    const payment = await this.prismaService.payment.findUnique({
+      where: { razorpayOrderId: dto.razorpayOrderId },
+    });
+
+    if (!payment) {
+      throw new NotFoundException('Order not found');
+    }
+
+    const expectedSignature = this.buildSignature(
+      dto.razorpayOrderId,
+      dto.razorpayPaymentId,
+    );
+
+    if (expectedSignature !== dto.razorpaySignature) {
+      if (payment.status === PaymentStatus.CREATED) {
+        await this.prismaService.payment.update({
+          where: { id: payment.id },
+          data: { status: PaymentStatus.FAILED },
+        });
+      }
+      throw new BadRequestException('Invalid payment signature');
+    }
+
+    const result = await this.prismaService.$transaction(async (tx) => {
+      const fresh = await tx.payment.findUnique({ where: { id: payment.id } });
+
+      if (!fresh) {
+        throw new NotFoundException('Order not found');
+      }
+
+      if (fresh.status === PaymentStatus.CAPTURED) {
+        return this.buildCapturedResult(tx, fresh);
+      }
+
+      if (fresh.status === PaymentStatus.FAILED) {
+        throw new BadRequestException('Payment was already marked as failed');
+      }
+
+      return this.captureAndEnroll(tx, fresh, dto.razorpayPaymentId);
+    });
+
+    if (result.customer && result.enrollmentId) {
+      this.notifyPurchaseSuccess(result.customer.id, result.enrollmentId);
+    }
+
+    return result;
+  }
+
+  async handleWebhook(rawBody: Buffer, signature: string) {
+    const secret = this.configService.get<string>('RAZORPAY_WEBHOOK_SECRET');
+
+    if (!secret) {
+      this.logger.warn(
+        'RAZORPAY_WEBHOOK_SECRET not configured — skipping webhook signature verification',
+      );
+    } else if (
+      !this.razorpayService.validateWebhookSignature(
+        rawBody.toString(),
+        signature,
+        secret,
+      )
+    ) {
+      throw new UnauthorizedException('Invalid webhook signature');
+    }
+
+    let payload: {
+      event?: string;
+      payload?: {
+        payment?: { entity?: { id?: string; order_id?: string } };
+        refund?: { entity?: { id?: string; payment_id?: string } };
+      };
+    };
+
+    try {
+      payload = JSON.parse(rawBody.toString());
+    } catch {
+      throw new BadRequestException('Invalid webhook payload');
+    }
+
+    const event = payload.event;
+    const paymentEntity = payload.payload?.payment?.entity;
+    const refundEntity = payload.payload?.refund?.entity;
+
+    if (!event) {
+      throw new BadRequestException('Unsupported webhook payload');
+    }
+
+    const razorpayOrderId = paymentEntity?.order_id;
+    const razorpayPaymentId = paymentEntity?.id ?? refundEntity?.payment_id;
+
+    const payment = razorpayOrderId
+      ? await this.prismaService.payment.findUnique({
+          where: { razorpayOrderId },
+        })
+      : razorpayPaymentId
+        ? await this.prismaService.payment.findFirst({
+            where: { razorpayPaymentId },
+          })
+        : null;
+
+    if (!payment) {
+      this.logger.warn(`Webhook received for unknown payment: ${event}`);
+      return { success: true };
+    }
+
+    switch (event) {
+      case 'payment.captured':
+        await this.handleCapturedEvent(payment.id, razorpayPaymentId);
+        break;
+      case 'payment.failed':
+        await this.handleFailedEvent(payment.id, razorpayPaymentId);
+        break;
+      case 'refund.processed':
+        await this.handleRefundedEvent(payment.id);
+        break;
+      default:
+        this.logger.log(`Ignoring webhook event: ${event}`);
+    }
+
+    return { success: true };
+  }
 
   async findAll(query: PaymentListQuery = {}) {
     const page = query.page && query.page > 0 ? query.page : 1;
@@ -54,6 +251,8 @@ export class PaymentsService {
             mode: 'insensitive',
           },
         },
+        { customerName: { contains: query.search, mode: 'insensitive' } },
+        { customerEmail: { contains: query.search, mode: 'insensitive' } },
         {
           customer: {
             OR: [
@@ -72,6 +271,8 @@ export class PaymentsService {
         take: pageSize,
         include: {
           customer: { select: { id: true, name: true, email: true } },
+          course: { select: { id: true, title: true, slug: true } },
+          plan: { select: { id: true, planName: true } },
           enrollment: {
             select: {
               id: true,
@@ -101,6 +302,8 @@ export class PaymentsService {
       where: { id },
       include: {
         customer: true,
+        course: { select: { id: true, title: true, slug: true } },
+        plan: true,
         enrollment: {
           include: {
             course: { select: { id: true, title: true, slug: true } },
@@ -117,6 +320,61 @@ export class PaymentsService {
     return payment;
   }
 
+  async findMy(customerId: string) {
+    const data = await this.prismaService.payment.findMany({
+      where: { customerId },
+      include: {
+        course: { select: { id: true, title: true, slug: true } },
+        plan: { select: { id: true, planName: true } },
+        enrollment: {
+          select: { id: true, status: true },
+        },
+      },
+      orderBy: { createdAt: 'desc' },
+    });
+
+    return { data, meta: { total: data.length } };
+  }
+
+  async generateInvoice(id: string, customerId?: string) {
+    const payment = await this.prismaService.payment.findFirst({
+      where: { id, ...(customerId ? { customerId } : {}) },
+      include: {
+        customer: true,
+        course: { select: { id: true, title: true, slug: true } },
+        plan: { select: { id: true, planName: true, price: true } },
+      },
+    });
+
+    if (!payment) {
+      throw new NotFoundException('Payment not found');
+    }
+
+    return {
+      invoiceNumber: `INV-${payment.id.replace(/-/g, '').slice(0, 10).toUpperCase()}`,
+      paymentId: payment.id,
+      razorpayOrderId: payment.razorpayOrderId,
+      razorpayPaymentId: payment.razorpayPaymentId,
+      status: payment.status,
+      currency: payment.currency,
+      amount: Number(payment.amount),
+      customer: {
+        name: payment.customer?.name ?? payment.customerName,
+        email: payment.customer?.email ?? payment.customerEmail,
+        mobile: payment.customer?.mobile ?? payment.customerMobile,
+        city: payment.customer?.city ?? payment.customerCity,
+        state: payment.customer?.state ?? payment.customerState,
+      },
+      course: { id: payment.course.id, title: payment.course.title },
+      plan: payment.plan
+        ? { id: payment.plan.id, planName: payment.plan.planName }
+        : null,
+      paidAt: payment.paidAt,
+      refundedAt: payment.refundedAt,
+      issuedAt: new Date().toISOString(),
+    };
+  }
+
   async refund(id: string) {
     const payment = await this.prismaService.payment.findUnique({
       where: { id },
@@ -131,20 +389,266 @@ export class PaymentsService {
     }
 
     if (payment.status !== PaymentStatus.CAPTURED) {
+      throw new BadRequestException('Only captured payments can be refunded');
+    }
+
+    if (!payment.razorpayPaymentId) {
+      throw new BadRequestException('No Razorpay payment linked to this order');
+    }
+
+    const amountInPaise = Math.round(Number(payment.amount) * 100);
+
+    try {
+      await this.razorpayService.createRefund(
+        payment.razorpayPaymentId,
+        amountInPaise,
+      );
+    } catch (error) {
       throw new BadRequestException(
-        'Only captured payments can be refunded',
+        `Refund failed at Razorpay: ${(error as Error).message}`,
       );
     }
 
-    const updated = await this.prismaService.payment.update({
-      where: { id },
-      data: {
-        status: PaymentStatus.REFUNDED,
-        refundedAt: new Date(),
-      },
+    const updated = await this.prismaService.$transaction(async (tx) => {
+      const paymentUpdate = await tx.payment.update({
+        where: { id },
+        data: { status: PaymentStatus.REFUNDED, refundedAt: new Date() },
+      });
+
+      if (payment.enrollmentId) {
+        await tx.enrollment.update({
+          where: { id: payment.enrollmentId },
+          data: { status: EnrollmentStatus.CANCELLED },
+        });
+      }
+
+      return paymentUpdate;
     });
+
+    if (payment.customerId) {
+      this.notifyCustomer(
+        payment.customerId,
+        NotificationType.PAYMENT,
+        'Payment refunded',
+        `A refund of ${payment.currency} ${Number(payment.amount).toFixed(2)} has been processed for your order.`,
+      );
+    }
 
     this.logger.log(`Payment refunded: ${id}`);
     return updated;
+  }
+
+  private async handleCapturedEvent(paymentId: string, razorpayPaymentId?: string) {
+    await this.prismaService.$transaction(async (tx) => {
+      const fresh = await tx.payment.findUnique({ where: { id: paymentId } });
+
+      if (!fresh) {
+        return;
+      }
+
+      if (fresh.status === PaymentStatus.CAPTURED) {
+        return;
+      }
+
+      if (fresh.status === PaymentStatus.FAILED) {
+        return;
+      }
+
+      await this.captureAndEnroll(tx, fresh, razorpayPaymentId);
+    });
+  }
+
+  private async handleFailedEvent(paymentId: string, razorpayPaymentId?: string) {
+    const payment = await this.prismaService.payment.findUnique({
+      where: { id: paymentId },
+    });
+
+    if (!payment || payment.status !== PaymentStatus.CREATED) {
+      return;
+    }
+
+    await this.prismaService.payment.update({
+      where: { id: paymentId },
+      data: { status: PaymentStatus.FAILED, razorpayPaymentId },
+    });
+  }
+
+  private async handleRefundedEvent(paymentId: string) {
+    const payment = await this.prismaService.payment.findUnique({
+      where: { id: paymentId },
+    });
+
+    if (!payment || payment.status === PaymentStatus.REFUNDED) {
+      return;
+    }
+
+    await this.prismaService.$transaction(async (tx) => {
+      await tx.payment.update({
+        where: { id: paymentId },
+        data: { status: PaymentStatus.REFUNDED, refundedAt: new Date() },
+      });
+
+      if (payment.enrollmentId) {
+        await tx.enrollment.update({
+          where: { id: payment.enrollmentId },
+          data: { status: EnrollmentStatus.CANCELLED },
+        });
+      }
+    });
+  }
+
+  private async captureAndEnroll(
+    tx: Tx,
+    payment: {
+      id: string;
+      courseId: string;
+      planId: string;
+      customerName: string;
+      customerEmail: string;
+      customerMobile?: string | null;
+      customerCity?: string | null;
+      customerState?: string | null;
+    },
+    razorpayPaymentId?: string,
+  ) {
+    const email = payment.customerEmail.toLowerCase().trim();
+
+    let customer = await tx.customer.findFirst({
+      where: { email, deletedAt: null },
+    });
+
+    if (!customer) {
+      customer = await tx.customer.create({
+        data: {
+          name: payment.customerName,
+          email,
+          mobile: payment.customerMobile,
+          city: payment.customerCity,
+          state: payment.customerState,
+        },
+      });
+    }
+
+    let enrollment = await tx.enrollment.findFirst({
+      where: { customerId: customer.id, courseId: payment.courseId },
+    });
+
+    if (!enrollment) {
+      enrollment = await tx.enrollment.create({
+        data: {
+          customerId: customer.id,
+          courseId: payment.courseId,
+          planId: payment.planId,
+          status: EnrollmentStatus.ACTIVE,
+        },
+      });
+    }
+
+    await tx.payment.update({
+      where: { id: payment.id },
+      data: {
+        razorpayPaymentId,
+        customerId: customer.id,
+        enrollmentId: enrollment.id,
+        status: PaymentStatus.CAPTURED,
+        paidAt: new Date(),
+      },
+    });
+
+    this.logger.log(`Payment captured: ${payment.id} (enrollment ${enrollment.id})`);
+
+    return {
+      success: true,
+      enrollmentId: enrollment.id,
+      customer: {
+        id: customer.id,
+        name: customer.name,
+        email: customer.email,
+      },
+    };
+  }
+
+  private async buildCapturedResult(
+    tx: Tx,
+    payment: { enrollmentId?: string | null },
+  ) {
+    const enrollment = payment.enrollmentId
+      ? await tx.enrollment.findUnique({
+          where: { id: payment.enrollmentId },
+          include: { customer: true },
+        })
+      : null;
+
+    return {
+      success: true,
+      enrollmentId: enrollment?.id ?? null,
+      customer: enrollment?.customer
+        ? {
+            id: enrollment.customer.id,
+            name: enrollment.customer.name,
+            email: enrollment.customer.email,
+          }
+        : null,
+    };
+  }
+
+  private buildSignature(orderId: string, paymentId: string): string {
+    const secret = this.configService.get<string>(
+      'RAZORPAY_KEY_SECRET',
+      'dev-razorpay-secret',
+    );
+
+    return createHmac('sha256', secret)
+      .update(`${orderId}|${paymentId}`)
+      .digest('hex');
+  }
+
+  private notifyCustomer(
+    customerId: string,
+    type: NotificationType,
+    title: string,
+    message: string,
+  ) {
+    this.notificationsService
+      .send({
+        customerIds: [customerId],
+        type,
+        channel: NotificationChannel.IN_APP,
+        title,
+        message,
+      })
+      .catch((error) => {
+        this.logger.warn(
+          `Failed to queue notification for ${customerId}: ${(error as Error).message}`,
+        );
+      });
+  }
+
+  private async notifyPurchaseSuccess(customerId: string, enrollmentId: string) {
+    const enrollment = await this.prismaService.enrollment.findUnique({
+      where: { id: enrollmentId },
+      include: {
+        course: { select: { id: true, title: true } },
+        plan: { select: { id: true, planName: true } },
+      },
+    });
+
+    if (!enrollment) {
+      return;
+    }
+
+    this.notifyCustomer(
+      customerId,
+      NotificationType.PAYMENT,
+      'Payment successful',
+      `Your payment for "${enrollment.course.title}" (${enrollment.plan?.planName ?? 'selected plan'}) was successful.`,
+    );
+
+    this.notifyCustomer(
+      customerId,
+      NotificationType.ENROLLMENT,
+      'Enrollment confirmed',
+      `You are now enrolled in "${enrollment.course.title}". Access your course from the dashboard.`,
+    );
   }
 }
