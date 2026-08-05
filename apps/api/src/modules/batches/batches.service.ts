@@ -5,7 +5,7 @@ import {
   ConflictException,
   Logger,
 } from '@nestjs/common';
-import { Prisma } from '@prisma/client';
+import { EnrollmentStatus, Prisma } from '@prisma/client';
 import { PrismaService } from '../../prisma/prisma.service';
 import { CreateBatchDto } from './dto/create-batch.dto';
 import { UpdateBatchDto } from './dto/update-batch.dto';
@@ -95,6 +95,45 @@ export class BatchesService {
     }
 
     return batch;
+  }
+
+  async findMy(customerId: string) {
+    const enrollments = await this.prismaService.enrollment.findMany({
+      where: {
+        customerId,
+        status: { in: [EnrollmentStatus.ACTIVE, EnrollmentStatus.COMPLETED] },
+        batchId: { not: null },
+      },
+      select: { batchId: true },
+    });
+
+    const batchIds = [
+      ...new Set(
+        enrollments
+          .map((enrollment) => enrollment.batchId)
+          .filter((batchId): batchId is string => Boolean(batchId)),
+      ),
+    ];
+
+    if (batchIds.length === 0) {
+      return { data: [], meta: { total: 0 } };
+    }
+
+    const batches = await this.prismaService.batch.findMany({
+      where: { id: { in: batchIds } },
+      include: {
+        course: { select: { id: true, title: true, banner: true } },
+        trainer: { select: { id: true, name: true } },
+        _count: {
+          select: {
+            sessions: { where: { scheduledAt: { gte: new Date() } } },
+          },
+        },
+      },
+      orderBy: { startDate: 'asc' },
+    });
+
+    return { data: batches, meta: { total: batches.length } };
   }
 
   async update(id: string, dto: UpdateBatchDto) {

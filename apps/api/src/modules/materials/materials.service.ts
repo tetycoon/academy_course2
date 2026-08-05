@@ -1,6 +1,7 @@
 import { Injectable, NotFoundException, Logger } from '@nestjs/common';
 import { MaterialType, Prisma } from '@prisma/client';
 import { PrismaService } from '../../prisma/prisma.service';
+import { EnrollmentAccessService } from '../../common/services/enrollment-access.service';
 import { CreateMaterialDto } from './dto/create-material.dto';
 import { UpdateMaterialDto } from './dto/update-material.dto';
 
@@ -8,7 +9,10 @@ import { UpdateMaterialDto } from './dto/update-material.dto';
 export class MaterialsService {
   private readonly logger = new Logger(MaterialsService.name);
 
-  constructor(private prismaService: PrismaService) {}
+  constructor(
+    private prismaService: PrismaService,
+    private enrollmentAccessService: EnrollmentAccessService,
+  ) {}
 
   async create(dto: CreateMaterialDto) {
     const course = await this.prismaService.course.findFirst({
@@ -34,7 +38,7 @@ export class MaterialsService {
     return material;
   }
 
-  async findByCourse(courseId: string) {
+  async findByCourse(courseId: string, customerId?: string) {
     const course = await this.prismaService.course.findFirst({
       where: { id: courseId, deletedAt: null },
     });
@@ -43,12 +47,40 @@ export class MaterialsService {
       throw new NotFoundException('Course not found');
     }
 
+    if (customerId) {
+      await this.enrollmentAccessService.assertEnrolled(customerId, courseId);
+    }
+
     const materials = await this.prismaService.material.findMany({
       where: { courseId },
       orderBy: [{ order: 'asc' }, { createdAt: 'asc' }],
     });
 
     return materials;
+  }
+
+  async getDownload(id: string, customerId: string) {
+    const material = await this.prismaService.material.findFirst({
+      where: { id },
+      include: {
+        course: { select: { id: true, title: true } },
+      },
+    });
+
+    if (!material) {
+      throw new NotFoundException('Material not found');
+    }
+
+    await this.enrollmentAccessService.assertEnrolled(customerId, material.courseId);
+
+    return {
+      fileUrl: material.fileUrl,
+      title: material.title,
+      type: material.type,
+      fileSize: material.fileSize,
+      courseId: material.courseId,
+      courseTitle: material.course.title,
+    };
   }
 
   async findAll(query: { courseId?: string; search?: string } = {}) {

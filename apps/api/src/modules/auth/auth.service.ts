@@ -83,6 +83,73 @@ export class AuthService {
     return { message: 'OTP verified successfully' };
   }
 
+  async verifyOtpAndLogin(dto: VerifyOtpDto) {
+    const email = dto.email.toLowerCase().trim();
+
+    const session = await this.prismaService.oTPSession.findFirst({
+      where: { email },
+      orderBy: { createdAt: 'desc' },
+    });
+
+    if (!session) {
+      throw new UnauthorizedException('No OTP was requested for this email');
+    }
+
+    if (session.verifiedAt) {
+      throw new BadRequestException('OTP has already been used');
+    }
+
+    if (session.expiresAt < new Date()) {
+      throw new UnauthorizedException('OTP has expired. Please request a new one');
+    }
+
+    const isValid = await bcrypt.compare(dto.otp, session.otpHash);
+
+    if (!isValid) {
+      throw new UnauthorizedException('Invalid OTP');
+    }
+
+    await this.prismaService.oTPSession.update({
+      where: { id: session.id },
+      data: { verifiedAt: new Date() },
+    });
+
+    const customer = await this.prismaService.customer.findFirst({
+      where: { email, deletedAt: null },
+    });
+
+    if (!customer) {
+      throw new UnauthorizedException(
+        'No account found for this email. Please purchase a course first.',
+      );
+    }
+
+    const tokens = await this.generateTokens(
+      customer.id,
+      customer.email,
+      Role.CUSTOMER,
+    );
+
+    await this.prismaService.customer.update({
+      where: { id: customer.id },
+      data: { lastLoginAt: new Date() },
+    });
+
+    this.logger.log(`Customer logged in: ${customer.email}`);
+
+    return {
+      customer: {
+        id: customer.id,
+        name: customer.name,
+        email: customer.email,
+        mobile: customer.mobile,
+        city: customer.city,
+        state: customer.state,
+      },
+      ...tokens,
+    };
+  }
+
   async adminLogin(dto: LoginDto) {
     const email = dto.email.toLowerCase().trim();
 
@@ -128,6 +195,19 @@ export class AuthService {
           'refresh-secret-key',
         ),
       });
+
+      if (payload.role === Role.CUSTOMER) {
+        const customer = await this.prismaService.customer.findFirst({
+          where: { id: payload.sub, deletedAt: null },
+          select: { id: true, email: true },
+        });
+
+        if (!customer) {
+          throw new UnauthorizedException('Customer not found');
+        }
+
+        return this.generateTokens(customer.id, customer.email, Role.CUSTOMER);
+      }
 
       const admin = await this.prismaService.admin.findUnique({
         where: { id: payload.sub },

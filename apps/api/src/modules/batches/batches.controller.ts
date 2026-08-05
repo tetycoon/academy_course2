@@ -10,12 +10,13 @@ import {
   HttpCode,
   HttpStatus,
 } from '@nestjs/common';
-import { ApiTags, ApiOperation, ApiResponse, ApiQuery } from '@nestjs/swagger';
+import { ApiTags, ApiOperation, ApiResponse, ApiQuery, ApiBearerAuth } from '@nestjs/swagger';
 import { BatchesService } from './batches.service';
 import { CreateBatchDto } from './dto/create-batch.dto';
 import { UpdateBatchDto } from './dto/update-batch.dto';
 import { AssignBatchCustomersDto } from './dto/assign-batch-customers.dto';
 import { Roles } from '../../common/decorators/roles.decorator';
+import { CurrentUser } from '../../common/decorators/current-user.decorator';
 import { Role } from '@prisma/client';
 
 @ApiTags('Batches')
@@ -43,6 +44,16 @@ export class BatchesController {
     @Query('search') search?: string,
   ) {
     return this.batchesService.findAll({ courseId, search });
+  }
+
+  @Roles(Role.CUSTOMER)
+  @Get('my')
+  @HttpCode(HttpStatus.OK)
+  @ApiBearerAuth('JWT-auth')
+  @ApiOperation({ summary: '[Customer] Get my batches across enrollments' })
+  @ApiResponse({ status: 200, description: 'Batches retrieved' })
+  findMy(@CurrentUser('id') customerId: string) {
+    return this.batchesService.findMy(customerId);
   }
 
   @Get(':id')

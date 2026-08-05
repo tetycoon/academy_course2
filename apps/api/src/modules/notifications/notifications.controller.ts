@@ -2,12 +2,14 @@ import {
   Controller,
   Get,
   Post,
+  Patch,
+  Param,
   Query,
   Body,
   HttpCode,
   HttpStatus,
 } from '@nestjs/common';
-import { ApiTags, ApiOperation, ApiResponse, ApiQuery } from '@nestjs/swagger';
+import { ApiTags, ApiOperation, ApiResponse, ApiQuery, ApiBearerAuth } from '@nestjs/swagger';
 import {
   NotificationChannel,
   NotificationStatus,
@@ -16,6 +18,7 @@ import {
 import { NotificationsService } from './notifications.service';
 import { SendNotificationDto } from './dto/send-notification.dto';
 import { Roles } from '../../common/decorators/roles.decorator';
+import { CurrentUser } from '../../common/decorators/current-user.decorator';
 import { Role } from '@prisma/client';
 
 @ApiTags('Notifications')
@@ -32,9 +35,10 @@ export class NotificationsController {
     return this.notificationsService.send(dto);
   }
 
+  @Roles(Role.ADMIN, Role.CUSTOMER)
   @Get()
   @HttpCode(HttpStatus.OK)
-  @ApiOperation({ summary: '[Admin] List notifications (paginated)' })
+  @ApiOperation({ summary: 'List notifications (admin: all, customer: own)' })
   @ApiQuery({ name: 'page', required: false, type: Number })
   @ApiQuery({ name: 'pageSize', required: false, type: Number })
   @ApiQuery({ name: 'type', required: false, enum: NotificationType })
@@ -42,6 +46,7 @@ export class NotificationsController {
   @ApiQuery({ name: 'status', required: false, enum: NotificationStatus })
   @ApiQuery({ name: 'search', required: false, type: String })
   findAll(
+    @CurrentUser() user: { id: string; role: Role },
     @Query('page') page?: string,
     @Query('pageSize') pageSize?: string,
     @Query('type') type?: NotificationType,
@@ -49,13 +54,30 @@ export class NotificationsController {
     @Query('status') status?: NotificationStatus,
     @Query('search') search?: string,
   ) {
-    return this.notificationsService.findAll({
-      page: page ? parseInt(page, 10) : undefined,
-      pageSize: pageSize ? parseInt(pageSize, 10) : undefined,
-      type,
-      channel,
-      status,
-      search,
-    });
+    return this.notificationsService.findAll(
+      {
+        page: page ? parseInt(page, 10) : undefined,
+        pageSize: pageSize ? parseInt(pageSize, 10) : undefined,
+        type,
+        channel,
+        status,
+        search,
+      },
+      user.role === Role.CUSTOMER ? user.id : undefined,
+    );
+  }
+
+  @Roles(Role.CUSTOMER)
+  @Patch(':id/read')
+  @HttpCode(HttpStatus.OK)
+  @ApiBearerAuth('JWT-auth')
+  @ApiOperation({ summary: '[Customer] Mark a notification as read' })
+  @ApiResponse({ status: 200, description: 'Notification marked as read' })
+  @ApiResponse({ status: 404, description: 'Notification not found' })
+  markRead(
+    @Param('id') id: string,
+    @CurrentUser('id') customerId: string,
+  ) {
+    return this.notificationsService.markRead(id, customerId);
   }
 }

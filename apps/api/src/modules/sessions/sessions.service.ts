@@ -11,6 +11,7 @@ import {
   SessionStatus,
 } from '@prisma/client';
 import { PrismaService } from '../../prisma/prisma.service';
+import { EnrollmentAccessService } from '../../common/services/enrollment-access.service';
 import { CreateSessionDto } from './dto/create-session.dto';
 import { UpdateSessionDto } from './dto/update-session.dto';
 
@@ -30,7 +31,10 @@ export type SessionListQuery = {
 export class SessionsService {
   private readonly logger = new Logger(SessionsService.name);
 
-  constructor(private prismaService: PrismaService) {}
+  constructor(
+    private prismaService: PrismaService,
+    private enrollmentAccessService: EnrollmentAccessService,
+  ) {}
 
   async create(dto: CreateSessionDto) {
     const course = await this.prismaService.course.findFirst({
@@ -133,6 +137,54 @@ export class SessionsService {
         pageCount: Math.ceil(total / pageSize),
       },
     };
+  }
+
+  async findUpcomingForCustomer(customerId: string) {
+    const enrollments = await this.prismaService.enrollment.findMany({
+      where: {
+        customerId,
+        status: { in: [EnrollmentStatus.ACTIVE, EnrollmentStatus.COMPLETED] },
+      },
+      select: { courseId: true },
+    });
+
+    const courseIds = enrollments.map((enrollment) => enrollment.courseId);
+
+    if (courseIds.length === 0) {
+      return { data: [], meta: { total: 0 } };
+    }
+
+    const sessions = await this.prismaService.session.findMany({
+      where: {
+        courseId: { in: courseIds },
+        scheduledAt: { gte: new Date() },
+        status: { in: [SessionStatus.SCHEDULED, SessionStatus.LIVE] },
+      },
+      include: {
+        course: { select: { id: true, title: true, banner: true } },
+        trainer: { select: { id: true, name: true } },
+        batch: { select: { id: true, name: true } },
+      },
+      orderBy: { scheduledAt: 'asc' },
+    });
+
+    return { data: sessions, meta: { total: sessions.length } };
+  }
+
+  async findForCustomerCourse(customerId: string, courseId: string) {
+    await this.enrollmentAccessService.assertEnrolled(customerId, courseId);
+
+    const sessions = await this.prismaService.session.findMany({
+      where: { courseId },
+      include: {
+        course: { select: { id: true, title: true, banner: true } },
+        trainer: { select: { id: true, name: true } },
+        batch: { select: { id: true, name: true } },
+      },
+      orderBy: { scheduledAt: 'asc' },
+    });
+
+    return { data: sessions, meta: { total: sessions.length } };
   }
 
   async findOne(id: string) {

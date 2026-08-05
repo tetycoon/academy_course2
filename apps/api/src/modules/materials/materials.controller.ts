@@ -10,11 +10,12 @@ import {
   HttpCode,
   HttpStatus,
 } from '@nestjs/common';
-import { ApiTags, ApiOperation, ApiResponse, ApiQuery } from '@nestjs/swagger';
+import { ApiTags, ApiOperation, ApiResponse, ApiQuery, ApiBearerAuth } from '@nestjs/swagger';
 import { MaterialsService } from './materials.service';
 import { CreateMaterialDto } from './dto/create-material.dto';
 import { UpdateMaterialDto } from './dto/update-material.dto';
 import { Roles } from '../../common/decorators/roles.decorator';
+import { CurrentUser } from '../../common/decorators/current-user.decorator';
 import { Role } from '@prisma/client';
 
 @ApiTags('Materials')
@@ -44,13 +45,34 @@ export class MaterialsController {
     return this.materialsService.findAll({ courseId, search });
   }
 
+  @Roles(Role.ADMIN, Role.CUSTOMER)
   @Get('course/:courseId')
   @HttpCode(HttpStatus.OK)
-  @ApiOperation({ summary: '[Admin] Get materials of a course' })
+  @ApiOperation({ summary: 'Get materials of a course (admin: any, customer: enrolled)' })
   @ApiResponse({ status: 200, description: 'Materials found' })
   @ApiResponse({ status: 404, description: 'Course not found' })
-  findByCourse(@Param('courseId') courseId: string) {
-    return this.materialsService.findByCourse(courseId);
+  @ApiResponse({ status: 403, description: 'Not enrolled in this course' })
+  findByCourse(
+    @Param('courseId') courseId: string,
+    @CurrentUser() user: { id: string; role: Role },
+  ) {
+    const customerId = user.role === Role.CUSTOMER ? user.id : undefined;
+    return this.materialsService.findByCourse(courseId, customerId);
+  }
+
+  @Roles(Role.CUSTOMER)
+  @Get(':id/download')
+  @HttpCode(HttpStatus.OK)
+  @ApiBearerAuth('JWT-auth')
+  @ApiOperation({ summary: '[Customer] Get a downloadable material file' })
+  @ApiResponse({ status: 200, description: 'Download info found' })
+  @ApiResponse({ status: 404, description: 'Material not found' })
+  @ApiResponse({ status: 403, description: 'Not enrolled in this course' })
+  download(
+    @Param('id') id: string,
+    @CurrentUser('id') customerId: string,
+  ) {
+    return this.materialsService.getDownload(id, customerId);
   }
 
   @Get(':id')

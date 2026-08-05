@@ -84,12 +84,16 @@ export class CertificatesService {
     return certificate;
   }
 
-  async findAll(query: CertificateListQuery = {}) {
+  async findAll(query: CertificateListQuery = {}, customerId?: string) {
     const page = query.page && query.page > 0 ? query.page : 1;
     const pageSize = query.pageSize && query.pageSize > 0 ? query.pageSize : 10;
     const skip = (page - 1) * pageSize;
 
     const where: Prisma.CertificateWhereInput = {};
+
+    if (customerId) {
+      where.customerId = customerId;
+    }
 
     if (query.status) {
       where.status = query.status;
@@ -140,9 +144,9 @@ export class CertificatesService {
     };
   }
 
-  async findOne(id: string) {
+  async findOne(id: string, customerId?: string) {
     const certificate = await this.prismaService.certificate.findFirst({
-      where: { id },
+      where: { id, ...(customerId ? { customerId } : {}) },
       include: {
         customer: { select: { id: true, name: true, email: true } },
         course: { select: { id: true, title: true, slug: true } },
@@ -155,6 +159,23 @@ export class CertificatesService {
     }
 
     return certificate;
+  }
+
+  async getDownload(id: string, customerId?: string) {
+    const certificate = await this.findOne(id, customerId);
+
+    if (!certificate.certificateUrl) {
+      throw new BadRequestException(
+        'No certificate file is available for download yet',
+      );
+    }
+
+    return {
+      fileUrl: certificate.certificateUrl,
+      certificateId: certificate.certificateId,
+      courseTitle: certificate.course.title,
+      customerName: certificate.customer.name,
+    };
   }
 
   async send(id: string) {

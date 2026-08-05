@@ -1,6 +1,7 @@
 import {
   Injectable,
   BadRequestException,
+  NotFoundException,
   Logger,
 } from '@nestjs/common';
 import {
@@ -88,12 +89,16 @@ export class NotificationsService {
     };
   }
 
-  async findAll(query: NotificationListQuery = {}) {
+  async findAll(query: NotificationListQuery = {}, customerId?: string) {
     const page = query.page && query.page > 0 ? query.page : 1;
     const pageSize = query.pageSize && query.pageSize > 0 ? query.pageSize : 10;
     const skip = (page - 1) * pageSize;
 
     const where: Prisma.NotificationWhereInput = {};
+
+    if (customerId) {
+      where.customerId = customerId;
+    }
 
     if (query.type) {
       where.type = query.type;
@@ -138,5 +143,27 @@ export class NotificationsService {
         pageCount: Math.ceil(total / pageSize),
       },
     };
+  }
+
+  async markRead(id: string, customerId: string) {
+    const notification = await this.prismaService.notification.findFirst({
+      where: { id, customerId },
+    });
+
+    if (!notification) {
+      throw new NotFoundException('Notification not found');
+    }
+
+    if (notification.readAt) {
+      return notification;
+    }
+
+    const updated = await this.prismaService.notification.update({
+      where: { id },
+      data: { readAt: new Date() },
+    });
+
+    this.logger.log(`Notification marked as read: ${id}`);
+    return updated;
   }
 }

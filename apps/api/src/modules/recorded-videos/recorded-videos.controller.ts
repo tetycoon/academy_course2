@@ -9,12 +9,14 @@ import {
   HttpCode,
   HttpStatus,
 } from '@nestjs/common';
-import { ApiTags, ApiOperation, ApiResponse } from '@nestjs/swagger';
+import { ApiTags, ApiOperation, ApiResponse, ApiBearerAuth } from '@nestjs/swagger';
 import { RecordedVideosService } from './recorded-videos.service';
 import { CreateRecordedVideoDto } from './dto/create-recorded-video.dto';
 import { UpdateRecordedVideoDto } from './dto/update-recorded-video.dto';
+import { SaveWatchProgressDto } from './dto/save-watch-progress.dto';
 import { Public } from '../../common/decorators/public.decorator';
 import { Roles } from '../../common/decorators/roles.decorator';
+import { CurrentUser } from '../../common/decorators/current-user.decorator';
 import { Role } from '@prisma/client';
 
 @ApiTags('Recorded Videos')
@@ -30,6 +32,46 @@ export class RecordedVideosController {
   @ApiResponse({ status: 404, description: 'Course not found' })
   findByCourse(@Param('courseId') courseId: string) {
     return this.recordedVideosService.findByCourse(courseId);
+  }
+
+  @Roles(Role.CUSTOMER)
+  @Get('recorded-videos/course/:courseId')
+  @HttpCode(HttpStatus.OK)
+  @ApiBearerAuth('JWT-auth')
+  @ApiOperation({ summary: '[Customer] Get recorded videos of an enrolled course' })
+  @ApiResponse({ status: 200, description: 'Videos found' })
+  @ApiResponse({ status: 403, description: 'Not enrolled in this course' })
+  findForCustomer(
+    @Param('courseId') courseId: string,
+    @CurrentUser('id') customerId: string,
+  ) {
+    return this.recordedVideosService.findForCustomer(courseId, customerId);
+  }
+
+  @Roles(Role.CUSTOMER)
+  @Get('recorded-videos/continue-watching')
+  @HttpCode(HttpStatus.OK)
+  @ApiBearerAuth('JWT-auth')
+  @ApiOperation({ summary: '[Customer] Get latest video per course to resume' })
+  @ApiResponse({ status: 200, description: 'Resume data found' })
+  continueWatching(@CurrentUser('id') customerId: string) {
+    return this.recordedVideosService.getContinueWatching(customerId);
+  }
+
+  @Roles(Role.CUSTOMER)
+  @Post('recorded-videos/:id/progress')
+  @HttpCode(HttpStatus.OK)
+  @ApiBearerAuth('JWT-auth')
+  @ApiOperation({ summary: '[Customer] Save watch progress for a video' })
+  @ApiResponse({ status: 200, description: 'Progress saved' })
+  @ApiResponse({ status: 404, description: 'Video not found' })
+  @ApiResponse({ status: 403, description: 'Not enrolled in this course' })
+  saveProgress(
+    @Param('id') id: string,
+    @CurrentUser('id') customerId: string,
+    @Body() dto: SaveWatchProgressDto,
+  ) {
+    return this.recordedVideosService.saveProgress(customerId, id, dto);
   }
 
   @Roles(Role.ADMIN)

@@ -1,7 +1,7 @@
 # Project Progress
 
-> **Last Updated:** 2 August 2026  
-> **Overall Progress:** 39% ████████░░░░░░░░░░░░
+> **Last Updated:** 5 August 2026  
+> **Overall Progress:** 53% ███████████░░░░░░░░░
 
 ---
 
@@ -64,22 +64,25 @@
 
 ---
 
-## Phase 4 — Customer Portal [5%] █░░░░░░░░░░░░░░░░░░░
+## Phase 4 — Customer Portal [100%] ████████████████████
 
 | Activity | Status | % |
 |----------|--------|---|
-| Portal Layout (Sidebar, Header) | 📋 Planned | 0% |
-| Email OTP Login Page | ✅ Completed | 100% |
-| Dashboard (Widgets, Stats) | 📋 Planned | 0% |
-| My Courses Page (Progress Bars) | 📋 Planned | 0% |
-| Course Content Page (Tabs) | 📋 Planned | 0% |
-| Video Player + Continue Watching | 📋 Planned | 0% |
-| Materials Download | 📋 Planned | 0% |
-| Available Courses (Re-purchase) | 📋 Planned | 0% |
-| Certificates Page | 📋 Planned | 0% |
-| Profile Page | 📋 Planned | 0% |
-| Notifications Center | 📋 Planned | 0% |
-| Backend Portal APIs | 🏗️ In Progress | 30% |
+| Portal Layout (Sidebar, Header, Mobile Nav) | ✅ Completed | 100% |
+| Email OTP Login Page (send → verify → dashboard) | ✅ Completed | 100% |
+| Dashboard (Stats, Upcoming Sessions, Continue Watching) | ✅ Completed | 100% |
+| My Courses Page (Progress Bars, Status Filter) | ✅ Completed | 100% |
+| Course Content Page (Videos / Live Sessions / Materials tabs) | ✅ Completed | 100% |
+| Video Player + Watch Progress Saving | ✅ Completed | 100% |
+| Continue Watching Service | ✅ Completed | 100% |
+| Materials Download (Access-Gated) | ✅ Completed | 100% |
+| Available Courses (Browse / Re-purchase) | ✅ Completed | 100% |
+| Certificates Page (List + Download) | ✅ Completed | 100% |
+| Profile Page (View/Edit) | ✅ Completed | 100% |
+| Notifications Center (List + Mark Read) | ✅ Completed | 100% |
+| Backend Portal APIs (auth/customers/enrollments/batches/sessions/videos/materials/certificates/notifications) | ✅ Completed | 100% |
+| Access Control (EnrollmentGate + ownership-scoped queries) | ✅ Completed | 100% |
+| WatchProgress Migration (customerId_videoId unique) | ✅ Completed | 100% |
 
 ---
 
@@ -142,13 +145,13 @@
 | Metric | Value |
 |--------|-------|
 | **Total Phases** | 7 |
-| **Completed Phases** | 2 |
-| **Active Phases** | 1 (Phase 4) |
+| **Completed Phases** | 3 |
+| **Active Phases** | 0 |
 | **Planned Phases** | 3 (Phase 5, 6, 7) |
 | **Module Files Created** | 14 / 14 |
 | **Phase Files Created** | 7 / 7 |
-| **API Endpoints Specified** | ~85 |
-| **Database Tables Specified** | 13 |
+| **API Endpoints Specified** | ~90 |
+| **Database Tables Specified** | 14 |
 | **Frontend Pages Specified** | ~25 |
 | **Email Templates Specified** | 9 |
 | **WhatsApp Templates Specified** | 8 |

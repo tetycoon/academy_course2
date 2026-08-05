@@ -9,10 +9,11 @@ import {
   HttpCode,
   HttpStatus,
 } from '@nestjs/common';
-import { ApiTags, ApiOperation, ApiQuery, ApiResponse } from '@nestjs/swagger';
+import { ApiTags, ApiOperation, ApiQuery, ApiResponse, ApiBearerAuth } from '@nestjs/swagger';
 import { CustomersService } from './customers.service';
 import { UpdateCustomerDto } from './dto/update-customer.dto';
 import { Roles } from '../../common/decorators/roles.decorator';
+import { CurrentUser } from '../../common/decorators/current-user.decorator';
 import { Role } from '@prisma/client';
 
 @ApiTags('Customers')
@@ -37,6 +38,26 @@ export class CustomersController {
       pageSize: pageSize ? parseInt(pageSize, 10) : undefined,
       search,
     });
+  }
+
+  @Roles(Role.CUSTOMER)
+  @Get('me')
+  @HttpCode(HttpStatus.OK)
+  @ApiBearerAuth('JWT-auth')
+  @ApiOperation({ summary: '[Customer] Get current customer profile' })
+  @ApiResponse({ status: 200, description: 'Profile retrieved' })
+  getMe(@CurrentUser('id') customerId: string) {
+    return this.customersService.getProfile(customerId);
+  }
+
+  @Roles(Role.CUSTOMER)
+  @Patch('me')
+  @HttpCode(HttpStatus.OK)
+  @ApiBearerAuth('JWT-auth')
+  @ApiOperation({ summary: '[Customer] Update current customer profile' })
+  @ApiResponse({ status: 200, description: 'Profile updated' })
+  updateMe(@CurrentUser('id') customerId: string, @Body() dto: UpdateCustomerDto) {
+    return this.customersService.updateMe(customerId, dto);
   }
 
   @Get(':id')

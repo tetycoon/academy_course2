@@ -8,13 +8,14 @@ import {
   HttpCode,
   HttpStatus,
 } from '@nestjs/common';
-import { ApiTags, ApiOperation, ApiResponse, ApiQuery } from '@nestjs/swagger';
+import { ApiTags, ApiOperation, ApiResponse, ApiQuery, ApiBearerAuth } from '@nestjs/swagger';
 import { EnrollmentStatus } from '@prisma/client';
 import { EnrollmentsService } from './enrollments.service';
 import { UpdateEnrollmentTrainerDto } from './dto/update-enrollment-trainer.dto';
 import { UpdateEnrollmentBatchDto } from './dto/update-enrollment-batch.dto';
 import { UpdateEnrollmentProgressDto } from './dto/update-enrollment-progress.dto';
 import { Roles } from '../../common/decorators/roles.decorator';
+import { CurrentUser } from '../../common/decorators/current-user.decorator';
 import { Role } from '@prisma/client';
 
 @ApiTags('Enrollments')
@@ -53,13 +54,29 @@ export class EnrollmentsController {
     });
   }
 
+  @Roles(Role.CUSTOMER)
+  @Get('my')
+  @HttpCode(HttpStatus.OK)
+  @ApiBearerAuth('JWT-auth')
+  @ApiOperation({ summary: '[Customer] Get my enrollments' })
+  @ApiResponse({ status: 200, description: 'Enrollments retrieved' })
+  findMy(@CurrentUser('id') customerId: string) {
+    return this.enrollmentsService.findMy(customerId);
+  }
+
+  @Roles(Role.ADMIN, Role.CUSTOMER)
   @Get(':id')
   @HttpCode(HttpStatus.OK)
-  @ApiOperation({ summary: '[Admin] Get enrollment by ID' })
+  @ApiOperation({ summary: 'Get enrollment by ID (admin: any, customer: own)' })
   @ApiResponse({ status: 200, description: 'Enrollment found' })
   @ApiResponse({ status: 404, description: 'Enrollment not found' })
-  findOne(@Param('id') id: string) {
-    return this.enrollmentsService.findOne(id);
+  findOne(
+    @Param('id') id: string,
+    @CurrentUser() user: { id: string; role: Role },
+  ) {
+    const customerId =
+      user.role === Role.CUSTOMER ? user.id : undefined;
+    return this.enrollmentsService.findOne(id, customerId);
   }
 
   @Patch(':id/trainer')

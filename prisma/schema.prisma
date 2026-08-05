@@ -127,6 +127,7 @@ model Customer {
   payments     Payment[]
   certificates Certificate[]
   notifications Notification[]
+  watchProgress WatchProgress[]
 
   @@index([email])
   @@index([mobile])
@@ -240,6 +241,7 @@ model RecordedVideo {
   updatedAt  DateTime @updatedAt
 
   course Course @relation(fields: [courseId], references: [id], onDelete: Cascade)
+  watchProgress WatchProgress[]
 
   @@index([courseId])
   @@index([order])
@@ -407,4 +409,23 @@ model Notification {
   @@index([status])
   @@index([type])
   @@index([createdAt])
+}
+
+// Watch progress for the "continue watching" feature (Phase 4).
+// One row per (customer, video); upserted on every playback position save.
+model WatchProgress {
+  id             String   @id @default(uuid())
+  customerId     String
+  videoId        String
+  secondsWatched Int      @default(0)
+  completed      Boolean  @default(false)
+  lastWatchedAt  DateTime @updatedAt
+  createdAt      DateTime @default(now())
+
+  customer Customer       @relation(fields: [customerId], references: [id], onDelete: Cascade)
+  video    RecordedVideo  @relation(fields: [videoId], references: [id], onDelete: Cascade)
+
+  @@unique([customerId, videoId])
+  @@index([customerId])
+  @@index([videoId])
 }

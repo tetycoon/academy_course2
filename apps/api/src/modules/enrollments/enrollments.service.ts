@@ -84,9 +84,9 @@ export class EnrollmentsService {
     };
   }
 
-  async findOne(id: string) {
+  async findOne(id: string, customerId?: string) {
     const enrollment = await this.prismaService.enrollment.findFirst({
-      where: { id },
+      where: { id, ...(customerId ? { customerId } : {}) },
       include: {
         customer: true,
         course: { select: { id: true, title: true, slug: true, banner: true } },
@@ -103,6 +103,87 @@ export class EnrollmentsService {
     }
 
     return enrollment;
+  }
+
+  async findMy(customerId: string) {
+    const enrollments = await this.prismaService.enrollment.findMany({
+      where: { customerId, status: { not: EnrollmentStatus.CANCELLED } },
+      include: {
+        course: {
+          select: {
+            id: true,
+            title: true,
+            slug: true,
+            banner: true,
+            duration: true,
+            _count: { select: { videos: true } },
+          },
+        },
+        plan: { select: { id: true, planName: true, price: true } },
+        trainer: { select: { id: true, name: true } },
+        batch: {
+          select: {
+            id: true,
+            name: true,
+            slotTime: true,
+            meetingLink: true,
+            startDate: true,
+            endDate: true,
+          },
+        },
+        certificate: {
+          select: {
+            id: true,
+            certificateId: true,
+            certificateUrl: true,
+          },
+        },
+      },
+      orderBy: { enrolledAt: 'desc' },
+    });
+
+    const courseIds = enrollments.map((enrollment) => enrollment.courseId);
+
+    const watchRows = await this.prismaService.watchProgress.findMany({
+      where: { customerId, video: { courseId: { in: courseIds } } },
+      select: {
+        video: { select: { courseId: true } },
+        completed: true,
+      },
+    });
+
+    const watchedByCourse = new Map<
+      string,
+      { watched: number; completed: number }
+    >();
+
+    for (const row of watchRows) {
+      const current = watchedByCourse.get(row.video.courseId) ?? {
+        watched: 0,
+        completed: 0,
+      };
+      current.watched += 1;
+      if (row.completed) {
+        current.completed += 1;
+      }
+      watchedByCourse.set(row.video.courseId, current);
+    }
+
+    const data = enrollments.map((enrollment) => {
+      const stats = watchedByCourse.get(enrollment.courseId) ?? {
+        watched: 0,
+        completed: 0,
+      };
+
+      return {
+        ...enrollment,
+        totalVideos: enrollment.course._count.videos,
+        watchedVideos: stats.watched,
+        completedVideos: stats.completed,
+      };
+    });
+
+    return { data, meta: { total: data.length } };
   }
 
   async assignTrainer(id: string, trainerId: string) {

@@ -10,12 +10,13 @@ import {
   HttpCode,
   HttpStatus,
 } from '@nestjs/common';
-import { ApiTags, ApiOperation, ApiResponse, ApiQuery } from '@nestjs/swagger';
+import { ApiTags, ApiOperation, ApiResponse, ApiQuery, ApiBearerAuth } from '@nestjs/swagger';
 import { SessionStatus } from '@prisma/client';
 import { SessionsService } from './sessions.service';
 import { CreateSessionDto } from './dto/create-session.dto';
 import { UpdateSessionDto } from './dto/update-session.dto';
 import { Roles } from '../../common/decorators/roles.decorator';
+import { CurrentUser } from '../../common/decorators/current-user.decorator';
 import { Role } from '@prisma/client';
 
 @ApiTags('Sessions')
@@ -67,6 +68,30 @@ export class SessionsController {
       from,
       to,
     });
+  }
+
+  @Roles(Role.CUSTOMER)
+  @Get('upcoming')
+  @HttpCode(HttpStatus.OK)
+  @ApiBearerAuth('JWT-auth')
+  @ApiOperation({ summary: '[Customer] Get upcoming sessions for enrolled courses' })
+  @ApiResponse({ status: 200, description: 'Sessions retrieved' })
+  findUpcoming(@CurrentUser('id') customerId: string) {
+    return this.sessionsService.findUpcomingForCustomer(customerId);
+  }
+
+  @Roles(Role.CUSTOMER)
+  @Get('course/:courseId')
+  @HttpCode(HttpStatus.OK)
+  @ApiBearerAuth('JWT-auth')
+  @ApiOperation({ summary: '[Customer] Get sessions for an enrolled course' })
+  @ApiResponse({ status: 200, description: 'Sessions retrieved' })
+  @ApiResponse({ status: 403, description: 'Not enrolled in this course' })
+  findForCourse(
+    @Param('courseId') courseId: string,
+    @CurrentUser('id') customerId: string,
+  ) {
+    return this.sessionsService.findForCustomerCourse(customerId, courseId);
   }
 
   @Get(':id')

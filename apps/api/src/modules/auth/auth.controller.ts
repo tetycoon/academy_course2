@@ -45,6 +45,16 @@ export class AuthController {
   }
 
   @Public()
+  @Post('verify-otp')
+  @HttpCode(HttpStatus.OK)
+  @ApiOperation({ summary: 'Verify OTP and log in a customer' })
+  @ApiResponse({ status: 200, description: 'Customer logged in successfully' })
+  @ApiResponse({ status: 401, description: 'Invalid OTP or no account found' })
+  verifyOtpAndLogin(@Body() dto: VerifyOtpDto) {
+    return this.authService.verifyOtpAndLogin(dto);
+  }
+
+  @Public()
   @Post('login')
   @HttpCode(HttpStatus.OK)
   @ApiOperation({ summary: 'Admin login with email and password' })

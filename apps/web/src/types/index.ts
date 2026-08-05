@@ -481,3 +481,150 @@ export interface PaymentBreakdownData {
   total: number;
 }
 
+// ---- Customer portal types ----
+
+export interface CustomerProfile {
+  id: string;
+  name: string;
+  email: string;
+  mobile: string | null;
+  city: string | null;
+  state: string | null;
+  lastLoginAt: string | null;
+  createdAt: string;
+  role?: 'CUSTOMER';
+}
+
+export interface CustomerLoginResult {
+  customer: CustomerProfile;
+  accessToken: string;
+  refreshToken: string;
+  tokenType: string;
+  expiresIn: number;
+}
+
+export interface UpdateCustomerProfileInput {
+  name?: string;
+  mobile?: string;
+  city?: string;
+  state?: string;
+}
+
+export interface WatchProgressInput {
+  secondsWatched: number;
+  completed?: boolean;
+}
+
+export interface WatchProgressState {
+  secondsWatched: number;
+  completed: boolean;
+  lastWatchedAt: string | null;
+}
+
+export interface PortalVideo extends RecordedVideo {
+  watchProgress: WatchProgressState | null;
+}
+
+export interface ContinueWatchingItem {
+  course: {
+    id: string;
+    title: string;
+    slug: string;
+    banner: string | null;
+  };
+  video: {
+    id: string;
+    title: string;
+    moduleName: string | null;
+    duration: string | null;
+    videoUrl: string;
+  };
+  secondsWatched: number;
+  lastWatchedAt: string;
+}
+
+export interface PortalSession {
+  id: string;
+  courseId: string;
+  trainerId: string | null;
+  batchId: string | null;
+  title: string;
+  meetingLink: string;
+  scheduledAt: string;
+  duration: number | null;
+  status: SessionStatusType;
+  course: { id: string; title: string; banner: string | null };
+  trainer: { id: string; name: string } | null;
+  batch: { id: string; name: string } | null;
+}
+
+export interface PortalEnrollment {
+  id: string;
+  customerId: string;
+  courseId: string;
+  planId: string | null;
+  trainerId: string | null;
+  batchId: string | null;
+  status: EnrollmentStatusType;
+  progress: number;
+  enrolledAt: string;
+  completedAt: string | null;
+  course: {
+    id: string;
+    title: string;
+    slug: string;
+    banner: string | null;
+    duration: string | null;
+    _count?: { videos: number };
+  };
+  plan: { id: string; planName: string; price: number | string } | null;
+  trainer: { id: string; name: string } | null;
+  batch: {
+    id: string;
+    name: string;
+    slotTime: string | null;
+    meetingLink: string | null;
+    startDate: string | null;
+    endDate: string | null;
+  } | null;
+  certificate: {
+    id: string;
+    certificateId: string;
+    status: CertificateStatusType;
+  } | null;
+  totalVideos: number;
+  watchedVideos: number;
+  completedVideos: number;
+}
+
+export interface PortalMaterial {
+  id: string;
+  courseId: string;
+  title: string;
+  fileUrl: string;
+  type: MaterialTypeType | null;
+  fileSize: number | null;
+  order: number;
+}
+
+export interface MaterialDownload {
+  fileUrl: string;
+  title: string;
+  type: MaterialTypeType | null;
+  fileSize: number | null;
+  courseId: string;
+  courseTitle: string;
+}
+
+export interface PortalNotification {
+  id: string;
+  type: NotificationTypeType;
+  channel: NotificationChannelType;
+  title: string;
+  message: string | null;
+  status: NotificationStatusType;
+  sentAt: string | null;
+  readAt: string | null;
+  createdAt: string;
+}
+

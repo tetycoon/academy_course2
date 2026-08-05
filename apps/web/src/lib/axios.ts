@@ -10,17 +10,8 @@ import type { ApiResponse } from '@/types';
 export const ACCESS_TOKEN_KEY = 'antony_admin_token';
 export const REFRESH_TOKEN_KEY = 'antony_admin_refresh';
 
-const api = axios.create({
-  baseURL: import.meta.env.VITE_API_URL || '/api',
-});
-
-api.interceptors.request.use((config: InternalAxiosRequestConfig) => {
-  const token = localStorage.getItem(ACCESS_TOKEN_KEY);
-  if (token) {
-    config.headers.Authorization = `Bearer ${token}`;
-  }
-  return config;
-});
+export const CUSTOMER_ACCESS_TOKEN_KEY = 'antony_customer_token';
+export const CUSTOMER_REFRESH_TOKEN_KEY = 'antony_customer_refresh';
 
 interface RetriableConfig extends InternalAxiosRequestConfig {
   _retry?: boolean;
@@ -38,75 +29,110 @@ function unwrap<T>(payload: unknown): T {
   return payload as T;
 }
 
-api.interceptors.response.use(
-  (response: AxiosResponse) => unwrap(response.data),
-  async (error: AxiosError) => {
-    const originalRequest = error.config as RetriableConfig | undefined;
-    const url = originalRequest?.url ?? '';
+export interface ApiClient {
+  api: ReturnType<typeof axios.create>;
+  httpGet: <T>(
+    url: string,
+    config?: AxiosRequestConfig,
+  ) => Promise<T>;
+  httpPost: <T>(
+    url: string,
+    body?: unknown,
+    config?: AxiosRequestConfig,
+  ) => Promise<T>;
+  httpPatch: <T>(
+    url: string,
+    body?: unknown,
+    config?: AxiosRequestConfig,
+  ) => Promise<T>;
+  httpDelete: <T = unknown>(
+    url: string,
+    config?: AxiosRequestConfig,
+  ) => Promise<T>;
+}
 
-    const isAuthCall =
-      url.includes('/auth/login') ||
-      url.includes('/auth/otp/') ||
-      url.includes('/auth/refresh');
+export function createApiClient(accessKey: string, refreshKey: string): ApiClient {
+  const client = axios.create({
+    baseURL: import.meta.env.VITE_API_URL || '/api',
+  });
 
-    if (
-      error.response?.status === 401 &&
-      originalRequest &&
-      !originalRequest._retry &&
-      !isAuthCall
-    ) {
-      originalRequest._retry = true;
+  client.interceptors.request.use((config: InternalAxiosRequestConfig) => {
+    const token = localStorage.getItem(accessKey);
+    if (token) {
+      config.headers.Authorization = `Bearer ${token}`;
+    }
+    return config;
+  });
 
-      const refreshToken = localStorage.getItem(REFRESH_TOKEN_KEY);
-      if (refreshToken) {
-        try {
-          const { data } = await axios.post<ApiResponse<{ accessToken: string }>>(
-            `${api.defaults.baseURL}/auth/refresh`,
-            { refreshToken },
-          );
-          const newToken = data.data.accessToken;
-          localStorage.setItem(ACCESS_TOKEN_KEY, newToken);
-          originalRequest.headers.Authorization = `Bearer ${newToken}`;
-          return api(originalRequest);
-        } catch {
-          localStorage.removeItem(ACCESS_TOKEN_KEY);
-          localStorage.removeItem(REFRESH_TOKEN_KEY);
+  client.interceptors.response.use(
+    (response: AxiosResponse) => unwrap(response.data),
+    async (error: AxiosError) => {
+      const originalRequest = error.config as RetriableConfig | undefined;
+      const url = originalRequest?.url ?? '';
+
+      const isAuthCall =
+        url.includes('/auth/login') ||
+        url.includes('/auth/otp/') ||
+        url.includes('/auth/verify-otp') ||
+        url.includes('/auth/refresh');
+
+      if (
+        error.response?.status === 401 &&
+        originalRequest &&
+        !originalRequest._retry &&
+        !isAuthCall
+      ) {
+        originalRequest._retry = true;
+
+        const refreshToken = localStorage.getItem(refreshKey);
+        if (refreshToken) {
+          try {
+            const { data } = await axios.post<ApiResponse<{ accessToken: string }>>(
+              `${client.defaults.baseURL}/auth/refresh`,
+              { refreshToken },
+            );
+            const newToken = data.data.accessToken;
+            localStorage.setItem(accessKey, newToken);
+            originalRequest.headers.Authorization = `Bearer ${newToken}`;
+            return client(originalRequest);
+          } catch {
+            localStorage.removeItem(accessKey);
+            localStorage.removeItem(refreshKey);
+          }
         }
       }
-    }
 
-    return Promise.reject(error);
-  },
-);
+      return Promise.reject(error);
+    },
+  );
 
-export async function httpGet<T>(
-  url: string,
-  config?: AxiosRequestConfig,
-): Promise<T> {
-  return api.get<T>(url, config) as Promise<T>;
+  return {
+    api: client,
+    httpGet: <T>(
+      url: string,
+      config?: AxiosRequestConfig,
+    ): Promise<T> => client.get<T>(url, config) as Promise<T>,
+    httpPost: <T>(
+      url: string,
+      body?: unknown,
+      config?: AxiosRequestConfig,
+    ): Promise<T> => client.post<T>(url, body, config) as Promise<T>,
+    httpPatch: <T>(
+      url: string,
+      body?: unknown,
+      config?: AxiosRequestConfig,
+    ): Promise<T> => client.patch<T>(url, body, config) as Promise<T>,
+    httpDelete: <T = unknown>(
+      url: string,
+      config?: AxiosRequestConfig,
+    ): Promise<T> => client.delete<T>(url, config) as Promise<T>,
+  };
 }
 
-export async function httpPost<T>(
-  url: string,
-  body?: unknown,
-  config?: AxiosRequestConfig,
-): Promise<T> {
-  return api.post<T>(url, body, config) as Promise<T>;
-}
+const adminClient = createApiClient(ACCESS_TOKEN_KEY, REFRESH_TOKEN_KEY);
 
-export async function httpPatch<T>(
-  url: string,
-  body?: unknown,
-  config?: AxiosRequestConfig,
-): Promise<T> {
-  return api.patch<T>(url, body, config) as Promise<T>;
-}
-
-export async function httpDelete<T = unknown>(
-  url: string,
-  config?: AxiosRequestConfig,
-): Promise<T> {
-  return api.delete<T>(url, config) as Promise<T>;
-}
-
-export { api };
+export const api = adminClient.api;
+export const httpGet = adminClient.httpGet;
+export const httpPost = adminClient.httpPost;
+export const httpPatch = adminClient.httpPatch;
+export const httpDelete = adminClient.httpDelete;

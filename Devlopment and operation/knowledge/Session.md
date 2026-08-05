@@ -2,6 +2,75 @@
 
 ---
 
+## Session 7 — 5 August 2026 (Phase 4 Customer Portal completed to 100%)
+
+### Focus
+Complete Phase 4 (Customer Portal) to 100% — fix the DB auth blocker, implement all customer portal backend APIs, build the portal frontend (OTP login, layout, 7 pages), verify end-to-end against the live API, following `.ai/*.md` rules
+
+### What Was Done
+
+| # | Task | Details | Status |
+|---|------|---------|--------|
+| 1 | Fixed DB auth (P1000) | Aligned `DATABASE_URL` in `.env` + `.env.development` (`postgresql://antony:antony123@localhost:5432/antony_course_platform`); applied migration `20260805161933_add_watch_progress` (WatchProgress table, compound `customerId_videoId` unique → upsert key); regenerated Prisma client; seeded DB (8 courses + test customer + enrollment + welcome notification) | ✅ |
+| 2 | Built OTP customer login | `POST /api/auth/verify-otp` (`AuthService.verifyOtpAndLogin`): validates OTP, marks `verifiedAt`, requires existing customer, issues customer JWT + refresh, bumps `lastLoginAt`; `refresh` routes CUSTOMER tokens to Customer lookup; `JwtStrategy.validate` loads customer by `payload.sub` | ✅ |
+| 3 | Built customer profile APIs | `GET`/`PATCH /api/customers/me` (both `@Roles(Role.CUSTOMER)`); `me` routes defined before `:id` to avoid route capture | ✅ |
+| 4 | Built my-data APIs | `GET /api/enrollments/my` (course/plan/trainer/batch/certificate + computed totalVideos/watchedVideos/completedVideos from WatchProgress); `GET /api/batches/my` (distinct batchIds from enrollments) | ✅ |
+| 5 | Built sessions APIs | `GET /api/sessions/upcoming` + `GET /api/sessions/course/:courseId` (customer-only, enrollment-gated) | ✅ |
+| 6 | Built recorded-videos APIs | `GET /api/recorded-videos/course/:courseId`, `POST /api/recorded-videos/:id/progress`, `GET /api/recorded-videos/continue-watching` (latest per course, ≤10); new DTO `save-watch-progress.dto.ts` | ✅ |
+| 7 | Built materials + certificates customer APIs | Materials course list + `GET /api/materials/:id/download`; certificates list/detail/download — all dual-role (ADMIN + CUSTOMER) with owner-scoping | ✅ |
+| 8 | Built notifications customer APIs | `GET /api/notifications` now dual-role customer-scoped; `PATCH /api/notifications/:id/read` (NotFound for foreign IDs) | ✅ |
+| 9 | Added access control | New shared `EnrollmentAccessService.assertEnrolled(customerId, courseId)` → 403 for non-enrolled access on sessions/recorded-videos/materials; ownership-scoped `findFirst`/`findMany` prevent IDOR | ✅ |
+| 10 | Smoke-tested live API | Customer OTP login (OTP read from Mailhog log) → profile/enrollments/batches/sessions/videos/progress/continue-watching/materials/download/certificates/notifications all 200; non-enrolled course → 403; foreign enrollment → 404; admin regression checked (shared routes still admin-accessible, customer-only routes → 403 for admin) | ✅ |
+| 11 | Built portal frontend data layer | `lib/axios.ts` refactored to `createApiClient` factory; new `lib/customer-axios.ts` (separate `antony_customer_token`/`antony_customer_refresh` keys so customer + admin sessions don't clash); `store/customer-store.ts`; `hooks/use-portal.ts` (login, logout, profile, enrollments, batches, sessions, videos, watch-progress, continue-watching, materials, certificates, notifications) | ✅ |
+| 12 | Built portal auth UI | `CustomerRoute` guard; `PortalLogin` page (email → OTP steps with countdown + resend, reuses `OtpInput`); Header shows Student Login / logged-in portal link | ✅ |
+| 13 | Built PortalLayout | Sidebar (Dashboard, My Courses, Available Courses, Certificates, Notifications, Profile) + header (welcome, notification bell with unread count, logout) + mobile hamburger nav; routes mounted under `/portal` (deviation from Phase doc's `/dashboard` to avoid clashing with the existing admin dashboard route) | ✅ |
+| 14 | Built 7 portal pages | Dashboard (stats, upcoming sessions, continue watching, recent notifications), My Courses (progress bars + status filter), Course Content (tabs: recorded videos w/ HTML5 player + progress save, live sessions, materials download), Available Courses (reuses public CourseCard), Certificates (grid + download), Notifications (mark read / mark all), Profile (view/edit) | ✅ |
+| 15 | Verified everything | Web build (tsc + vite) green; web lint clean (1 pre-existing warning); API build + lint green; API Jest 59/59 pass; full OTP → portal API flow re-tested live | ✅ |
+| 16 | Updated docs | Progress.md — Phase 4 → 100%, overall 39% → 53%, completed phases 2 → 3; Session.md — this entry; project.yml — phase statuses + WatchProgress table + Session 7 | ✅ |
+
+### Files Created/Modified
+
+| File | Action |
+|------|--------|
+| `apps/api/src/modules/auth/auth.service.ts` + `auth.controller.ts` | Modified (`verifyOtpAndLogin`, customer-aware `refresh`) |
+| `apps/api/src/modules/auth/strategies/jwt.strategy.ts` | Modified (customer branch in `validate`) |
+| `apps/api/src/modules/customers/customers.controller.ts` + service | Modified (`GET/PATCH /customers/me`) |
+| `apps/api/src/modules/enrollments/*` | Modified (`GET /enrollments/my`, owner-scoped `GET /:id`) |
+| `apps/api/src/modules/batches/*` | Modified (`GET /batches/my`) |
+| `apps/api/src/modules/sessions/*` | Modified (`GET /sessions/upcoming`, `GET /sessions/course/:courseId`) |
+| `apps/api/src/modules/recorded-videos/*` | Modified (course list, progress, continue-watching) |
+| `apps/api/src/modules/recorded-videos/dto/save-watch-progress.dto.ts` | Created |
+| `apps/api/src/modules/materials/*` | Modified (dual-role list + download) |
+| `apps/api/src/modules/certificates/*` | Modified (dual-role list/detail/download) |
+| `apps/api/src/modules/notifications/*` | Modified (dual-role list + mark-read) |
+| `apps/api/src/common/services/enrollment-access.service.ts` | Created (shared enrollment gate) |
+| `prisma/schema.prisma` | Modified (WatchProgress model) |
+| `prisma/migrations/20260805161933_add_watch_progress/` | Created (migration) |
+| `.env` + `.env.development` | Modified (DATABASE_URL) |
+| `apps/web/src/lib/axios.ts` | Refactored (`createApiClient` factory, customer token keys) |
+| `apps/web/src/lib/customer-axios.ts` | Created |
+| `apps/web/src/store/customer-store.ts` | Created |
+| `apps/web/src/hooks/use-portal.ts` | Created |
+| `apps/web/src/types/index.ts` | Modified (portal types) |
+| `apps/web/src/components/auth/CustomerRoute.tsx` | Created |
+| `apps/web/src/components/layout/PortalLayout.tsx` | Created |
+| `apps/web/src/pages/PortalLogin.tsx` | Created |
+| `apps/web/src/pages/portal/{PortalDashboard,MyCourses,CourseContent,AvailableCourses,PortalCertificates,PortalNotifications,PortalProfile}.tsx` | Created (7 files) |
+| `apps/web/src/App.tsx` | Modified (portal routes) |
+| `apps/web/src/main.tsx` | Modified (customer store hydrate) |
+| `apps/web/src/components/layout/Header.tsx` | Modified (Student Login / portal link) |
+| `Devlopment and operation/knowledge/Progress.md` | Phase 4 → 100%, overall → 53% |
+| `Devlopment and operation/knowledge/Session.md` | This entry |
+| `Devlopment and operation/knowledge/project.yml` | Phase statuses, WatchProgress, Session 7 |
+
+### Next Session Priority
+
+1. Phase 5 — Razorpay order creation / verification / webhook (needed for self-service enrollment from the portal)
+2. Phase 6 — Email & WhatsApp automation workers (Redis queue, templates)
+3. Resolve Phase 1 stragglers (wireframes + remaining third-party setup: SMTP auth, WhatsApp, cloud storage)
+
+---
+
 ## Session 6 — 2 August 2026 (Phase 3 completed to 100%)
 
 ### Focus

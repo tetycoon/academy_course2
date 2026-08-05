@@ -120,4 +120,33 @@ export class CustomersService {
     this.logger.log(`Customer updated: ${updated.email}`);
     return updated;
   }
+
+  async getProfile(id: string) {
+    const customer = await this.prismaService.customer.findFirst({
+      where: { id, deletedAt: null },
+      select: {
+        id: true,
+        name: true,
+        email: true,
+        mobile: true,
+        city: true,
+        state: true,
+        lastLoginAt: true,
+        createdAt: true,
+      },
+    });
+
+    if (!customer) {
+      throw new NotFoundException('Customer not found');
+    }
+
+    return customer;
+  }
+
+  async updateMe(
+    id: string,
+    dto: { name?: string; mobile?: string; city?: string; state?: string },
+  ) {
+    return this.update(id, dto);
+  }
 }

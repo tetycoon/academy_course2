@@ -9,11 +9,12 @@ import {
   HttpCode,
   HttpStatus,
 } from '@nestjs/common';
-import { ApiTags, ApiOperation, ApiResponse, ApiQuery } from '@nestjs/swagger';
+import { ApiTags, ApiOperation, ApiResponse, ApiQuery, ApiBearerAuth } from '@nestjs/swagger';
 import { CertificateStatus } from '@prisma/client';
 import { CertificatesService } from './certificates.service';
 import { GenerateCertificateDto } from './dto/generate-certificate.dto';
 import { Roles } from '../../common/decorators/roles.decorator';
+import { CurrentUser } from '../../common/decorators/current-user.decorator';
 import { Role } from '@prisma/client';
 
 @ApiTags('Certificates')
@@ -32,37 +33,66 @@ export class CertificatesController {
     return this.certificatesService.generate(dto);
   }
 
+  @Roles(Role.ADMIN, Role.CUSTOMER)
   @Get()
   @HttpCode(HttpStatus.OK)
-  @ApiOperation({ summary: '[Admin] List certificates (paginated)' })
+  @ApiOperation({ summary: 'List certificates (admin: all, customer: own)' })
   @ApiQuery({ name: 'page', required: false, type: Number })
   @ApiQuery({ name: 'pageSize', required: false, type: Number })
   @ApiQuery({ name: 'status', required: false, enum: CertificateStatus })
   @ApiQuery({ name: 'search', required: false, type: String })
   @ApiQuery({ name: 'courseId', required: false, type: String })
   findAll(
+    @CurrentUser() user: { id: string; role: Role },
     @Query('page') page?: string,
     @Query('pageSize') pageSize?: string,
     @Query('status') status?: CertificateStatus,
     @Query('search') search?: string,
     @Query('courseId') courseId?: string,
   ) {
-    return this.certificatesService.findAll({
-      page: page ? parseInt(page, 10) : undefined,
-      pageSize: pageSize ? parseInt(pageSize, 10) : undefined,
-      status,
-      search,
-      courseId,
-    });
+    return this.certificatesService.findAll(
+      {
+        page: page ? parseInt(page, 10) : undefined,
+        pageSize: pageSize ? parseInt(pageSize, 10) : undefined,
+        status,
+        search,
+        courseId,
+      },
+      user.role === Role.CUSTOMER ? user.id : undefined,
+    );
   }
 
+  @Roles(Role.ADMIN, Role.CUSTOMER)
   @Get(':id')
   @HttpCode(HttpStatus.OK)
-  @ApiOperation({ summary: '[Admin] Get certificate by ID' })
+  @ApiOperation({ summary: 'Get certificate by ID (admin: any, customer: own)' })
   @ApiResponse({ status: 200, description: 'Certificate found' })
   @ApiResponse({ status: 404, description: 'Certificate not found' })
-  findOne(@Param('id') id: string) {
-    return this.certificatesService.findOne(id);
+  findOne(
+    @Param('id') id: string,
+    @CurrentUser() user: { id: string; role: Role },
+  ) {
+    return this.certificatesService.findOne(
+      id,
+      user.role === Role.CUSTOMER ? user.id : undefined,
+    );
+  }
+
+  @Roles(Role.ADMIN, Role.CUSTOMER)
+  @Get(':id/download')
+  @HttpCode(HttpStatus.OK)
+  @ApiBearerAuth('JWT-auth')
+  @ApiOperation({ summary: 'Get certificate download info (admin: any, customer: own)' })
+  @ApiResponse({ status: 200, description: 'Download info found' })
+  @ApiResponse({ status: 404, description: 'Certificate not found' })
+  download(
+    @Param('id') id: string,
+    @CurrentUser() user: { id: string; role: Role },
+  ) {
+    return this.certificatesService.getDownload(
+      id,
+      user.role === Role.CUSTOMER ? user.id : undefined,
+    );
   }
 
   @Post(':id/send')
