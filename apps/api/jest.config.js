@@ -13,5 +13,13 @@ module.exports = {
     '!**/main.ts',
   ],
   coverageDirectory: '../coverage',
+  coverageThreshold: {
+    global: {
+      branches: 40,
+      functions: 45,
+      lines: 55,
+      statements: 55,
+    },
+  },
   testEnvironment: 'node',
 };

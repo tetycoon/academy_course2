@@ -12,6 +12,8 @@ const PAGE_SIZE = 9;
 const SORT_OPTIONS: Array<{ value: CourseSort; label: string }> = [
   { value: 'newest', label: 'Newest' },
   { value: 'popular', label: 'Most Popular' },
+  { value: 'price-asc', label: 'Price: Low to High' },
+  { value: 'price-desc', label: 'Price: High to Low' },
 ];
 
 export default function Courses() {
@@ -21,7 +23,11 @@ export default function Courses() {
 
   const [search, setSearch] = useState('');
   const [page, setPage] = useState(1);
-  const sort: CourseSort = sortParam === 'popular' ? 'popular' : 'newest';
+  const sort: CourseSort = ['popular', 'price-asc', 'price-desc'].includes(
+    sortParam ?? '',
+  )
+    ? (sortParam as CourseSort)
+    : 'newest';
 
   const categories = useCategories();
   const courses = useCourseList({

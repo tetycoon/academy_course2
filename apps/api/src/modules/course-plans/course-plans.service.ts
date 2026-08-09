@@ -2,6 +2,7 @@ import {
   Injectable,
   NotFoundException,
   ConflictException,
+  BadRequestException,
   Logger,
 } from '@nestjs/common';
 import { Prisma } from '@prisma/client';
@@ -91,6 +92,16 @@ export class CoursePlansService {
 
   async remove(id: string) {
     await this.ensureExists(id);
+
+    const enrollmentCount = await this.prismaService.enrollment.count({
+      where: { planId: id },
+    });
+
+    if (enrollmentCount > 0) {
+      throw new BadRequestException(
+        'Cannot delete a plan that has active enrollments',
+      );
+    }
 
     await this.prismaService.coursePlan.delete({ where: { id } });
 

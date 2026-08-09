@@ -1,5 +1,9 @@
 import { Test, TestingModule } from '@nestjs/testing';
-import { ConflictException, NotFoundException } from '@nestjs/common';
+import {
+  ConflictException,
+  NotFoundException,
+  BadRequestException,
+} from '@nestjs/common';
 import { CoursePlansService } from './course-plans.service';
 import { PrismaService } from '../../prisma/prisma.service';
 
@@ -13,6 +17,9 @@ const mockPrismaService = {
     create: jest.fn(),
     update: jest.fn(),
     delete: jest.fn(),
+  },
+  enrollment: {
+    count: jest.fn(),
   },
 };
 
@@ -141,8 +148,9 @@ describe('CoursePlansService', () => {
   });
 
   describe('remove', () => {
-    it('should delete an existing plan', async () => {
+    it('should delete an existing plan without enrollments', async () => {
       prisma.coursePlan.findUnique.mockResolvedValue(mockPlan);
+      prisma.enrollment.count.mockResolvedValue(0);
       prisma.coursePlan.delete.mockResolvedValue(mockPlan);
 
       const result = await service.remove('plan-1');
@@ -151,6 +159,16 @@ describe('CoursePlansService', () => {
         where: { id: 'plan-1' },
       });
       expect(result).toEqual({ message: 'Course plan deleted successfully' });
+    });
+
+    it('should throw BadRequestException when the plan has enrollments', async () => {
+      prisma.coursePlan.findUnique.mockResolvedValue(mockPlan);
+      prisma.enrollment.count.mockResolvedValue(3);
+
+      await expect(service.remove('plan-1')).rejects.toThrow(
+        BadRequestException,
+      );
+      expect(prisma.coursePlan.delete).not.toHaveBeenCalled();
     });
 
     it('should throw NotFoundException when plan does not exist', async () => {

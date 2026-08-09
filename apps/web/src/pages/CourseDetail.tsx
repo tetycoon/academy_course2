@@ -11,6 +11,8 @@ export default function CourseDetail() {
   const navigate = useNavigate();
   const { data: course, isLoading, isError } = useCourseBySlug(slug);
   const [isEnrollOpen, setIsEnrollOpen] = useState(false);
+  const freePreviewVideo =
+    course?.videos.find((video) => video.isFree) ?? null;
 
   const handleEnroll = () => {
     if (!course) {
@@ -89,6 +91,26 @@ export default function CourseDetail() {
               alt={course.title}
               className="mb-8 w-full rounded-2xl object-cover shadow-card"
             />
+          )}
+
+          {freePreviewVideo && freePreviewVideo.videoUrl && (
+            <section className="mb-10">
+              <h2 className="mb-4 text-xl font-semibold text-slate-900">
+                Free Preview
+              </h2>
+              <div className="overflow-hidden rounded-2xl border border-slate-200 bg-black">
+                <video
+                  className="aspect-video w-full"
+                  controls
+                  preload="metadata"
+                  poster={course.banner ?? undefined}
+                  src={freePreviewVideo.videoUrl}
+                />
+              </div>
+              <p className="mt-3 text-sm text-slate-500">
+                {freePreviewVideo.title}
+              </p>
+            </section>
           )}
 
           <section className="mb-10">

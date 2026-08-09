@@ -135,6 +135,46 @@ describe('CoursesService', () => {
         pageCount: 0,
       });
     });
+
+    it('should sort by lowest price when sort is price-asc', async () => {
+      prisma.course.findMany
+        .mockResolvedValueOnce([
+          { id: 'course-1', plans: [{ price: 499 }] },
+          { id: 'course-2', plans: [{ price: 299 }, { price: 899 }] },
+        ])
+        .mockResolvedValueOnce([
+          { ...mockCourse, id: 'course-1' },
+          { ...mockCourse, id: 'course-2' },
+        ]);
+
+      const result = await service.findAll({ sort: 'price-asc', pageSize: 2 });
+
+      expect(result.data.map((course) => course.id)).toEqual([
+        'course-2',
+        'course-1',
+      ]);
+      expect(result.meta.total).toBe(2);
+      expect(prisma.course.count).not.toHaveBeenCalled();
+    });
+
+    it('should sort by highest price when sort is price-desc', async () => {
+      prisma.course.findMany
+        .mockResolvedValueOnce([
+          { id: 'course-1', plans: [{ price: 499 }] },
+          { id: 'course-2', plans: [{ price: 299 }, { price: 899 }] },
+        ])
+        .mockResolvedValueOnce([
+          { ...mockCourse, id: 'course-1' },
+          { ...mockCourse, id: 'course-2' },
+        ]);
+
+      const result = await service.findAll({ sort: 'price-desc', pageSize: 2 });
+
+      expect(result.data.map((course) => course.id)).toEqual([
+        'course-1',
+        'course-2',
+      ]);
+    });
   });
 
   describe('findFeatured', () => {

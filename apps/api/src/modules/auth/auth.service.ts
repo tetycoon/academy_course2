@@ -2,6 +2,8 @@
   Injectable,
   UnauthorizedException,
   BadRequestException,
+  HttpException,
+  HttpStatus,
   Logger,
 } from '@nestjs/common';
 import { JwtService } from '@nestjs/jwt';
@@ -15,6 +17,8 @@ import { LoginDto } from './dto/login.dto';
 import { JwtPayload } from './strategies/jwt.strategy';
 
 export const OTP_TTL_MS = 5 * 60 * 1000;
+export const OTP_MAX_VERIFY_ATTEMPTS = 3;
+export const OTP_LOCK_MS = 5 * 60 * 1000;
 
 @Injectable()
 export class AuthService {
@@ -63,33 +67,9 @@ export class AuthService {
   async verifyOtp(dto: VerifyOtpDto) {
     const email = dto.email.toLowerCase().trim();
 
-    const session = await this.prismaService.oTPSession.findFirst({
-      where: { email },
-      orderBy: { createdAt: 'desc' },
-    });
+    const session = await this.findValidSession(email);
 
-    if (!session) {
-      throw new UnauthorizedException('No OTP was requested for this email');
-    }
-
-    if (session.verifiedAt) {
-      throw new BadRequestException('OTP has already been used');
-    }
-
-    if (session.expiresAt < new Date()) {
-      throw new UnauthorizedException('OTP has expired. Please request a new one');
-    }
-
-    const isValid = await bcrypt.compare(dto.otp, session.otpHash);
-
-    if (!isValid) {
-      throw new UnauthorizedException('Invalid OTP');
-    }
-
-    await this.prismaService.oTPSession.update({
-      where: { id: session.id },
-      data: { verifiedAt: new Date() },
-    });
+    await this.markAttemptOrLock(session, dto.otp);
 
     const customer = await this.prismaService.customer.findFirst({
       where: { email, deletedAt: null },
@@ -105,33 +85,9 @@ export class AuthService {
   async verifyOtpAndLogin(dto: VerifyOtpDto) {
     const email = dto.email.toLowerCase().trim();
 
-    const session = await this.prismaService.oTPSession.findFirst({
-      where: { email },
-      orderBy: { createdAt: 'desc' },
-    });
+    const session = await this.findValidSession(email);
 
-    if (!session) {
-      throw new UnauthorizedException('No OTP was requested for this email');
-    }
-
-    if (session.verifiedAt) {
-      throw new BadRequestException('OTP has already been used');
-    }
-
-    if (session.expiresAt < new Date()) {
-      throw new UnauthorizedException('OTP has expired. Please request a new one');
-    }
-
-    const isValid = await bcrypt.compare(dto.otp, session.otpHash);
-
-    if (!isValid) {
-      throw new UnauthorizedException('Invalid OTP');
-    }
-
-    await this.prismaService.oTPSession.update({
-      where: { id: session.id },
-      data: { verifiedAt: new Date() },
-    });
+    await this.markAttemptOrLock(session, dto.otp);
 
     const customer = await this.prismaService.customer.findFirst({
       where: { email, deletedAt: null },
@@ -245,6 +201,61 @@ export class AuthService {
 
   logout() {
     return { message: 'Logged out successfully' };
+  }
+
+  private async findValidSession(email: string) {
+    const session = await this.prismaService.oTPSession.findFirst({
+      where: { email },
+      orderBy: { createdAt: 'desc' },
+    });
+
+    if (!session) {
+      throw new UnauthorizedException('No OTP was requested for this email');
+    }
+
+    if (session.lockedUntil && session.lockedUntil > new Date()) {
+      throw new HttpException(
+        'Too many invalid attempts. Please request a new OTP and try again later.',
+        HttpStatus.TOO_MANY_REQUESTS,
+      );
+    }
+
+    if (session.verifiedAt) {
+      throw new BadRequestException('OTP has already been used');
+    }
+
+    if (session.expiresAt < new Date()) {
+      throw new UnauthorizedException('OTP has expired. Please request a new one');
+    }
+
+    return session;
+  }
+
+  private async markAttemptOrLock(
+    session: { id: string; otpHash: string; verifyAttempts: number },
+    otp: string,
+  ) {
+    const isValid = await bcrypt.compare(otp, session.otpHash);
+
+    if (!isValid) {
+      const nextAttempts = session.verifyAttempts + 1;
+      const locked =
+        nextAttempts >= OTP_MAX_VERIFY_ATTEMPTS
+          ? new Date(Date.now() + OTP_LOCK_MS)
+          : null;
+
+      await this.prismaService.oTPSession.update({
+        where: { id: session.id },
+        data: { verifyAttempts: nextAttempts, lockedUntil: locked },
+      });
+
+      throw new UnauthorizedException('Invalid OTP');
+    }
+
+    await this.prismaService.oTPSession.update({
+      where: { id: session.id },
+      data: { verifiedAt: new Date() },
+    });
   }
 
   private async generateTokens(adminId: string, email: string, role: Role) {

@@ -1,0 +1,32 @@
+name: Feature request
+description: Suggest an enhancement for the platform
+title: "[enhancement]: "
+labels: ["enhancement"]
+body:
+  - type: markdown
+    attributes:
+      value: |
+        Describe the problem your feature solves and the expected behaviour.
+  - type: textarea
+    id: problem
+    attributes:
+      label: Problem statement
+      description: What is the user problem this solves?
+    validations:
+      required: true
+  - type: textarea
+    id: solution
+    attributes:
+      label: Proposed solution
+      description: How should the feature work?
+    validations:
+      required: true
+  - type: textarea
+    id: alternatives
+    attributes:
+      label: Alternatives considered
+  - type: input
+    id: affected_modules
+    attributes:
+      label: Affected modules
+      placeholder: "auth, payments"

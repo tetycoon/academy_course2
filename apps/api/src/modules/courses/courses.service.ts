@@ -39,7 +39,7 @@ export type CourseListQuery = {
   pageSize?: number;
   categoryId?: string;
   search?: string;
-  sort?: 'newest' | 'popular';
+  sort?: 'newest' | 'popular' | 'price-asc' | 'price-desc';
   isFree?: boolean;
   status?: CourseStatus;
 };
@@ -73,6 +73,48 @@ export class CoursesService {
         { title: { contains: query.search, mode: 'insensitive' } },
         { description: { contains: query.search, mode: 'insensitive' } },
       ];
+    }
+
+    if (query.sort === 'price-asc' || query.sort === 'price-desc') {
+      const direction = query.sort === 'price-asc' ? 1 : -1;
+
+      const priced = await this.prismaService.course.findMany({
+        where,
+        select: { id: true, plans: { select: { price: true } } },
+      });
+
+      const ids = priced
+        .map((course) => ({
+          id: course.id,
+          price: course.plans.length
+            ? Math.min(...course.plans.map((plan) => Number(plan.price)))
+            : 0,
+        }))
+        .sort(
+          (a, b) =>
+            (a.price - b.price) * direction || a.id.localeCompare(b.id),
+        )
+        .map((course) => course.id);
+
+      const total = ids.length;
+      const pageIds = ids.slice(skip, skip + pageSize);
+      const rows = await this.prismaService.course.findMany({
+        where: { id: { in: pageIds } },
+        include: CARD_INCLUDE,
+      });
+      const byId = new Map(rows.map((course) => [course.id, course]));
+
+      return {
+        data: pageIds
+          .map((id) => byId.get(id))
+          .filter((course): course is (typeof rows)[number] => Boolean(course)),
+        meta: {
+          total,
+          page,
+          pageSize,
+          pageCount: Math.ceil(total / pageSize),
+        },
+      };
     }
 
     const orderBy: Prisma.CourseOrderByWithRelationInput[] =

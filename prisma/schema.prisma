@@ -99,12 +99,14 @@ model Admin {
 // Temporary OTP storage — auto-expires after 5 minutes, never linked to Customer.
 // Business rule: unpaid visitors are never stored in the Customer table.
 model OTPSession {
-  id         String    @id @default(uuid())
-  email      String
-  otpHash    String
-  expiresAt  DateTime
-  verifiedAt DateTime?
-  createdAt  DateTime  @default(now())
+  id             String    @id @default(uuid())
+  email          String
+  otpHash        String
+  expiresAt      DateTime
+  verifiedAt     DateTime?
+  verifyAttempts Int       @default(0)
+  lockedUntil    DateTime?
+  createdAt      DateTime  @default(now())
 
   @@index([email])
   @@index([expiresAt])

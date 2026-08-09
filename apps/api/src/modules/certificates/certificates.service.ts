@@ -5,7 +5,7 @@ import {
   BadRequestException,
   Logger,
 } from '@nestjs/common';
-import { CertificateStatus, Prisma } from '@prisma/client';
+import { CertificateStatus, EnrollmentStatus, Prisma } from '@prisma/client';
 import { PrismaService } from '../../prisma/prisma.service';
 import { NotificationsService } from '../notifications/notifications.service';
 import { GenerateCertificateDto } from './dto/generate-certificate.dto';
@@ -66,6 +66,12 @@ export class CertificatesService {
       if (!enrollment) {
         throw new BadRequestException(
           'Enrollment does not match the given customer and course',
+        );
+      }
+
+      if (enrollment.status !== EnrollmentStatus.COMPLETED) {
+        throw new BadRequestException(
+          'Certificate can only be generated for a completed enrollment',
         );
       }
     }

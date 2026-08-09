@@ -1,7 +1,7 @@
 module.exports = {
   extends: ['../../packages/eslint-config/index.js'],
   parserOptions: {
-    project: './tsconfig.json',
+    project: './tsconfig.eslint.json',
     tsconfigRootDir: __dirname,
   },
 };

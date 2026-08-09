@@ -31,14 +31,19 @@ export class CoursesController {
   @ApiQuery({ name: 'pageSize', required: false, type: Number })
   @ApiQuery({ name: 'categoryId', required: false, type: String })
   @ApiQuery({ name: 'search', required: false, type: String })
-  @ApiQuery({ name: 'sort', required: false, enum: ['newest', 'popular'] })
+  @ApiQuery({
+    name: 'sort',
+    required: false,
+    enum: ['newest', 'popular', 'price-asc', 'price-desc'],
+  })
   @ApiQuery({ name: 'isFree', required: false, type: Boolean })
   findAll(
     @Query('page') page?: string,
     @Query('pageSize') pageSize?: string,
     @Query('categoryId') categoryId?: string,
     @Query('search') search?: string,
-    @Query('sort') sort?: 'newest' | 'popular',
+    @Query('sort')
+    sort?: 'newest' | 'popular' | 'price-asc' | 'price-desc',
     @Query('isFree') isFree?: string,
   ) {
     return this.coursesService.findAll({

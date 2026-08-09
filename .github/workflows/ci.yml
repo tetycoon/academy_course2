@@ -1,0 +1,125 @@
+name: CI
+
+on:
+  push:
+    branches: [main, develop, dev/v1]
+  pull_request:
+    branches: [main, develop]
+
+concurrency:
+  group: ci-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  quality:
+    name: Lint, Typecheck, Test & Build
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+
+      - name: Setup pnpm
+        uses: pnpm/action-setup@v4
+        with:
+          version: 9.15.4
+
+      - name: Setup Node
+        uses: actions/setup-node@v4
+        with:
+          node-version: 20
+          cache: pnpm
+
+      - name: Install dependencies
+        run: pnpm install --frozen-lockfile
+
+      - name: Generate Prisma client
+        run: pnpm prisma:generate
+
+      - name: Lint
+        run: pnpm lint
+
+      - name: Typecheck (build)
+        run: pnpm build
+
+      - name: Unit tests with coverage gate
+        working-directory: apps/api
+        run: pnpm test:cov
+
+      - name: Upload coverage artifact
+        uses: actions/upload-artifact@v4
+        with:
+          name: coverage
+          path: apps/api/coverage
+          retention-days: 14
+
+  e2e:
+    name: E2E Tests
+    runs-on: ubuntu-latest
+    timeout-minutes: 25
+
+    services:
+      postgres:
+        image: postgres:16-alpine
+        env:
+          POSTGRES_USER: antony
+          POSTGRES_PASSWORD: antony123
+          POSTGRES_DB: antony_course_platform_test
+        ports:
+          - 5432:5432
+        options: >-
+          --health-cmd "pg_isready -U antony -d antony_course_platform_test"
+          --health-interval 10s
+          --health-timeout 5s
+          --health-retries 5
+      redis:
+        image: redis:7-alpine
+        ports:
+          - 6379:6379
+        options: >-
+          --health-cmd "redis-cli ping"
+          --health-interval 10s
+          --health-timeout 5s
+          --health-retries 5
+
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+
+      - name: Setup pnpm
+        uses: pnpm/action-setup@v4
+        with:
+          version: 9.15.4
+
+      - name: Setup Node
+        uses: actions/setup-node@v4
+        with:
+          node-version: 20
+          cache: pnpm
+
+      - name: Install dependencies
+        run: pnpm install --frozen-lockfile
+
+      - name: Generate Prisma client
+        run: pnpm prisma:generate
+
+      - name: Apply migrations to test database
+        working-directory: apps/api
+        run: >-
+          pnpm exec prisma migrate deploy
+          --schema ../../prisma/schema.prisma
+        env:
+          DATABASE_URL: postgresql://antony:antony123@localhost:5432/antony_course_platform_test
+
+      - name: Seed test database
+        working-directory: apps/api
+        run: pnpm exec tsx ../../prisma/seed.ts
+        env:
+          DATABASE_URL: postgresql://antony:antony123@localhost:5432/antony_course_platform_test
+
+      - name: Run E2E tests
+        working-directory: apps/api
+        run: pnpm test:e2e
+        env:
+          DATABASE_URL: postgresql://antony:antony123@localhost:5432/antony_course_platform_test

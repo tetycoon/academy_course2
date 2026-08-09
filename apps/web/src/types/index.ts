@@ -1,6 +1,6 @@
 export type CourseStatus = 'DRAFT' | 'PUBLISHED' | 'ARCHIVED';
 
-export type CourseSort = 'newest' | 'popular';
+export type CourseSort = 'newest' | 'popular' | 'price-asc' | 'price-desc';
 
 export interface ApiResponse<T> {
   success: boolean;

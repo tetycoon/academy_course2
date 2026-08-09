@@ -1,5 +1,9 @@
 import { Test, TestingModule } from '@nestjs/testing';
-import { BadRequestException, UnauthorizedException } from '@nestjs/common';
+import {
+  BadRequestException,
+  UnauthorizedException,
+  HttpStatus,
+} from '@nestjs/common';
 import { JwtService } from '@nestjs/jwt';
 import { ConfigService } from '@nestjs/config';
 import * as bcrypt from 'bcrypt';
@@ -61,6 +65,8 @@ const mockOtpSession = {
   otpHash: 'hashed-otp',
   expiresAt: new Date('2026-08-01T10:05:00Z'),
   verifiedAt: null,
+  verifyAttempts: 0,
+  lockedUntil: null,
 };
 
 describe('AuthService', () => {
@@ -188,12 +194,80 @@ describe('AuthService', () => {
     });
 
     it('should throw UnauthorizedException when OTP is incorrect', async () => {
+      jest.useFakeTimers();
+      jest.setSystemTime(new Date('2026-08-01T10:00:00Z'));
+
       mockPrismaService.oTPSession.findFirst.mockResolvedValue(mockOtpSession);
       bcryptMock.compare.mockResolvedValue(false as never);
 
       await expect(
         service.verifyOtp({ email: 'student@example.com', otp: '999999' }),
       ).rejects.toThrow(UnauthorizedException);
+
+      jest.useRealTimers();
+    });
+
+    it('should lock the session on the third failed attempt', async () => {
+      jest.useFakeTimers();
+      jest.setSystemTime(new Date('2026-08-01T10:00:00Z'));
+
+      mockPrismaService.oTPSession.findFirst.mockResolvedValue({
+        ...mockOtpSession,
+        verifyAttempts: 2,
+      });
+      bcryptMock.compare.mockResolvedValue(false as never);
+
+      await expect(
+        service.verifyOtp({ email: 'student@example.com', otp: '999999' }),
+      ).rejects.toThrow(UnauthorizedException);
+
+      expect(mockPrismaService.oTPSession.update).toHaveBeenCalledWith({
+        where: { id: 'otp-1' },
+        data: {
+          verifyAttempts: 3,
+          lockedUntil: new Date('2026-08-01T10:05:00Z'),
+        },
+      });
+
+      jest.useRealTimers();
+    });
+
+    it('should lock verification after max attempts', async () => {
+      jest.useFakeTimers();
+      jest.setSystemTime(new Date('2026-08-01T10:00:00Z'));
+
+      mockPrismaService.oTPSession.findFirst.mockResolvedValue(mockOtpSession);
+      bcryptMock.compare.mockResolvedValue(false as never);
+
+      await expect(
+        service.verifyOtp({ email: 'student@example.com', otp: '999999' }),
+      ).rejects.toThrow(UnauthorizedException);
+
+      expect(mockPrismaService.oTPSession.update).toHaveBeenCalledWith({
+        where: { id: 'otp-1' },
+        data: { verifyAttempts: 1, lockedUntil: null },
+      });
+
+      jest.useRealTimers();
+    });
+
+    it('should throw TooManyRequestsException when session is locked', async () => {
+      jest.useFakeTimers();
+      jest.setSystemTime(new Date('2026-08-01T10:00:00Z'));
+
+      mockPrismaService.oTPSession.findFirst.mockResolvedValue({
+        ...mockOtpSession,
+        lockedUntil: new Date('2026-08-01T10:05:00Z'),
+      });
+
+      await expect(
+        service.verifyOtp({ email: 'student@example.com', otp: '123456' }),
+      ).rejects.toMatchObject({
+        status: HttpStatus.TOO_MANY_REQUESTS,
+        message: 'Too many invalid attempts. Please request a new OTP and try again later.',
+      });
+
+      jest.useRealTimers();
     });
   });
 
