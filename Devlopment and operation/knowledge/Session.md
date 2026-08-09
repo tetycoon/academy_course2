@@ -2,6 +2,47 @@
 
 ---
 
+## Session 9 — 9 August 2026 (Phase 6 Email & WhatsApp Automation completed to 100%)
+
+### Focus
+Finish Phase 6 to 100% — fix the half-built BullMQ notification system (queue, email + WhatsApp workers, 9 email / 8 WhatsApp templates, triggers across auth/payments/enrollments/sessions/certificates/courses, admin history), add the missing portal notification UI (dropdown + real-time toast), cover the service with Jest, verify build/lint/test, and update the knowledge files
+
+### What Was Done
+
+| # | Task | Details | Status |
+|---|------|---------|--------|
+| 1 | Fixed API build blockers | Added `generic` template to `NotificationTemplate`/`EMAIL_TEMPLATE_FILE`/`EMAIL_SUBJECTS` (used by manual admin send); made `EmailJobData.notificationId` optional; imported `WhatsappTemplateName` in the processor; renamed the cron `job` param → `_job` (unused) | ✅ |
+| 2 | Fixed refund closure | `payments.service.ts` refund path now passes the narrowed `customerId` to `sendRefundConfirmation` | ✅ |
+| 3 | Fixed test suites | Added `NotificationsService` mocks to auth + courses suites and updated payment spec assertions — API Jest back to green (41 failing → 0) | ✅ |
+| 4 | Built portal notification UI | `NotificationDropdown.tsx` (unread badge, last notifications, mark-read + mark-all) and `NotificationToast.tsx` (30s poll → real-time toast for fresh unread) wired into `PortalLayout`; removed the old static badge/link | ✅ |
+| 5 | Added Phase 6 service tests | `notifications.service.spec.ts` (11 tests: OTP email, payment confirmation email+whatsapp / email-only, bulk new-course launch + empty case, manual send to enrolled customers, list filters + customer scoping, resend failed email + reject in-app) | ✅ |
+| 6 | Verified everything | Root `pnpm build` (turbo, API + web) green, root `pnpm lint` green (web 1 pre-existing warning only), API Jest 95/95 pass (web has no test script) | ✅ |
+| 7 | Updated docs | Progress.md — Phase 6 → 100%, overall 67% → 81%, completed phases 4 → 5, planned 2 → 1; Session.md — this entry; project.yml — Phase 6 completed + Session 9 | ✅ |
+
+### Files Created/Modified
+
+| File | Action |
+|------|--------|
+| `apps/api/src/modules/notifications/notifications.service.spec.ts` | Created (11 tests) |
+| `apps/web/src/components/notifications/NotificationDropdown.tsx` | Created |
+| `apps/web/src/components/notifications/NotificationToast.tsx` | Created |
+| `apps/api/src/modules/notifications/templates/notification-templates.ts` | Modified (generic template) |
+| `apps/api/src/modules/notifications/queue/notification-job.types.ts` | Modified (optional notificationId) |
+| `apps/api/src/modules/notifications/notifications.processor.ts` | Modified (WhatsappTemplateName import, cron param) |
+| `apps/api/src/modules/payments/payments.service.ts` | Modified (refund customerId) |
+| `apps/api/src/modules/auth/auth.service.spec.ts` + `courses.service.spec.ts` + `payments.service.spec.ts` | Modified (NotificationsService mocks) |
+| `apps/web/src/components/layout/PortalLayout.tsx` | Modified (dropdown + toast) |
+| `Devlopment and operation/knowledge/Progress.md` | Phase 6 → 100%, overall → 81% |
+| `Devlopment and operation/knowledge/Session.md` | This entry |
+| `Devlopment and operation/knowledge/project.yml` | Phase 6 completed + Session 9 |
+
+### Next Session Priority
+
+1. Phase 7 — Testing & deployment (E2E visitor→certificate flows, security, performance, responsive, prod env + CI/CD)
+2. Resolve Phase 1 stragglers (wireframes + remaining third-party setup: SMTP auth, WhatsApp, cloud storage)
+
+---
+
 ## Session 8 — 5 August 2026 (Phase 5 Razorpay Integration completed to 100%)
 
 ### Focus

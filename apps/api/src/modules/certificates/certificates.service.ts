@@ -5,8 +5,9 @@ import {
   BadRequestException,
   Logger,
 } from '@nestjs/common';
-import { CertificateStatus, NotificationType, Prisma } from '@prisma/client';
+import { CertificateStatus, Prisma } from '@prisma/client';
 import { PrismaService } from '../../prisma/prisma.service';
+import { NotificationsService } from '../notifications/notifications.service';
 import { GenerateCertificateDto } from './dto/generate-certificate.dto';
 
 export type CertificateListQuery = {
@@ -21,7 +22,10 @@ export type CertificateListQuery = {
 export class CertificatesService {
   private readonly logger = new Logger(CertificatesService.name);
 
-  constructor(private prismaService: PrismaService) {}
+  constructor(
+    private prismaService: PrismaService,
+    private notificationsService: NotificationsService,
+  ) {}
 
   async generate(dto: GenerateCertificateDto) {
     const customer = await this.prismaService.customer.findFirst({
@@ -75,10 +79,22 @@ export class CertificatesService {
         certificateUrl: dto.certificateUrl,
       },
       include: {
-        customer: { select: { id: true, name: true, email: true } },
+        customer: { select: { id: true, name: true, email: true, mobile: true } },
         course: { select: { id: true, title: true } },
       },
     });
+
+    this.safeDispatch(() =>
+      this.notificationsService.sendCertificate({
+        customerId: certificate.customer.id,
+        email: certificate.customer.email,
+        mobile: certificate.customer.mobile,
+        customerName: certificate.customer.name,
+        courseTitle: certificate.course.title,
+        certificateId: certificate.certificateId,
+        certificateUrl: certificate.certificateUrl,
+      }),
+    );
 
     this.logger.log(`Certificate generated: ${certificate.certificateId}`);
     return certificate;
@@ -185,23 +201,33 @@ export class CertificatesService {
       where: { id },
       data: { status: CertificateStatus.SENT },
       include: {
-        customer: { select: { id: true, name: true, email: true } },
+        customer: { select: { id: true, name: true, email: true, mobile: true } },
         course: { select: { id: true, title: true } },
       },
     });
 
-    await this.prismaService.notification.create({
-      data: {
-        customerId: certificate.customerId,
-        type: NotificationType.CERTIFICATE,
-        channel: 'EMAIL',
-        title: `Your certificate is ready`,
-        message: `Certificate ${certificate.certificateId} for course "${certificate.course.title}" has been issued.`,
-      },
-    });
+    this.safeDispatch(() =>
+      this.notificationsService.sendCertificate({
+        customerId: updated.customer.id,
+        email: updated.customer.email,
+        mobile: updated.customer.mobile,
+        customerName: updated.customer.name,
+        courseTitle: updated.course.title,
+        certificateId: updated.certificateId,
+        certificateUrl: updated.certificateUrl,
+      }),
+    );
 
     this.logger.log(`Certificate sent: ${certificate.certificateId}`);
     return updated;
+  }
+
+  private safeDispatch(task: () => Promise<unknown>) {
+    task().catch((error) => {
+      this.logger.warn(
+        `Failed to queue certificate notification: ${(error as Error).message}`,
+      );
+    });
   }
 
   async revoke(id: string) {

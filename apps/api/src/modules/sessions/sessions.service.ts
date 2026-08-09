@@ -6,12 +6,12 @@ import {
 } from '@nestjs/common';
 import {
   EnrollmentStatus,
-  NotificationType,
   Prisma,
   SessionStatus,
 } from '@prisma/client';
 import { PrismaService } from '../../prisma/prisma.service';
 import { EnrollmentAccessService } from '../../common/services/enrollment-access.service';
+import { NotificationsService } from '../notifications/notifications.service';
 import { CreateSessionDto } from './dto/create-session.dto';
 import { UpdateSessionDto } from './dto/update-session.dto';
 
@@ -34,6 +34,7 @@ export class SessionsService {
   constructor(
     private prismaService: PrismaService,
     private enrollmentAccessService: EnrollmentAccessService,
+    private notificationsService: NotificationsService,
   ) {}
 
   async create(dto: CreateSessionDto) {
@@ -247,38 +248,77 @@ export class SessionsService {
   }
 
   async remind(id: string) {
-    const session = await this.ensureExists(id);
+    const session = await this.prismaService.session.findFirst({
+      where: { id },
+      include: {
+        course: { select: { id: true, title: true } },
+        trainer: { select: { id: true, name: true } },
+      },
+    });
+
+    if (!session) {
+      throw new NotFoundException('Session not found');
+    }
 
     const enrollments = await this.prismaService.enrollment.findMany({
       where: {
         courseId: session.courseId,
         status: { in: [EnrollmentStatus.ACTIVE, EnrollmentStatus.COMPLETED] },
       },
-      select: { customerId: true },
+      include: {
+        customer: { select: { id: true, name: true, email: true, mobile: true } },
+      },
     });
 
-    const customerIds = enrollments.map((enrollment) => enrollment.customerId);
+    let dispatched = 0;
 
-    if (customerIds.length > 0) {
-      await this.prismaService.notification.createMany({
-        data: customerIds.map((customerId) => ({
-          customerId,
-          type: NotificationType.SESSION,
-          channel: 'EMAIL',
-          title: `Reminder: ${session.title}`,
-          message: `Your live session "${session.title}" is scheduled at ${session.scheduledAt.toISOString()}.`,
-        })),
-      });
+    for (const enrollment of enrollments) {
+      try {
+        await this.notificationsService.sendSessionReminder({
+          customerId: enrollment.customer.id,
+          email: enrollment.customer.email,
+          mobile: enrollment.customer.mobile,
+          customerName: enrollment.customer.name,
+          courseTitle: session.course.title,
+          sessionTitle: session.title,
+          sessionDate: this.formatDate(session.scheduledAt),
+          sessionTime: this.formatTime(session.scheduledAt),
+          meetingLink: session.meetingLink,
+          trainerName: session.trainer?.name ?? 'your trainer',
+          sessionId: session.id,
+        });
+        dispatched += 1;
+      } catch (error) {
+        this.logger.warn(
+          `Failed to queue reminder for customer ${enrollment.customer.id}: ${(error as Error).message}`,
+        );
+      }
     }
 
     this.logger.log(
-      `Reminder created for session ${id} (${customerIds.length} recipients)`,
+      `Reminder queued for session ${id} (${dispatched} recipients)`,
     );
 
     return {
-      message: `Reminder sent to ${customerIds.length} enrolled customer(s)`,
-      recipients: customerIds.length,
+      message: `Reminder queued for ${dispatched} enrolled customer(s)`,
+      recipients: dispatched,
     };
+  }
+
+  private formatDate(date: Date): string {
+    return new Intl.DateTimeFormat('en-IN', {
+      day: 'numeric',
+      month: 'short',
+      year: 'numeric',
+    }).format(date);
+  }
+
+  private formatTime(date: Date): string {
+    return new Intl.DateTimeFormat('en-IN', {
+      hour: 'numeric',
+      minute: '2-digit',
+      hour12: true,
+    }).format(date);
   }
 
   private async ensureExists(id: string) {

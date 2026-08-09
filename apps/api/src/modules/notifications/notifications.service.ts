@@ -4,6 +4,7 @@ import {
   NotFoundException,
   Logger,
 } from '@nestjs/common';
+import { ConfigService } from '@nestjs/config';
 import {
   NotificationChannel,
   NotificationStatus,
@@ -12,6 +13,20 @@ import {
 } from '@prisma/client';
 import { PrismaService } from '../../prisma/prisma.service';
 import { SendNotificationDto } from './dto/send-notification.dto';
+import { NotificationQueueService } from './queue/notification-queue.service';
+import { NotificationTemplateService } from './templates/notification-template.service';
+import {
+  EmailTemplateName,
+  NotificationTemplate,
+  WhatsappTemplateName,
+} from './templates/notification-templates';
+import {
+  EmailJobData,
+  NotificationAttachment,
+  WhatsappJobData,
+} from './queue/notification-job.types';
+
+const APP_NAME = 'Antony Online Courses';
 
 export type NotificationListQuery = {
   page?: number;
@@ -22,11 +37,45 @@ export type NotificationListQuery = {
   search?: string;
 };
 
+type DispatchChannelInput = {
+  customerId: string;
+  type: NotificationType;
+  title: string;
+  message?: string;
+};
+
+type EmailDispatchInput = DispatchChannelInput & {
+  email: string;
+  template: NotificationTemplate;
+  variables: Record<string, string>;
+  subject?: string;
+  attachments?: NotificationAttachment[];
+  metadata?: Prisma.InputJsonValue;
+};
+
+type WhatsappDispatchInput = DispatchChannelInput & {
+  mobile?: string | null;
+  template: WhatsappTemplateName;
+  variables: Record<string, string>;
+  rawMessage?: string;
+  metadata?: Prisma.InputJsonValue;
+};
+
+type BothDispatchInput = EmailDispatchInput & {
+  mobile?: string | null;
+  template: WhatsappTemplateName;
+};
+
 @Injectable()
 export class NotificationsService {
   private readonly logger = new Logger(NotificationsService.name);
 
-  constructor(private prismaService: PrismaService) {}
+  constructor(
+    private prismaService: PrismaService,
+    private queueService: NotificationQueueService,
+    private templateService: NotificationTemplateService,
+    private configService: ConfigService,
+  ) {}
 
   async send(dto: SendNotificationDto) {
     let customerIds: string[] | null = null;
@@ -68,24 +117,54 @@ export class NotificationsService {
       throw new BadRequestException('No customers to notify');
     }
 
-    const result = await this.prismaService.notification.createMany({
-      data: customerIds.map((customerId) => ({
-        customerId,
-        type: dto.type,
-        channel: dto.channel,
-        title: dto.title,
-        message: dto.message,
-        status: NotificationStatus.PENDING,
-      })),
+    const customers = await this.prismaService.customer.findMany({
+      where: { id: { in: customerIds }, deletedAt: null },
+      select: { id: true, name: true, email: true, mobile: true },
     });
 
+    for (const customer of customers) {
+      if (dto.channel === NotificationChannel.EMAIL) {
+        await this.dispatchEmail({
+          customerId: customer.id,
+          email: customer.email,
+          type: dto.type,
+          title: dto.title,
+          message: dto.message,
+          template: 'generic',
+          variables: {
+            customerName: customer.name,
+            message: dto.message ?? '',
+          },
+          subject: dto.title,
+        });
+      } else if (dto.channel === NotificationChannel.WHATSAPP) {
+        await this.dispatchWhatsapp({
+          customerId: customer.id,
+          mobile: customer.mobile,
+          type: dto.type,
+          title: dto.title,
+          message: dto.message,
+          template: 'enrollment',
+          variables: {},
+          rawMessage: dto.message ?? dto.title,
+        });
+      } else {
+        await this.createInApp({
+          customerId: customer.id,
+          type: dto.type,
+          title: dto.title,
+          message: dto.message,
+        });
+      }
+    }
+
     this.logger.log(
-      `Notification queued: ${result.count} customer(s) for "${dto.title}"`,
+      `Notification queued for ${customers.length} customer(s): "${dto.title}"`,
     );
 
     return {
-      message: `Notification queued for ${result.count} customer(s)`,
-      count: result.count,
+      message: `Notification queued for ${customers.length} customer(s)`,
+      count: customers.length,
     };
   }
 
@@ -165,5 +244,498 @@ export class NotificationsService {
 
     this.logger.log(`Notification marked as read: ${id}`);
     return updated;
+  }
+
+  async resend(id: string) {
+    const notification = await this.prismaService.notification.findUnique({
+      where: { id },
+      include: {
+        customer: { select: { id: true, name: true, email: true, mobile: true } },
+      },
+    });
+
+    if (!notification) {
+      throw new NotFoundException('Notification not found');
+    }
+
+    if (notification.status === NotificationStatus.SENT) {
+      return { message: 'Notification was already sent', alreadySent: true };
+    }
+
+    if (notification.channel === NotificationChannel.IN_APP) {
+      throw new BadRequestException(
+        'In-app notifications cannot be re-sent',
+      );
+    }
+
+    const metadata = (notification.metadata ??
+      {}) as Record<string, unknown>;
+
+    if (notification.channel === NotificationChannel.EMAIL) {
+      if (!notification.customer?.email) {
+        throw new BadRequestException('Customer has no email address');
+      }
+
+      const template = (metadata.template as EmailTemplateName) ?? 'generic';
+      const variables =
+        (metadata.variables as Record<string, string>) ?? {
+          customerName: notification.customer.name,
+          message: notification.message ?? '',
+        };
+
+      await this.dispatchEmail({
+        customerId: notification.customer.id,
+        email: notification.customer.email,
+        type: notification.type,
+        title: notification.title,
+        message: notification.message ?? undefined,
+        template,
+        variables,
+        subject: metadata.subject as string | undefined,
+      });
+    } else {
+      if (!notification.customer?.mobile) {
+        throw new BadRequestException('Customer has no mobile number');
+      }
+
+      const template = (metadata.template as WhatsappTemplateName) ?? 'enrollment';
+
+      await this.dispatchWhatsapp({
+        customerId: notification.customer.id,
+        mobile: notification.customer.mobile,
+        type: notification.type,
+        title: notification.title,
+        message: notification.message ?? undefined,
+        template,
+        variables: (metadata.variables as Record<string, string>) ?? {},
+        metadata: metadata.raw ? { raw: true, message: notification.message } : undefined,
+      });
+    }
+
+    return { message: 'Re-send queued', id };
+  }
+
+  // ──────────────────────────── Triggers ────────────────────────────
+
+  async sendOtpEmail(email: string, otp: string) {
+    const variables = {
+      customerName: 'there',
+      otp,
+      expiryMinutes: '5',
+      appName: APP_NAME,
+    };
+
+    await this.queueService.enqueueEmail({
+      to: email,
+      subject: this.templateService.getEmailSubject('otp', variables),
+      template: 'otp',
+      variables,
+    });
+
+    this.logger.log(`OTP email queued for ${email}`);
+  }
+
+  async sendPaymentConfirmation(input: {
+    customerId: string;
+    email: string;
+    mobile?: string | null;
+    customerName: string;
+    courseTitle: string;
+    planName: string;
+    amount: number;
+  }) {
+    const variables = {
+      customerName: input.customerName,
+      courseTitle: input.courseTitle,
+      planName: input.planName,
+      amount: `${input.amount.toFixed(2)}`,
+      appName: APP_NAME,
+    };
+
+    await this.dispatchBoth({
+      customerId: input.customerId,
+      email: input.email,
+      mobile: input.mobile,
+      type: NotificationType.PAYMENT,
+      title: 'Payment successful',
+      message: `Your payment for "${input.courseTitle}" was successful.`,
+      template: 'payment-success',
+      variables,
+    });
+  }
+
+  async sendEnrollmentConfirmation(input: {
+    customerId: string;
+    email: string;
+    mobile?: string | null;
+    customerName: string;
+    courseTitle: string;
+    planName: string;
+  }) {
+    const variables = {
+      customerName: input.customerName,
+      courseTitle: input.courseTitle,
+      planName: input.planName,
+      appName: APP_NAME,
+    };
+
+    await this.dispatchBoth({
+      customerId: input.customerId,
+      email: input.email,
+      mobile: input.mobile,
+      type: NotificationType.ENROLLMENT,
+      title: 'Enrollment confirmed',
+      message: `You are now enrolled in "${input.courseTitle}". Access your course from the dashboard.`,
+      template: 'enrollment',
+      variables,
+    });
+  }
+
+  async sendRefundConfirmation(input: {
+    customerId: string;
+    amount: number;
+    currency: string;
+  }) {
+    await this.createInApp({
+      customerId: input.customerId,
+      type: NotificationType.PAYMENT,
+      title: 'Payment refunded',
+      message: `A refund of ${input.currency} ${input.amount.toFixed(2)} has been processed for your order.`,
+    });
+  }
+
+  async sendTrainerAssigned(input: {
+    customerId: string;
+    email: string;
+    mobile?: string | null;
+    customerName: string;
+    courseTitle: string;
+    trainerName: string;
+  }) {
+    const variables = {
+      customerName: input.customerName,
+      courseTitle: input.courseTitle,
+      trainerName: input.trainerName,
+      appName: APP_NAME,
+    };
+
+    await this.dispatchBoth({
+      customerId: input.customerId,
+      email: input.email,
+      mobile: input.mobile,
+      type: NotificationType.ENROLLMENT,
+      title: 'Trainer assigned',
+      message: `Your trainer for "${input.courseTitle}" is ${input.trainerName}.`,
+      template: 'trainer-assigned',
+      variables,
+    });
+  }
+
+  async sendSlotAssigned(input: {
+    customerId: string;
+    email: string;
+    mobile?: string | null;
+    customerName: string;
+    courseTitle: string;
+    batchName: string;
+    slotTime?: string | null;
+    startDate?: Date | string | null;
+  }) {
+    const variables = {
+      customerName: input.customerName,
+      courseTitle: input.courseTitle,
+      batchName: input.batchName,
+      slotTime: input.slotTime ?? 'TBD',
+      startDate: input.startDate ? this.formatDate(input.startDate) : 'TBD',
+      appName: APP_NAME,
+    };
+
+    await this.dispatchBoth({
+      customerId: input.customerId,
+      email: input.email,
+      mobile: input.mobile,
+      type: NotificationType.ENROLLMENT,
+      title: 'Batch assigned',
+      message: `You have been assigned to batch "${input.batchName}" for "${input.courseTitle}".`,
+      template: 'slot-assigned',
+      variables,
+    });
+  }
+
+  async sendCourseCompleted(input: {
+    customerId: string;
+    email: string;
+    mobile?: string | null;
+    customerName: string;
+    courseTitle: string;
+  }) {
+    const variables = {
+      customerName: input.customerName,
+      courseTitle: input.courseTitle,
+      appName: APP_NAME,
+    };
+
+    await this.dispatchBoth({
+      customerId: input.customerId,
+      email: input.email,
+      mobile: input.mobile,
+      type: NotificationType.ENROLLMENT,
+      title: 'Course completed',
+      message: `You have completed "${input.courseTitle}". Your certificate is on its way.`,
+      template: 'course-completed',
+      variables,
+    });
+  }
+
+  async sendCertificate(input: {
+    customerId: string;
+    email: string;
+    mobile?: string | null;
+    customerName: string;
+    courseTitle: string;
+    certificateId: string;
+    certificateUrl?: string | null;
+  }) {
+    const variables = {
+      customerName: input.customerName,
+      courseTitle: input.courseTitle,
+      certificateId: input.certificateId,
+      certificateUrl: input.certificateUrl ?? this.configService.get<string>('API_URL', 'http://localhost:4000'),
+      appName: APP_NAME,
+    };
+
+    await this.dispatchBoth({
+      customerId: input.customerId,
+      email: input.email,
+      mobile: input.mobile,
+      type: NotificationType.CERTIFICATE,
+      title: 'Your certificate is ready',
+      message: `Certificate ${input.certificateId} for "${input.courseTitle}" has been issued.`,
+      template: 'certificate',
+      variables,
+    });
+  }
+
+  async sendNewCourseLaunch(input: {
+    courseTitle: string;
+    courseSlug: string;
+  }) {
+    const customers = await this.prismaService.customer.findMany({
+      where: { deletedAt: null },
+      select: { id: true, name: true, email: true, mobile: true },
+    });
+
+    if (customers.length === 0) {
+      return { message: 'No customers to notify', count: 0 };
+    }
+
+    const courseUrl = `${this.configService.get<string>('API_URL', 'http://localhost:4000')}/courses/${input.courseSlug}`;
+    const baseVariables = {
+      courseTitle: input.courseTitle,
+      courseUrl,
+      appName: APP_NAME,
+    };
+
+    const emailJobs: EmailJobData[] = [];
+    const whatsappJobs: WhatsappJobData[] = [];
+
+    for (const customer of customers) {
+      const variables = { customerName: customer.name, ...baseVariables };
+
+      const emailId = await this.createDispatchRecord({
+        customerId: customer.id,
+        type: NotificationType.NEW_COURSE,
+        channel: NotificationChannel.EMAIL,
+        title: `New course: ${input.courseTitle}`,
+        metadata: { template: 'new-course', variables },
+      });
+
+      emailJobs.push({
+        notificationId: emailId,
+        to: customer.email,
+        subject: this.templateService.getEmailSubject('new-course', variables),
+        template: 'new-course',
+        variables,
+      });
+
+      if (customer.mobile) {
+        const whatsappId = await this.createDispatchRecord({
+          customerId: customer.id,
+          type: NotificationType.NEW_COURSE,
+          channel: NotificationChannel.WHATSAPP,
+          title: `New course: ${input.courseTitle}`,
+          metadata: { template: 'new-course', variables },
+        });
+
+        whatsappJobs.push({
+          notificationId: whatsappId,
+          to: customer.mobile,
+          template: 'new-course',
+          variables,
+        });
+      }
+    }
+
+    await this.queueService.enqueueBulkEmail(emailJobs);
+    await this.queueService.enqueueBulkWhatsapp(whatsappJobs);
+
+    this.logger.log(
+      `New course launch notification queued for ${customers.length} customer(s)`,
+    );
+
+    return {
+      message: `New course launch queued for ${customers.length} customer(s)`,
+      count: customers.length,
+    };
+  }
+
+  async sendSessionReminder(input: {
+    customerId: string;
+    email: string;
+    mobile?: string | null;
+    customerName: string;
+    courseTitle: string;
+    sessionTitle: string;
+    sessionDate: string;
+    sessionTime: string;
+    meetingLink?: string | null;
+    trainerName: string;
+    sessionId: string;
+  }) {
+    const variables = {
+      customerName: input.customerName,
+      courseTitle: input.courseTitle,
+      sessionTitle: input.sessionTitle,
+      sessionDate: input.sessionDate,
+      sessionTime: input.sessionTime,
+      meetingLink: input.meetingLink ?? this.configService.get<string>('API_URL', 'http://localhost:4000'),
+      trainerName: input.trainerName,
+      appName: APP_NAME,
+    };
+
+    const metadata = { sessionId: input.sessionId } as Prisma.InputJsonValue;
+
+    await this.dispatchBoth({
+      customerId: input.customerId,
+      email: input.email,
+      mobile: input.mobile,
+      type: NotificationType.SESSION,
+      title: `Reminder: ${input.sessionTitle}`,
+      message: `Your live session "${input.sessionTitle}" is scheduled at ${input.sessionDate} ${input.sessionTime}.`,
+      template: 'session-reminder',
+      variables,
+      metadata,
+    });
+  }
+
+  // ──────────────────────────── Dispatch helpers ────────────────────────────
+
+  private async dispatchBoth(input: BothDispatchInput) {
+    await this.dispatchEmail(input);
+    await this.dispatchWhatsapp(input);
+  }
+
+  private async dispatchEmail(input: EmailDispatchInput) {
+    const subject =
+      input.subject ??
+      this.templateService.getEmailSubject(input.template, input.variables);
+
+    const notificationId = await this.createDispatchRecord({
+      customerId: input.customerId,
+      type: input.type,
+      channel: NotificationChannel.EMAIL,
+      title: input.title,
+      message: input.message,
+      metadata: {
+        ...(input.metadata ? { ...(input.metadata as object) } : {}),
+        template: input.template,
+        variables: input.variables,
+        subject,
+      },
+    });
+
+    await this.queueService.enqueueEmail({
+      notificationId,
+      to: input.email,
+      subject,
+      template: input.template,
+      variables: input.variables,
+      attachments: input.attachments,
+    });
+  }
+
+  private async dispatchWhatsapp(input: WhatsappDispatchInput) {
+    if (!input.mobile) {
+      return;
+    }
+
+    const notificationId = await this.createDispatchRecord({
+      customerId: input.customerId,
+      type: input.type,
+      channel: NotificationChannel.WHATSAPP,
+      title: input.title,
+      message: input.message,
+      metadata: {
+        ...(input.metadata ? { ...(input.metadata as object) } : {}),
+        template: input.template,
+        variables: input.variables,
+      },
+    });
+
+    await this.queueService.enqueueWhatsapp({
+      notificationId,
+      to: input.mobile,
+      template: input.template,
+      variables: input.variables,
+      message: input.rawMessage,
+    });
+  }
+
+  private async createInApp(input: DispatchChannelInput) {
+    await this.createDispatchRecord({
+      ...input,
+      channel: NotificationChannel.IN_APP,
+    });
+  }
+
+  private async createDispatchRecord(input: {
+    customerId: string;
+    type: NotificationType;
+    channel: NotificationChannel;
+    title: string;
+    message?: string;
+    metadata?: Record<string, unknown>;
+  }) {
+    const record = await this.prismaService.notification.create({
+      data: {
+        customerId: input.customerId,
+        type: input.type,
+        channel: input.channel,
+        title: input.title,
+        message: input.message ?? null,
+        status: NotificationStatus.PENDING,
+        metadata: input.metadata as Prisma.InputJsonValue,
+      },
+    });
+
+    return record.id;
+  }
+
+  private formatDate(value: Date | string): string {
+    const date = typeof value === 'string' ? new Date(value) : value;
+    return new Intl.DateTimeFormat('en-IN', {
+      day: 'numeric',
+      month: 'short',
+      year: 'numeric',
+    }).format(date);
+  }
+
+  private formatTime(value: Date | string): string {
+    const date = typeof value === 'string' ? new Date(value) : value;
+    return new Intl.DateTimeFormat('en-IN', {
+      hour: 'numeric',
+      minute: '2-digit',
+      hour12: true,
+    }).format(date);
   }
 }

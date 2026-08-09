@@ -3,26 +3,17 @@ import { BadRequestException, UnauthorizedException } from '@nestjs/common';
 import { JwtService } from '@nestjs/jwt';
 import { ConfigService } from '@nestjs/config';
 import * as bcrypt from 'bcrypt';
-import * as nodemailer from 'nodemailer';
 import { Role } from '@prisma/client';
 import { AuthService } from './auth.service';
 import { PrismaService } from '../../prisma/prisma.service';
+import { NotificationsService } from '../notifications/notifications.service';
 
 jest.mock('bcrypt', () => ({
   hash: jest.fn(),
   compare: jest.fn(),
 }));
 
-const mockTransporter = {
-  sendMail: jest.fn().mockResolvedValue({ messageId: 'mail-1' }),
-};
-
-jest.mock('nodemailer', () => ({
-  createTransport: jest.fn(() => mockTransporter),
-}));
-
 const bcryptMock = jest.mocked(bcrypt);
-const nodemailerMock = jest.mocked(nodemailer);
 
 const mockPrismaService = {
   oTPSession: {
@@ -51,6 +42,10 @@ const mockConfigService = {
   ),
 };
 
+const mockNotificationsService = {
+  sendOtpEmail: jest.fn(() => Promise.resolve()),
+};
+
 const mockAdmin = {
   id: 'admin-1',
   email: 'admin@antonycourses.com',
@@ -70,6 +65,7 @@ const mockOtpSession = {
 
 describe('AuthService', () => {
   let service: AuthService;
+  let notifications: typeof mockNotificationsService;
 
   beforeEach(async () => {
     jest.clearAllMocks();
@@ -81,10 +77,14 @@ describe('AuthService', () => {
         { provide: PrismaService, useValue: mockPrismaService },
         { provide: JwtService, useValue: mockJwtService },
         { provide: ConfigService, useValue: mockConfigService },
+        { provide: NotificationsService, useValue: mockNotificationsService },
       ],
     }).compile();
 
     service = module.get<AuthService>(AuthService);
+    notifications = module.get<NotificationsService>(
+      NotificationsService,
+    ) as unknown as typeof mockNotificationsService;
   });
 
   it('should be defined', () => {
@@ -111,9 +111,9 @@ describe('AuthService', () => {
         new Date('2026-08-01T10:05:00Z'),
       );
 
-      expect(nodemailerMock.createTransport).toHaveBeenCalled();
-      expect(mockTransporter.sendMail).toHaveBeenCalledWith(
-        expect.objectContaining({ to: 'student@example.com' }),
+      expect(notifications.sendOtpEmail).toHaveBeenCalledWith(
+        'student@example.com',
+        expect.any(String),
       );
 
       expect(result).toEqual({

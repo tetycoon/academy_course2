@@ -8,8 +8,8 @@ import { JwtService } from '@nestjs/jwt';
 import { ConfigService } from '@nestjs/config';
 import * as bcrypt from 'bcrypt';
 import { Role } from '@prisma/client';
-import * as nodemailer from 'nodemailer';
 import { PrismaService } from '../../prisma/prisma.service';
+import { NotificationsService } from '../notifications/notifications.service';
 import { SendOtpDto, VerifyOtpDto } from './dto/otp.dto';
 import { LoginDto } from './dto/login.dto';
 import { JwtPayload } from './strategies/jwt.strategy';
@@ -24,6 +24,7 @@ export class AuthService {
     private prismaService: PrismaService,
     private jwtService: JwtService,
     private configService: ConfigService,
+    private notificationsService: NotificationsService,
   ) {}
 
   async sendOtp(dto: SendOtpDto) {
@@ -41,7 +42,17 @@ export class AuthService {
       },
     });
 
-    await this.deliverOtpEmail(email, otp);
+    if (this.configService.get<string>('NODE_ENV') !== 'production') {
+      this.logger.log(`[DEV] OTP for ${email}: ${otp}`);
+    }
+
+    this.notificationsService
+      .sendOtpEmail(email, otp)
+      .catch((error) => {
+        this.logger.warn(
+          `Failed to queue OTP email for ${email}: ${(error as Error).message}`,
+        );
+      });
 
     return {
       message: 'OTP sent successfully',
@@ -263,37 +274,5 @@ export class AuthService {
 
   private generateOtp(): string {
     return Math.floor(100000 + Math.random() * 900000).toString();
-  }
-
-  private async deliverOtpEmail(email: string, otp: string) {
-    if (this.configService.get<string>('NODE_ENV') !== 'production') {
-      this.logger.log(`[DEV] OTP for ${email}: ${otp}`);
-    }
-
-    try {
-      const transporter = nodemailer.createTransport({
-        host: this.configService.get<string>('SMTP_HOST', 'mailhog'),
-        port: parseInt(this.configService.get<string>('SMTP_PORT', '1025'), 10),
-        secure: false,
-        auth: this.configService.get<string>('SMTP_USER')
-          ? {
-              user: this.configService.get<string>('SMTP_USER'),
-              pass: this.configService.get<string>('SMTP_PASS'),
-            }
-          : undefined,
-      });
-
-      await transporter.sendMail({
-        from: this.configService.get<string>('SMTP_FROM', 'noreply@antonycourses.com'),
-        to: email,
-        subject: 'Your Antony Courses OTP',
-        text: `Your OTP for Antony Online Courses is ${otp}. It is valid for 5 minutes.`,
-        html: `<p>Your OTP for Antony Online Courses is <strong>${otp}</strong>.</p><p>It is valid for 5 minutes.</p>`,
-      });
-    } catch (error) {
-      this.logger.warn(
-        `Failed to send OTP email to ${email}: ${(error as Error).message}`,
-      );
-    }
   }
 }

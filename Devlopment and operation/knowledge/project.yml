@@ -16,7 +16,7 @@ project:
     certificate delivery with public verification.
   version: "1.0.0"
   status: "In Development"
-  overall_progress_percent: 67
+  overall_progress_percent: 81
 
   business_rules:
     - "Unpaid visitors are NEVER stored in the Customer table"
@@ -250,8 +250,8 @@ phases:
     name: "Email & WhatsApp Automation"
     file: "Phase-06-Email-WhatsApp-Automation.md"
     duration_days: "7-10"
-    progress_percent: 0
-    status: "planned"
+    progress_percent: 100
+    status: "completed"
     modules_involved: [1, 3, 5, 6, 9, 12, 13]
 
   - id: 7
@@ -796,6 +796,17 @@ commands:
 # SESSIONS LOG
 # =============================================================================
 sessions:
+  - session: 9
+    date: "2026-08-09"
+    description: "Phase 6 Email & WhatsApp Automation completed to 100% — BullMQ Redis queue (email + WhatsApp workers, 3 retries backoff), 9 email HTML + 8 WhatsApp templates, triggers wired in auth/payments/enrollments/sessions/certificates/courses, admin send/resend + history, portal NotificationDropdown (unread badge, mark-read) + 30s-poll NotificationToast, 11 new notifications service tests (95 total)"
+    files_created:
+      - "apps/api/src/modules/notifications/queue/"
+      - "apps/api/src/modules/notifications/providers/"
+      - "apps/api/src/modules/notifications/templates/"
+      - "apps/api/src/modules/notifications/notifications.processor.ts"
+      - "apps/api/src/modules/notifications/notifications.service.spec.ts"
+      - "apps/web/src/components/notifications/NotificationDropdown.tsx"
+      - "apps/web/src/components/notifications/NotificationToast.tsx"
   - session: 8
     date: "2026-08-05"
     description: "Phase 5 Razorpay Integration completed to 100% — order/verify/webhook/refund/invoice backend, checkout flow (OTP→details→Razorpay modal→result pages), portal Payment History + receipts, env webhook secret, 25 new Jest tests (84 total)"

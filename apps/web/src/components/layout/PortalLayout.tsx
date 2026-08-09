@@ -1,7 +1,9 @@
 import { useState } from 'react';
-import { Link, NavLink, Outlet } from 'react-router-dom';
+import { NavLink, Outlet } from 'react-router-dom';
 import { useCustomerStore } from '@/store/customer-store';
-import { useCustomerLogout, useMyNotifications } from '@/hooks/use-portal';
+import { useCustomerLogout } from '@/hooks/use-portal';
+import { NotificationDropdown } from '@/components/notifications/NotificationDropdown';
+import { NotificationToast } from '@/components/notifications/NotificationToast';
 
 const sidebarLinks = [
   { to: '/portal', label: 'Dashboard', end: true },
@@ -22,12 +24,7 @@ function navClass(isActive: boolean): string {
 export function PortalLayout() {
   const { customer } = useCustomerStore();
   const logout = useCustomerLogout();
-  const notifications = useMyNotifications(5);
   const [mobileOpen, setMobileOpen] = useState(false);
-
-  const unreadCount =
-    notifications.data?.data.filter((notification) => !notification.readAt)
-      .length ?? 0;
 
   return (
     <div className="flex min-h-[calc(100vh-4rem)]">
@@ -51,11 +48,6 @@ export function PortalLayout() {
             >
               <span className="flex items-center justify-between gap-2">
                 <span>{link.label}</span>
-                {link.to === '/portal/notifications' && unreadCount > 0 && (
-                  <span className="inline-flex h-5 min-w-5 items-center justify-center rounded-full bg-brand-600 px-1.5 text-xs font-semibold text-white">
-                    {unreadCount}
-                  </span>
-                )}
               </span>
             </NavLink>
           ))}
@@ -81,30 +73,7 @@ export function PortalLayout() {
             </p>
           </div>
           <div className="flex items-center gap-3">
-            <Link
-              to="/portal/notifications"
-              className="relative flex h-9 w-9 items-center justify-center rounded-lg border border-slate-200 text-slate-600 hover:bg-slate-50"
-              aria-label="Notifications"
-            >
-              <svg
-                className="h-4 w-4"
-                fill="none"
-                stroke="currentColor"
-                strokeWidth="2"
-                viewBox="0 0 24 24"
-              >
-                <path
-                  strokeLinecap="round"
-                  strokeLinejoin="round"
-                  d="M15 17h5l-1.405-1.405A2.032 2.032 0 0118 14.158V11a6.002 6.002 0 00-4-5.659V5a2 2 0 10-4 0v.341C7.67 6.165 6 8.388 6 11v3.159c0 .538-.214 1.055-.595 1.436L4 17h5m6 0v1a3 3 0 11-6 0v-1m6 0H9"
-                />
-              </svg>
-              {unreadCount > 0 && (
-                <span className="absolute -right-1 -top-1 flex h-4 min-w-4 items-center justify-center rounded-full bg-brand-600 px-1 text-[10px] font-semibold text-white">
-                  {unreadCount}
-                </span>
-              )}
-            </Link>
+            <NotificationDropdown />
             <button
               type="button"
               onClick={() => logout.mutate()}
@@ -119,6 +88,7 @@ export function PortalLayout() {
           <Outlet />
         </main>
       </div>
+      <NotificationToast />
     </div>
   );
 }

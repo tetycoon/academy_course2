@@ -6,6 +6,7 @@ import {
 } from '@nestjs/common';
 import { EnrollmentStatus, Prisma } from '@prisma/client';
 import { PrismaService } from '../../prisma/prisma.service';
+import { NotificationsService } from '../notifications/notifications.service';
 
 export type EnrollmentListQuery = {
   page?: number;
@@ -21,7 +22,10 @@ export type EnrollmentListQuery = {
 export class EnrollmentsService {
   private readonly logger = new Logger(EnrollmentsService.name);
 
-  constructor(private prismaService: PrismaService) {}
+  constructor(
+    private prismaService: PrismaService,
+    private notificationsService: NotificationsService,
+  ) {}
 
   async findAll(query: EnrollmentListQuery = {}) {
     const page = query.page && query.page > 0 ? query.page : 1;
@@ -202,8 +206,21 @@ export class EnrollmentsService {
       data: { trainerId },
       include: {
         trainer: { select: { id: true, name: true } },
+        customer: { select: { id: true, name: true, email: true, mobile: true } },
+        course: { select: { id: true, title: true } },
       },
     });
+
+    this.safeDispatch(() =>
+      this.notificationsService.sendTrainerAssigned({
+        customerId: updated.customer.id,
+        email: updated.customer.email,
+        mobile: updated.customer.mobile,
+        customerName: updated.customer.name,
+        courseTitle: updated.course.title,
+        trainerName: trainer.name,
+      }),
+    );
 
     this.logger.log(`Trainer assigned to enrollment: ${id}`);
     return updated;
@@ -226,9 +243,24 @@ export class EnrollmentsService {
       where: { id },
       data: { batchId },
       include: {
-        batch: { select: { id: true, name: true, slotTime: true } },
+        batch: { select: { id: true, name: true, slotTime: true, startDate: true } },
+        customer: { select: { id: true, name: true, email: true, mobile: true } },
+        course: { select: { id: true, title: true } },
       },
     });
+
+    this.safeDispatch(() =>
+      this.notificationsService.sendSlotAssigned({
+        customerId: updated.customer.id,
+        email: updated.customer.email,
+        mobile: updated.customer.mobile,
+        customerName: updated.customer.name,
+        courseTitle: updated.course.title,
+        batchName: updated.batch?.name ?? batch.name,
+        slotTime: updated.batch?.slotTime,
+        startDate: updated.batch?.startDate,
+      }),
+    );
 
     this.logger.log(`Batch assigned to enrollment: ${id}`);
     return updated;
@@ -256,10 +288,32 @@ export class EnrollmentsService {
         progress: 100,
         completedAt: new Date(),
       },
+      include: {
+        customer: { select: { id: true, name: true, email: true, mobile: true } },
+        course: { select: { id: true, title: true } },
+      },
     });
+
+    this.safeDispatch(() =>
+      this.notificationsService.sendCourseCompleted({
+        customerId: updated.customer.id,
+        email: updated.customer.email,
+        mobile: updated.customer.mobile,
+        customerName: updated.customer.name,
+        courseTitle: updated.course.title,
+      }),
+    );
 
     this.logger.log(`Enrollment completed: ${id}`);
     return updated;
+  }
+
+  private safeDispatch(task: () => Promise<unknown>) {
+    task().catch((error) => {
+      this.logger.warn(
+        `Failed to queue enrollment notification: ${(error as Error).message}`,
+      );
+    });
   }
 
   private async ensureExists(id: string) {

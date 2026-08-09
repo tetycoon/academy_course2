@@ -6,7 +6,7 @@ import {
   NotFoundException,
   UnauthorizedException,
 } from '@nestjs/common';
-import { EnrollmentStatus, NotificationChannel, NotificationType, PaymentStatus } from '@prisma/client';
+import { EnrollmentStatus, PaymentStatus } from '@prisma/client';
 import { PaymentsService } from './payments.service';
 import { PrismaService } from '../../prisma/prisma.service';
 import { RazorpayService } from './razorpay.service';
@@ -64,6 +64,9 @@ const mockConfigService = {
 
 const mockNotificationsService = {
   send: jest.fn(() => Promise.resolve()),
+  sendPaymentConfirmation: jest.fn(() => Promise.resolve()),
+  sendEnrollmentConfirmation: jest.fn(() => Promise.resolve()),
+  sendRefundConfirmation: jest.fn(() => Promise.resolve()),
 };
 
 const mockCourse = {
@@ -326,12 +329,13 @@ describe('PaymentsService', () => {
           email: 'john@example.com',
         },
       });
-      expect(notifications.send).toHaveBeenCalledTimes(2);
-      expect(notifications.send).toHaveBeenCalledWith(
+      expect(notifications.sendPaymentConfirmation).toHaveBeenCalledTimes(1);
+      expect(notifications.sendEnrollmentConfirmation).toHaveBeenCalledTimes(1);
+      expect(notifications.sendPaymentConfirmation).toHaveBeenCalledWith(
         expect.objectContaining({
-          customerIds: ['customer-1'],
-          channel: NotificationChannel.IN_APP,
-          type: NotificationType.PAYMENT,
+          customerId: 'customer-1',
+          courseTitle: 'Complete Web Dev Bootcamp',
+          planName: 'Pro',
         }),
       );
     });
@@ -633,10 +637,11 @@ describe('PaymentsService', () => {
         data: { status: EnrollmentStatus.CANCELLED },
       });
       expect(result.status).toBe(PaymentStatus.REFUNDED);
-      expect(notifications.send).toHaveBeenCalledWith(
+      expect(notifications.sendRefundConfirmation).toHaveBeenCalledWith(
         expect.objectContaining({
-          customerIds: ['customer-1'],
-          type: NotificationType.PAYMENT,
+          customerId: 'customer-1',
+          amount: 4999,
+          currency: 'INR',
         }),
       );
     });

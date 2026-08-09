@@ -3,6 +3,7 @@ import { ConflictException, NotFoundException } from '@nestjs/common';
 import { CourseStatus } from '@prisma/client';
 import { CoursesService } from './courses.service';
 import { PrismaService } from '../../prisma/prisma.service';
+import { NotificationsService } from '../notifications/notifications.service';
 
 const mockPrismaService = {
   course: {
@@ -13,6 +14,10 @@ const mockPrismaService = {
     create: jest.fn(),
     update: jest.fn(),
   },
+};
+
+const mockNotificationsService = {
+  sendNewCourseLaunch: jest.fn(() => Promise.resolve()),
 };
 
 const mockCourse = {
@@ -42,6 +47,7 @@ describe('CoursesService', () => {
       providers: [
         CoursesService,
         { provide: PrismaService, useValue: mockPrismaService },
+        { provide: NotificationsService, useValue: mockNotificationsService },
       ],
     }).compile();
 

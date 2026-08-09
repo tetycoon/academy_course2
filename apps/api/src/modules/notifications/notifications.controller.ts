@@ -35,6 +35,15 @@ export class NotificationsController {
     return this.notificationsService.send(dto);
   }
 
+  @Post(':id/resend')
+  @HttpCode(HttpStatus.OK)
+  @ApiOperation({ summary: '[Admin] Re-send a failed email/WhatsApp notification' })
+  @ApiResponse({ status: 200, description: 'Re-send queued' })
+  @ApiResponse({ status: 404, description: 'Notification not found' })
+  resend(@Param('id') id: string) {
+    return this.notificationsService.resend(id);
+  }
+
   @Roles(Role.ADMIN, Role.CUSTOMER)
   @Get()
   @HttpCode(HttpStatus.OK)

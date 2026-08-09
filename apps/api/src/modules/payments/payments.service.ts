@@ -10,8 +10,6 @@ import { createHmac } from 'crypto';
 import {
   CourseStatus,
   EnrollmentStatus,
-  NotificationChannel,
-  NotificationType,
   PaymentStatus,
   Prisma,
 } from '@prisma/client';
@@ -140,7 +138,11 @@ export class PaymentsService {
     });
 
     if (result.customer && result.enrollmentId) {
-      this.notifyPurchaseSuccess(result.customer.id, result.enrollmentId);
+      this.notifyPurchaseSuccess(
+        result.customer.id,
+        result.enrollmentId,
+        payment,
+      );
     }
 
     return result;
@@ -426,11 +428,16 @@ export class PaymentsService {
     });
 
     if (payment.customerId) {
-      this.notifyCustomer(
-        payment.customerId,
-        NotificationType.PAYMENT,
-        'Payment refunded',
-        `A refund of ${payment.currency} ${Number(payment.amount).toFixed(2)} has been processed for your order.`,
+      const customerId = payment.customerId;
+
+      this.safeDispatch(
+        () =>
+          this.notificationsService.sendRefundConfirmation({
+            customerId,
+            amount: Number(payment.amount),
+            currency: payment.currency,
+          }),
+        customerId,
       );
     }
 
@@ -603,52 +610,63 @@ export class PaymentsService {
       .digest('hex');
   }
 
-  private notifyCustomer(
+  private safeDispatch(task: () => Promise<unknown>, customerId: string) {
+    task().catch((error) => {
+      this.logger.warn(
+        `Failed to queue notification for ${customerId}: ${(error as Error).message}`,
+      );
+    });
+  }
+
+  private notifyPurchaseSuccess(
     customerId: string,
-    type: NotificationType,
-    title: string,
-    message: string,
+    enrollmentId: string,
+    payment: {
+      customerName: string;
+      customerEmail: string;
+      customerMobile?: string | null;
+    },
   ) {
-    this.notificationsService
-      .send({
-        customerIds: [customerId],
-        type,
-        channel: NotificationChannel.IN_APP,
-        title,
-        message,
+    this.prismaService.enrollment
+      .findUnique({
+        where: { id: enrollmentId },
+        include: {
+          course: { select: { id: true, title: true } },
+          plan: { select: { id: true, planName: true, price: true } },
+        },
+      })
+      .then((enrollment) => {
+        if (!enrollment) {
+          return;
+        }
+
+        const email = payment.customerEmail.toLowerCase().trim();
+        const planName = enrollment.plan?.planName ?? 'selected plan';
+
+        return Promise.all([
+          this.notificationsService.sendPaymentConfirmation({
+            customerId,
+            email,
+            mobile: payment.customerMobile,
+            customerName: payment.customerName,
+            courseTitle: enrollment.course.title,
+            planName,
+            amount: Number(enrollment.plan?.price ?? 0),
+          }),
+          this.notificationsService.sendEnrollmentConfirmation({
+            customerId,
+            email,
+            mobile: payment.customerMobile,
+            customerName: payment.customerName,
+            courseTitle: enrollment.course.title,
+            planName,
+          }),
+        ]);
       })
       .catch((error) => {
         this.logger.warn(
-          `Failed to queue notification for ${customerId}: ${(error as Error).message}`,
+          `Failed to queue purchase notifications for ${customerId}: ${(error as Error).message}`,
         );
       });
-  }
-
-  private async notifyPurchaseSuccess(customerId: string, enrollmentId: string) {
-    const enrollment = await this.prismaService.enrollment.findUnique({
-      where: { id: enrollmentId },
-      include: {
-        course: { select: { id: true, title: true } },
-        plan: { select: { id: true, planName: true } },
-      },
-    });
-
-    if (!enrollment) {
-      return;
-    }
-
-    this.notifyCustomer(
-      customerId,
-      NotificationType.PAYMENT,
-      'Payment successful',
-      `Your payment for "${enrollment.course.title}" (${enrollment.plan?.planName ?? 'selected plan'}) was successful.`,
-    );
-
-    this.notifyCustomer(
-      customerId,
-      NotificationType.ENROLLMENT,
-      'Enrollment confirmed',
-      `You are now enrolled in "${enrollment.course.title}". Access your course from the dashboard.`,
-    );
   }
 }

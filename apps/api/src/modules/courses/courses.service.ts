@@ -6,6 +6,7 @@ import {
 } from '@nestjs/common';
 import { CourseStatus, Prisma } from '@prisma/client';
 import { PrismaService } from '../../prisma/prisma.service';
+import { NotificationsService } from '../notifications/notifications.service';
 import { CreateCourseDto } from './dto/create-course.dto';
 import { UpdateCourseDto } from './dto/update-course.dto';
 
@@ -47,7 +48,10 @@ export type CourseListQuery = {
 export class CoursesService {
   private readonly logger = new Logger(CoursesService.name);
 
-  constructor(private prismaService: PrismaService) {}
+  constructor(
+    private prismaService: PrismaService,
+    private notificationsService: NotificationsService,
+  ) {}
 
   async findAll(query: CourseListQuery = {}) {
     const page = query.page && query.page > 0 ? query.page : 1;
@@ -335,15 +339,32 @@ export class CoursesService {
   }
 
   async publish(id: string) {
-    await this.ensureExists(id);
+    const existing = await this.ensureExists(id);
 
     const updated = await this.prismaService.course.update({
       where: { id },
       data: { status: CourseStatus.PUBLISHED },
     });
 
+    if (existing.status !== CourseStatus.PUBLISHED) {
+      this.safeDispatch(() =>
+        this.notificationsService.sendNewCourseLaunch({
+          courseTitle: updated.title,
+          courseSlug: updated.slug,
+        }),
+      );
+    }
+
     this.logger.log(`Course published: ${updated.title}`);
     return updated;
+  }
+
+  private safeDispatch(task: () => Promise<unknown>) {
+    task().catch((error) => {
+      this.logger.warn(
+        `Failed to queue new course notification: ${(error as Error).message}`,
+      );
+    });
   }
 
   async archive(id: string) {
