@@ -8,9 +8,11 @@ import {
   Body,
   HttpCode,
   HttpStatus,
+  Res,
 } from '@nestjs/common';
 import { ApiTags, ApiOperation, ApiResponse, ApiQuery, ApiBearerAuth } from '@nestjs/swagger';
 import { CertificateStatus } from '@prisma/client';
+import { Response } from 'express';
 import { CertificatesService } from './certificates.service';
 import { GenerateCertificateDto } from './dto/generate-certificate.dto';
 import { Roles } from '../../common/decorators/roles.decorator';
@@ -76,6 +78,36 @@ export class CertificatesController {
       id,
       user.role === Role.CUSTOMER ? user.id : undefined,
     );
+  }
+
+  @Roles(Role.ADMIN, Role.CUSTOMER)
+  @Get(':id/preview')
+  @HttpCode(HttpStatus.OK)
+  @ApiBearerAuth('JWT-auth')
+  @ApiOperation({
+    summary:
+      'Get certificate PDF preview rendered from the certificate template (admin: any, customer: own)',
+  })
+  @ApiResponse({ status: 200, description: 'Certificate PDF returned' })
+  @ApiResponse({ status: 404, description: 'Certificate not found' })
+  @ApiQuery({ name: 'download', required: false, type: String })
+  async preview(
+    @Param('id') id: string,
+    @CurrentUser() user: { id: string; role: Role },
+    @Res() res: Response,
+    @Query('download') download?: string,
+  ) {
+    const { buffer, filename } = await this.certificatesService.renderPdf(
+      id,
+      user.role === Role.CUSTOMER ? user.id : undefined,
+    );
+
+    res.set({
+      'Content-Type': 'application/pdf',
+      'Content-Disposition': `${download === '1' ? 'attachment' : 'inline'}; filename="${filename}"`,
+      'Content-Length': String(buffer.length),
+    });
+    res.send(buffer);
   }
 
   @Roles(Role.ADMIN, Role.CUSTOMER)

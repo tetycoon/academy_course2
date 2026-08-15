@@ -6,6 +6,7 @@ import { useToast } from '@/components/ui/Toast';
 import { useSendOtp } from '@/hooks/use-auth';
 import { useCustomerLogin } from '@/hooks/use-portal';
 import { useCustomerStore } from '@/store/customer-store';
+import { getApiError } from '@/lib/api-error';
 
 const RESEND_SECONDS = 30;
 
@@ -19,6 +20,7 @@ export default function PortalLogin() {
 
   const [email, setEmail] = useState('');
   const [otp, setOtp] = useState('');
+  const [otpStep, setOtpStep] = useState(false);
   const [countdown, setCountdown] = useState(0);
 
   const from = (location.state as { from?: { pathname?: string } } | null)
@@ -54,11 +56,14 @@ export default function PortalLogin() {
       { email },
       {
         onSuccess: () => {
+          setOtpStep(true);
           setCountdown(RESEND_SECONDS);
           toast.success(`OTP sent to ${email}`);
         },
-        onError: () => {
-          toast.error('Failed to send OTP. Please try again.');
+        onError: (error) => {
+          toast.error(
+            getApiError(error) ?? 'Failed to send OTP. Please try again.',
+          );
         },
       },
     );
@@ -78,16 +83,17 @@ export default function PortalLogin() {
           toast.success('Logged in successfully');
           navigate(from ?? '/portal', { replace: true });
         },
-        onError: () => {
+        onError: (error) => {
           toast.error(
-            'Invalid or expired OTP, or no account found for this email.',
+            getApiError(error) ??
+              'Invalid or expired OTP. Please try again.',
           );
         },
       },
     );
   };
 
-  const hasOtp = sendOtp.isSuccess || countdown > 0;
+  const hasOtp = otpStep;
 
   return (
     <>
@@ -153,6 +159,7 @@ export default function PortalLogin() {
                     type="button"
                     onClick={() => {
                       setOtp('');
+                      setOtpStep(false);
                       setCountdown(0);
                     }}
                     className="text-brand-600 hover:underline"

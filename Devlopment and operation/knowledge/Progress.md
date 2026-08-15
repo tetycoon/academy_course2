@@ -1,6 +1,6 @@
 # Project Progress
 
-> **Last Updated:** 9 August 2026  
+> **Last Updated:** 15 August 2026  
 > **Overall Progress:** 93% ██████████████████░░
 
 ---
@@ -125,7 +125,7 @@
 | Activity | Status | % |
 |----------|--------|---|
 | E2E Test Flows (Visitor → Certificate) | ✅ Completed — 4 e2e suites / 36 tests (auth, courses, payments, plans+customer data) | 100% |
-| Functional Testing (All Modules) | ✅ Completed — 16 suites / 234 unit tests; all 14 modules covered | 100% |
+| Functional Testing (All Modules) | ✅ Completed — 16 suites / 245 unit tests; all 14 modules covered; Session 14 CRUD audit 120/120 pass | 100% |
 | Security Testing (OWASP Top 10) | ✅ Completed — security-audit-report.md (A01–A10), OTP brute-force hardening (3 attempts / 5-min lock) | 100% |
 | Performance Testing (Load Test) | ✅ Completed — k6 scripts (course-list/detail, otp-send, soak) + performance-report.md | 100% |
 | Responsive Testing | 🔶 Partial — device matrix documented in UAT plan; manual pass pending | 50% |
@@ -144,6 +144,25 @@
 | 📋 Planned | Documented but not started |
 | ❌ Blocked | Waiting on dependency |
 
+## Known Issues & Fixes (15 Aug 2026)
+
+| Issue | Fix | Verified |
+|-------|-----|----------|
+| Payment: "Could not create the order" (placeholder Razorpay keys in `.env` → 500) | Dev/test payment mode in Razorpay service: mock orders/payments when keys are placeholders; `POST /payments/test-complete`; frontend Checkout renders `TestPaymentCard` when keyId is `rzp_test_dummy` | ✅ create-order → 200 `rzp_test_dummy`; test-complete → captured + enrollment |
+| OTP mail appeared to only work for free-enroll before login | Paid-checkout flow (`/auth/otp/send` → Mailhog → `/auth/otp/verify`) verified working for any email; combined with the payment + no-account fixes this is resolved | ✅ API verified |
+| PortalLogin: cannot change email at OTP step | `otpStep` state; "Change email" resets otp/countdown/step; real error messages via `lib/api-error.ts` | ✅ |
+| Every OTP login → "Invalid or expired OTP, or no account found for this email." | `verifyOtpAndLogin` now auto-creates the Customer on first successful OTP login (name from email) | ✅ fresh email login 200 |
+| Admin Add Course form hidden top & bottom | `ui/Modal.tsx` body now `max-h-[90vh] overflow-y-auto` | ✅ |
+| `antony_course_platform_test` DB was missing → e2e could not run | Created + `prisma migrate deploy` + seed; added `isTestMode` to Razorpay mocks | ✅ 237 unit + 36 e2e pass |
+| Public certificate verification missing — `/certificates/verify/:certId` page + `GET /api/certificates/verify/:certId` returned 404 (documented but never built) | New public `certificates-verify.controller.ts` (`@Public()`, separate controller to bypass class-level ADMIN role) + service `verify()`; new `CertificateVerify.tsx` page + route | ✅ 200 (valid:false for REVOKED) / 404 unknown |
+| Certificate email "Download" button linked to API base URL when no `certificateUrl` | `sendCertificate` builds `verifyUrl` (from `WEB_URL`); `certificate.html` renders verify button always, download only inside `{{#if certificateUrl}}`; WhatsApp template uses `{verifyUrl}` | ✅ Mailhog shows verify link, no broken download |
+| IN_APP notifications stuck PENDING forever | `createInApp` sets `status: SENT` + `sentAt` (EMAIL/WHATSAPP still PENDING until worker runs) | ✅ new refund notification = SENT |
+| `GET /api/recorded-videos/:id` documented but missing | Added controller route (`@Roles(CUSTOMER, ADMIN)` after `continue-watching`) + service `findOne()` with enrollment gate (admin/free skip) + watchProgress | ✅ enrolled 200 / paid 403 / free 200 / admin 200 / unknown 404 |
+| project.yml route doc mismatches (`/notifications/admin`, `/recorded-videos` admin paths, `/enroll/:courseId`) | Corrected docs to actual routes | ✅ |
+| "Your certificate is ready" notification repeated in portal | `generate()` no longer auto-dispatches the notification (admin "Send" is the single trigger); `send()` skips dispatch when already SENT; customer feed de-duplicates EMAIL+WHATSAPP same-event twins (`dedupeNotificationFeed`) | ✅ 6 rows → 2 in portal; re-send creates no new rows |
+| Full CRUD audit (Session 14) | 120-assertion live-API audit of every module (create/list/get/update/delete + publish/archive/assign/send/refund/generate/revoke/verify + guards/scoping/integrity). **No app bugs found — 120/120 PASS.** All early failures were test-script path/data errors; verified legitimate guards: plan delete blocked by enrollments (400) + payments (FK Restrict), category delete blocked with courses (409), course soft-delete hides from admin+public, cert re-send idempotent, refund-twice 400 | ✅ 120/120; dev DB seed restored + cert CERT-WULM-Z1DC-JRT6 recreated |
+| Certificates had no design (only manual external PDF URL upload) | Session 15: sample certificate design for all courses — A4-landscape HTML template (`templates/certificate/certificate.html`), `CertificateRenderService` (puppeteer-core + system Edge/Chrome), `GET /api/certificates/:id/preview` (inline PDF, `?download=1` attachment), revoked certs render a VOID stamp; portal cards show the real certificate preview + always-available Download; admin gets a Preview button. `puppeteer-core` v25 ESM-only → pinned to v22 (CJS) | ✅ 249 unit tests; live preview 200 valid A4-landscape PDF; customer own 200 / other 404 / anon 401 |
+
 ## Quick Stats
 
 | Metric | Value |
@@ -159,3 +178,5 @@
 | **Frontend Pages Specified** | ~25 |
 | **Email Templates Specified** | 9 |
 | **WhatsApp Templates Specified** | 8 |
+| **Unit Tests** | 249 |
+| **E2E Tests** | 36 |

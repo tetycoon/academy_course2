@@ -130,7 +130,10 @@ export function EnrollOtpModal({
             <div className="flex items-center justify-between text-sm">
               <button
                 type="button"
-                onClick={() => setStep('email')}
+                onClick={() => {
+                  setOtp('');
+                  setStep('email');
+                }}
                 className="text-brand-600 hover:underline"
               >
                 Change email

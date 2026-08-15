@@ -28,6 +28,13 @@ export function useVerifyPayment() {
   });
 }
 
+export function useCompleteTestPayment() {
+  return useMutation({
+    mutationFn: (input: { razorpayOrderId: string }) =>
+      httpPost<VerifyPaymentResult>('/payments/test-complete', input),
+  });
+}
+
 export function useCheckoutOtpVerify() {
   return useMutation({
     mutationFn: (input: { email: string; otp: string }) =>

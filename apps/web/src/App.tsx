@@ -15,6 +15,7 @@ const Checkout = lazy(() => import('@/pages/Checkout'));
 const PaymentSuccess = lazy(() => import('@/pages/payment/PaymentSuccess'));
 const PaymentFailed = lazy(() => import('@/pages/payment/PaymentFailed'));
 const PaymentCancelled = lazy(() => import('@/pages/payment/PaymentCancelled'));
+const CertificateVerify = lazy(() => import('@/pages/CertificateVerify'));
 const Login = lazy(() => import('@/pages/Login'));
 const PortalLogin = lazy(() => import('@/pages/PortalLogin'));
 const PortalDashboard = lazy(() => import('@/pages/portal/PortalDashboard'));
@@ -51,6 +52,7 @@ function App() {
           <Route path="payment/success" element={<PaymentSuccess />} />
           <Route path="payment/failed" element={<PaymentFailed />} />
           <Route path="payment/cancelled" element={<PaymentCancelled />} />
+          <Route path="certificates/verify/:certId" element={<CertificateVerify />} />
           <Route path="login" element={<Login />} />
           <Route path="portal/login" element={<PortalLogin />} />
 

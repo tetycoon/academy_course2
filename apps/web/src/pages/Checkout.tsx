@@ -4,6 +4,7 @@ import { useCourseBySlug } from '@/hooks/use-courses';
 import { useSendOtp } from '@/hooks/use-auth';
 import {
   useCheckoutOtpVerify,
+  useCompleteTestPayment,
   useCreateOrder,
   useVerifyPayment,
 } from '@/hooks/use-checkout';
@@ -13,9 +14,12 @@ import { Price } from '@/components/ui/Price';
 import { Seo } from '@/components/ui/Seo';
 import { Skeleton } from '@/components/ui/Skeleton';
 import { loadRazorpayScript, openRazorpay } from '@/lib/razorpay';
-import type { CourseDetail } from '@/types';
+import { getApiError } from '@/lib/api-error';
+import type { CourseDetail, CreateOrderResult } from '@/types';
 
 type Step = 'email' | 'otp' | 'details' | 'payment';
+
+const TEST_KEY_ID = 'rzp_test_dummy';
 
 export default function Checkout() {
   const { slug } = useParams<{ slug: string }>();
@@ -37,11 +41,13 @@ export default function Checkout() {
   const [selectedPlanId, setSelectedPlanId] = useState('');
   const [orderError, setOrderError] = useState<string | null>(null);
   const [isProcessing, setIsProcessing] = useState(false);
+  const [testOrder, setTestOrder] = useState<CreateOrderResult | null>(null);
 
   const sendOtp = useSendOtp();
   const verifyOtp = useCheckoutOtpVerify();
   const createOrder = useCreateOrder();
   const verifyPayment = useVerifyPayment();
+  const completeTestPayment = useCompleteTestPayment();
 
   const selectedPlan = useMemo(
     () => course?.plans.find((plan) => plan.id === selectedPlanId) ?? null,
@@ -98,8 +104,15 @@ export default function Checkout() {
     sendOtp.mutate(
       { email },
       {
-        onSuccess: () => setStep('otp'),
-        onError: () => setOrderError('Could not send OTP. Please check your email.'),
+        onSuccess: () => {
+          setOtp('');
+          setOrderError(null);
+          setStep('otp');
+        },
+        onError: (error) =>
+          setOrderError(
+            getApiError(error) ?? 'Could not send OTP. Please check your email.',
+          ),
       },
     );
   };
@@ -113,7 +126,10 @@ export default function Checkout() {
           setCustomerExists(data.customerExists);
           setStep('details');
         },
-        onError: () => setOrderError('Invalid or expired OTP. Please try again.'),
+        onError: (error) =>
+          setOrderError(
+            getApiError(error) ?? 'Invalid or expired OTP. Please try again.',
+          ),
       },
     );
   };
@@ -143,6 +159,11 @@ export default function Checkout() {
       },
       {
         onSuccess: async (order) => {
+          if (order.keyId === TEST_KEY_ID) {
+            setTestOrder(order);
+            return;
+          }
+
           try {
             await loadRazorpayScript();
           } catch {
@@ -194,9 +215,42 @@ export default function Checkout() {
             setOrderError('Payment gateway is not available. Please try again.');
           }
         },
-        onError: () => setOrderError('Could not create the order. Please try again.'),
+        onError: (error) =>
+          setOrderError(
+            getApiError(error) ?? 'Could not create the order. Please try again.',
+          ),
       },
     );
+  };
+
+  const handleTestSuccess = () => {
+    if (!testOrder) {
+      return;
+    }
+    setIsProcessing(true);
+    setOrderError(null);
+    completeTestPayment.mutate(
+      { razorpayOrderId: testOrder.orderId },
+      {
+        onSuccess: (result) => {
+          navigate(`/payment/success?enrollmentId=${result.enrollmentId ?? ''}`, {
+            state: {
+              courseTitle: course.title,
+              amount: testOrder.amount,
+              orderId: testOrder.orderId,
+            },
+          });
+        },
+        onError: () => {
+          setIsProcessing(false);
+          setOrderError('Simulated payment failed. Please try again.');
+        },
+      },
+    );
+  };
+
+  const handleTestFailure = () => {
+    navigate('/payment/failed');
   };
 
   return (
@@ -274,7 +328,11 @@ export default function Checkout() {
                 <div className="flex items-center justify-between text-sm">
                   <button
                     type="button"
-                    onClick={() => setStep('email')}
+                    onClick={() => {
+                      setOtp('');
+                      setOrderError(null);
+                      setStep('email');
+                    }}
                     className="text-brand-600 hover:underline"
                   >
                     Change email
@@ -374,7 +432,7 @@ export default function Checkout() {
             </CheckoutCard>
           )}
 
-          {step === 'payment' && (
+          {step === 'payment' && !testOrder && (
             <PlanSelector
               course={course}
               selectedPlanId={selectedPlanId}
@@ -382,6 +440,15 @@ export default function Checkout() {
               onPay={handlePayNow}
               isCreating={createOrder.isPending}
               disabled={isProcessing}
+            />
+          )}
+
+          {step === 'payment' && testOrder && (
+            <TestPaymentCard
+              order={testOrder}
+              isProcessing={isProcessing}
+              onSuccess={handleTestSuccess}
+              onFailure={handleTestFailure}
             />
           )}
         </div>
@@ -533,6 +600,49 @@ function PlanSelector({
       >
         {isCreating ? 'Creating order...' : `Pay ${selectedPlanId ? '' : '— select a plan first'}`}
       </button>
+    </CheckoutCard>
+  );
+}
+
+function TestPaymentCard({
+  order,
+  isProcessing,
+  onSuccess,
+  onFailure,
+}: {
+  order: CreateOrderResult;
+  isProcessing: boolean;
+  onSuccess: () => void;
+  onFailure: () => void;
+}) {
+  return (
+    <CheckoutCard title="Test payment">
+      <p className="mb-4 rounded-xl border border-amber-200 bg-amber-50 px-4 py-3 text-sm text-amber-800">
+        This installation is running with placeholder Razorpay keys, so the real
+        payment gateway is disabled. Use the buttons below to simulate a payment
+        result and complete the order locally.
+      </p>
+      <div className="space-y-3">
+        <button
+          type="button"
+          onClick={onSuccess}
+          disabled={isProcessing}
+          className="btn w-full bg-emerald-600 py-2.5 text-sm font-semibold text-white transition-colors hover:bg-emerald-700 disabled:opacity-50"
+        >
+          {isProcessing ? 'Completing…' : 'Simulate Successful Payment'}
+        </button>
+        <button
+          type="button"
+          onClick={onFailure}
+          disabled={isProcessing}
+          className="btn w-full border border-slate-300 py-2.5 text-sm font-semibold text-slate-700 hover:bg-slate-50 disabled:opacity-50"
+        >
+          Simulate Failed Payment
+        </button>
+      </div>
+      <p className="mt-4 text-xs text-slate-500">
+        Order reference: <span className="font-mono">{order.orderId}</span>
+      </p>
     </CheckoutCard>
   );
 }

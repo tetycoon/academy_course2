@@ -398,6 +398,16 @@ export interface GenerateCertificateInput {
   certificateUrl?: string;
 }
 
+export interface CertificateVerifyResult {
+  valid: boolean;
+  certificateId: string;
+  status: CertificateStatusType;
+  issuedAt: string;
+  customerName: string;
+  courseTitle: string;
+  certificateUrl: string | null;
+}
+
 export interface NotificationListItem {
   id: string;
   type: NotificationTypeType;

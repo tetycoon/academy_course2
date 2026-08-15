@@ -56,6 +56,7 @@ const mockRazorpayService = {
   createRefund: jest.fn(),
   validateWebhookSignature: jest.fn(),
   getKeyId: jest.fn(),
+  isTestMode: jest.fn(() => false),
 };
 
 const mockConfigService = {

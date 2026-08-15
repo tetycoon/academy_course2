@@ -22,6 +22,7 @@ import { PaymentStatus } from '@prisma/client';
 import { PaymentsService } from './payments.service';
 import { CreateOrderDto } from './dto/create-order.dto';
 import { VerifyPaymentDto } from './dto/verify-payment.dto';
+import { CompleteTestPaymentDto } from './dto/complete-test-payment.dto';
 import { Roles } from '../../common/decorators/roles.decorator';
 import { Public } from '../../common/decorators/public.decorator';
 import { CurrentUser } from '../../common/decorators/current-user.decorator';
@@ -51,6 +52,19 @@ export class PaymentsController {
   @ApiResponse({ status: 400, description: 'Invalid payment signature' })
   verifyPayment(@Body() dto: VerifyPaymentDto) {
     return this.paymentsService.verifyPayment(dto);
+  }
+
+  @Public()
+  @Post('test-complete')
+  @HttpCode(HttpStatus.OK)
+  @ApiOperation({
+    summary:
+      '[DEV/TEST MODE ONLY] Complete a simulated payment (disabled with real Razorpay keys)',
+  })
+  @ApiResponse({ status: 200, description: 'Payment captured' })
+  @ApiResponse({ status: 401, description: 'Disabled outside test mode' })
+  completeTestPayment(@Body() dto: CompleteTestPaymentDto) {
+    return this.paymentsService.completeTestPayment(dto);
   }
 
   @Public()

@@ -200,6 +200,44 @@ export class RecordedVideosService {
     return { data, meta: { total: data.length } };
   }
 
+  async findOne(id: string, customerId: string, isAdmin = false) {
+    const video = await this.prismaService.recordedVideo.findUnique({
+      where: { id },
+      include: {
+        course: { select: { id: true, title: true, slug: true, banner: true } },
+      },
+    });
+
+    if (!video) {
+      throw new NotFoundException('Recorded video not found');
+    }
+
+    if (!isAdmin && !video.isFree) {
+      await this.enrollmentAccessService.assertEnrolled(
+        customerId,
+        video.courseId,
+      );
+    }
+
+    let watchProgress = null;
+
+    if (!isAdmin) {
+      const progress = await this.prismaService.watchProgress.findUnique({
+        where: { customerId_videoId: { customerId, videoId: id } },
+      });
+
+      watchProgress = progress
+        ? {
+            secondsWatched: progress.secondsWatched,
+            completed: progress.completed,
+            lastWatchedAt: progress.lastWatchedAt,
+          }
+        : null;
+    }
+
+    return { ...video, watchProgress };
+  }
+
   async update(id: string, dto: UpdateRecordedVideoDto) {
     await this.ensureExists(id);
 

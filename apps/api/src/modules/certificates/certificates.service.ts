@@ -5,10 +5,18 @@ import {
   BadRequestException,
   Logger,
 } from '@nestjs/common';
+import { ConfigService } from '@nestjs/config';
 import { CertificateStatus, EnrollmentStatus, Prisma } from '@prisma/client';
 import { PrismaService } from '../../prisma/prisma.service';
 import { NotificationsService } from '../notifications/notifications.service';
 import { GenerateCertificateDto } from './dto/generate-certificate.dto';
+import {
+  CertificatePdfVariables,
+  CertificateRenderService,
+  RenderedCertificate,
+} from './certificate-render.service';
+
+const APP_NAME = 'Antony Online Courses';
 
 export type CertificateListQuery = {
   page?: number;
@@ -18,6 +26,10 @@ export type CertificateListQuery = {
   courseId?: string;
 };
 
+type CertificateWithRelations = Awaited<
+  ReturnType<CertificatesService['findOne']>
+>;
+
 @Injectable()
 export class CertificatesService {
   private readonly logger = new Logger(CertificatesService.name);
@@ -25,6 +37,8 @@ export class CertificatesService {
   constructor(
     private prismaService: PrismaService,
     private notificationsService: NotificationsService,
+    private renderService: CertificateRenderService,
+    private configService: ConfigService,
   ) {}
 
   async generate(dto: GenerateCertificateDto) {
@@ -90,18 +104,6 @@ export class CertificatesService {
       },
     });
 
-    this.safeDispatch(() =>
-      this.notificationsService.sendCertificate({
-        customerId: certificate.customer.id,
-        email: certificate.customer.email,
-        mobile: certificate.customer.mobile,
-        customerName: certificate.customer.name,
-        courseTitle: certificate.course.title,
-        certificateId: certificate.certificateId,
-        certificateUrl: certificate.certificateUrl,
-      }),
-    );
-
     this.logger.log(`Certificate generated: ${certificate.certificateId}`);
     return certificate;
   }
@@ -166,6 +168,30 @@ export class CertificatesService {
     };
   }
 
+  async verify(certificateId: string) {
+    const certificate = await this.prismaService.certificate.findUnique({
+      where: { certificateId },
+      include: {
+        customer: { select: { name: true } },
+        course: { select: { title: true } },
+      },
+    });
+
+    if (!certificate) {
+      throw new NotFoundException('Certificate not found');
+    }
+
+    return {
+      valid: certificate.status !== CertificateStatus.REVOKED,
+      certificateId: certificate.certificateId,
+      status: certificate.status,
+      issuedAt: certificate.issuedAt,
+      customerName: certificate.customer.name,
+      courseTitle: certificate.course.title,
+      certificateUrl: certificate.certificateUrl,
+    };
+  }
+
   async findOne(id: string, customerId?: string) {
     const certificate = await this.prismaService.certificate.findFirst({
       where: { id, ...(customerId ? { customerId } : {}) },
@@ -200,8 +226,63 @@ export class CertificatesService {
     };
   }
 
+  async renderPdf(id: string, customerId?: string): Promise<RenderedCertificate> {
+    const certificate = await this.findOne(id, customerId);
+    const buffer = await this.renderService.renderPdf(
+      this.buildPdfVariables(certificate),
+    );
+
+    return {
+      buffer,
+      filename: `${certificate.certificateId}.pdf`,
+      contentType: 'application/pdf',
+    };
+  }
+
+  async renderHtml(id: string, customerId?: string): Promise<string> {
+    const certificate = await this.findOne(id, customerId);
+    return this.renderService.renderHtml(this.buildPdfVariables(certificate));
+  }
+
+  private buildPdfVariables(
+    certificate: CertificateWithRelations,
+  ): CertificatePdfVariables {
+    const webUrl = this.configService.get<string>(
+      'WEB_URL',
+      'http://localhost:3000',
+    );
+    const issuerName = this.configService.get<string>(
+      'CERTIFICATE_ISSUER_NAME',
+      'Antony Courses',
+    );
+    const issuerTitle = this.configService.get<string>(
+      'CERTIFICATE_ISSUER_TITLE',
+      'Course Director',
+    );
+
+    return {
+      studentName: certificate.customer.name,
+      courseTitle: certificate.course.title,
+      certificateId: certificate.certificateId,
+      issuedAt: new Intl.DateTimeFormat('en-GB', {
+        day: 'numeric',
+        month: 'long',
+        year: 'numeric',
+      }).format(certificate.issuedAt),
+      issuerName,
+      issuerTitle,
+      authorizedBy: issuerName,
+      verifyUrl: `${webUrl}/certificates/verify/${certificate.certificateId}`,
+      appName: APP_NAME,
+      year: certificate.issuedAt.getFullYear(),
+      revoked: certificate.status === CertificateStatus.REVOKED,
+    };
+  }
+
   async send(id: string) {
     const certificate = await this.ensureExists(id);
+
+    const alreadySent = certificate.status === CertificateStatus.SENT;
 
     const updated = await this.prismaService.certificate.update({
       where: { id },
@@ -211,6 +292,13 @@ export class CertificatesService {
         course: { select: { id: true, title: true } },
       },
     });
+
+    if (alreadySent) {
+      this.logger.log(
+        `Certificate already sent, skipping notification: ${certificate.certificateId}`,
+      );
+      return updated;
+    }
 
     this.safeDispatch(() =>
       this.notificationsService.sendCertificate({

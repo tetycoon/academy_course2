@@ -291,6 +291,24 @@ describe('NotificationsService', () => {
         }),
       );
     });
+
+    it('should collapse same-event email/whatsapp rows for the customer feed', async () => {
+      const createdAt = new Date('2026-08-15T13:39:00.000Z');
+      prisma.notification.findMany.mockResolvedValue([
+        { id: 'n1', type: NotificationType.CERTIFICATE, title: 'Your certificate is ready', message: 'msg', channel: NotificationChannel.EMAIL, createdAt },
+        { id: 'n2', type: NotificationType.CERTIFICATE, title: 'Your certificate is ready', message: 'msg', channel: NotificationChannel.WHATSAPP, createdAt: new Date('2026-08-15T13:39:00.200Z') },
+        { id: 'n3', type: NotificationType.ENROLLMENT, title: 'Enrollment confirmed', message: 'other', channel: NotificationChannel.EMAIL, createdAt: new Date('2026-08-15T12:00:00.000Z') },
+      ]);
+      prisma.notification.count.mockResolvedValue(3);
+
+      const result = await service.findAll({}, 'customer-1');
+
+      expect(result.data.map((row) => (row as { id: string }).id)).toEqual([
+        'n1',
+        'n3',
+      ]);
+      expect(result.meta.total).toBe(3);
+    });
   });
 
   describe('resend', () => {

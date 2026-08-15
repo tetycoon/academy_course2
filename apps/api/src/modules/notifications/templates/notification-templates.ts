@@ -44,7 +44,7 @@ export const WHATSAPP_TEMPLATES: Record<WhatsappTemplateName, string> = {
   'course-completed':
     'Congratulations! You have completed {courseTitle}. Your certificate is on its way. {appName}',
   certificate:
-    'Your certificate {certificateId} for {courseTitle} is ready. Download it here: {certificateUrl}',
+    'Your certificate {certificateId} for {courseTitle} is ready. Verify it here: {verifyUrl}',
   'new-course':
     'New course alert: {courseTitle} is now live. Explore it here: {courseUrl}',
 };

@@ -50,10 +50,10 @@ export function Modal({
       <div
         role="dialog"
         aria-modal="true"
-        className={`relative w-full ${maxWidth} rounded-2xl bg-white shadow-2xl`}
+        className={`relative flex max-h-[90vh] w-full flex-col overflow-hidden rounded-2xl bg-white shadow-2xl ${maxWidth}`}
       >
         {title && (
-          <div className="flex items-center justify-between border-b border-slate-100 px-6 py-4">
+          <div className="flex shrink-0 items-center justify-between border-b border-slate-100 px-6 py-4">
             <h2 className="text-lg font-semibold text-slate-900">{title}</h2>
             <button
               type="button"
@@ -77,7 +77,7 @@ export function Modal({
             </button>
           </div>
         )}
-        <div className="px-6 py-5">{children}</div>
+        <div className="overflow-y-auto px-6 py-5">{children}</div>
       </div>
     </div>
   );

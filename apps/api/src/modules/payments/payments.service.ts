@@ -14,7 +14,7 @@ import {
   Prisma,
 } from '@prisma/client';
 import { PrismaService } from '../../prisma/prisma.service';
-import { RazorpayService } from './razorpay.service';
+import { RazorpayService, TEST_KEY_SECRET } from './razorpay.service';
 import { NotificationsService } from '../notifications/notifications.service';
 import { CreateOrderDto } from './dto/create-order.dto';
 import { VerifyPaymentDto } from './dto/verify-payment.dto';
@@ -61,11 +61,21 @@ export class PaymentsService {
 
     const amountInPaise = Math.round(Number(plan.price) * 100);
 
-    const razorpayOrder = await this.razorpayService.createOrder({
-      amount: amountInPaise,
-      currency: 'INR',
-      receipt: `rcpt_${Date.now()}`,
-    });
+    let razorpayOrder: { id: string };
+    try {
+      razorpayOrder = await this.razorpayService.createOrder({
+        amount: amountInPaise,
+        currency: 'INR',
+        receipt: `rcpt_${Date.now()}`,
+      });
+    } catch (error) {
+      this.logger.error(
+        `Failed to create Razorpay order: ${(error as Error).message}`,
+      );
+      throw new BadRequestException(
+        `Could not create the order: ${(error as Error).message}`,
+      );
+    }
 
     await this.prismaService.payment.create({
       data: {
@@ -119,6 +129,41 @@ export class PaymentsService {
       throw new BadRequestException('Invalid payment signature');
     }
 
+    const result = await this.capturePayment(payment, dto.razorpayPaymentId);
+
+    return result;
+  }
+
+  async completeTestPayment(dto: { razorpayOrderId: string }) {
+    if (!this.razorpayService.isTestMode()) {
+      throw new UnauthorizedException('Test payment endpoint is disabled');
+    }
+
+    const payment = await this.prismaService.payment.findUnique({
+      where: { razorpayOrderId: dto.razorpayOrderId },
+    });
+
+    if (!payment) {
+      throw new NotFoundException('Order not found');
+    }
+
+    this.logger.log(
+      `[TEST MODE] Completing simulated payment for order ${dto.razorpayOrderId}`,
+    );
+
+    return this.capturePayment(payment, `pay_test_${Date.now()}`);
+  }
+
+  private async capturePayment(
+    payment: {
+      id: string;
+      status: PaymentStatus;
+      customerName: string;
+      customerEmail: string;
+      customerMobile?: string | null;
+    },
+    razorpayPaymentId: string,
+  ) {
     const result = await this.prismaService.$transaction(async (tx) => {
       const fresh = await tx.payment.findUnique({ where: { id: payment.id } });
 
@@ -134,7 +179,7 @@ export class PaymentsService {
         throw new BadRequestException('Payment was already marked as failed');
       }
 
-      return this.captureAndEnroll(tx, fresh, dto.razorpayPaymentId);
+      return this.captureAndEnroll(tx, fresh, razorpayPaymentId);
     });
 
     if (result.customer && result.enrollmentId) {
@@ -600,10 +645,12 @@ export class PaymentsService {
   }
 
   private buildSignature(orderId: string, paymentId: string): string {
-    const secret = this.configService.get<string>(
-      'RAZORPAY_KEY_SECRET',
-      'dev-razorpay-secret',
-    );
+    const secret = this.razorpayService.isTestMode()
+      ? TEST_KEY_SECRET
+      : this.configService.get<string>(
+          'RAZORPAY_KEY_SECRET',
+          'dev-razorpay-secret',
+        );
 
     return createHmac('sha256', secret)
       .update(`${orderId}|${paymentId}`)

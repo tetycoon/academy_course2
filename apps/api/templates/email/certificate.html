@@ -3,4 +3,10 @@
 <p>
   <strong>Certificate ID:</strong> {{certificateId}}<br />
 </p>
-<p><a class="btn" href="{{certificateUrl}}">Download your certificate</a></p>
+<p><a class="btn" href="{{verifyUrl}}">Verify your certificate</a></p>
+{{#if certificateUrl}}
+<p class="muted">
+  You can also download it directly:
+  <a href="{{certificateUrl}}">Download certificate PDF</a>
+</p>
+{{/if}}

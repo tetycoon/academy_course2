@@ -6,6 +6,7 @@ import {
 } from '@nestjs/common';
 import { ConfigService } from '@nestjs/config';
 import {
+  Notification,
   NotificationChannel,
   NotificationStatus,
   NotificationType,
@@ -213,8 +214,10 @@ export class NotificationsService {
       this.prismaService.notification.count({ where }),
     ]);
 
+    const deduped = customerId ? this.dedupeNotificationFeed(data) : data;
+
     return {
-      data,
+      data: deduped,
       meta: {
         total,
         page,
@@ -222,6 +225,28 @@ export class NotificationsService {
         pageCount: Math.ceil(total / pageSize),
       },
     };
+  }
+
+  private dedupeNotificationFeed(
+    items: Array<Notification & { customer?: unknown }>,
+  ): Array<Notification & { customer?: unknown }> {
+    const seen = new Set<string>();
+
+    return items.filter((item) => {
+      const key = [
+        item.type,
+        item.title,
+        item.message ?? '',
+        new Date(item.createdAt).toISOString().slice(0, 16),
+      ].join('|');
+
+      if (seen.has(key)) {
+        return false;
+      }
+
+      seen.add(key);
+      return true;
+    });
   }
 
   async markRead(id: string, customerId: string) {
@@ -496,11 +521,17 @@ export class NotificationsService {
     certificateId: string;
     certificateUrl?: string | null;
   }) {
+    const verifyUrl = `${this.configService.get<string>(
+      'WEB_URL',
+      'http://localhost:3000',
+    )}/certificates/verify/${input.certificateId}`;
+
     const variables = {
       customerName: input.customerName,
       courseTitle: input.courseTitle,
       certificateId: input.certificateId,
-      certificateUrl: input.certificateUrl ?? this.configService.get<string>('API_URL', 'http://localhost:4000'),
+      certificateUrl: input.certificateUrl ?? '',
+      verifyUrl,
       appName: APP_NAME,
     };
 
@@ -695,6 +726,8 @@ export class NotificationsService {
     await this.createDispatchRecord({
       ...input,
       channel: NotificationChannel.IN_APP,
+      status: NotificationStatus.SENT,
+      sentAt: new Date(),
     });
   }
 
@@ -705,6 +738,8 @@ export class NotificationsService {
     title: string;
     message?: string;
     metadata?: Record<string, unknown>;
+    status?: NotificationStatus;
+    sentAt?: Date;
   }) {
     const record = await this.prismaService.notification.create({
       data: {
@@ -713,7 +748,8 @@ export class NotificationsService {
         channel: input.channel,
         title: input.title,
         message: input.message ?? null,
-        status: NotificationStatus.PENDING,
+        status: input.status ?? NotificationStatus.PENDING,
+        sentAt: input.sentAt,
         metadata: input.metadata as Prisma.InputJsonValue,
       },
     });

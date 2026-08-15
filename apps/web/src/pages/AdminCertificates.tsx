@@ -8,6 +8,7 @@ import { StatusBadge } from '@/components/admin/StatusBadge';
 import { Modal } from '@/components/ui/Modal';
 import { Skeleton } from '@/components/ui/Skeleton';
 import { useToast } from '@/components/ui/Toast';
+import { api } from '@/lib/axios';
 import {
   useAdminCertificates,
   useAdminCertificateMutations,
@@ -18,6 +19,55 @@ import { formatDate } from '@/lib/format';
 import type { CertificateStatusType } from '@/types';
 
 const PAGE_SIZE = 10;
+
+function CertificatePreviewLink({ certificateId }: { certificateId: string }) {
+  const [objectUrl, setObjectUrl] = useState<string | null>(null);
+  const [pending, setPending] = useState(false);
+
+  useEffect(
+    () => () => {
+      if (objectUrl) {
+        URL.revokeObjectURL(objectUrl);
+      }
+    },
+    [objectUrl],
+  );
+
+  const openPreview = async () => {
+    if (objectUrl) {
+      window.open(objectUrl, '_blank');
+      return;
+    }
+    if (pending) {
+      return;
+    }
+    setPending(true);
+    try {
+      const data = (await api.get(`/certificates/${certificateId}/preview`, {
+        responseType: 'arraybuffer',
+      })) as unknown as ArrayBuffer;
+      const url = URL.createObjectURL(
+        new Blob([data], { type: 'application/pdf' }),
+      );
+      setObjectUrl(url);
+      window.open(url, '_blank');
+    } catch {
+      window.alert('Failed to load certificate preview');
+    } finally {
+      setPending(false);
+    }
+  };
+
+  return (
+    <button
+      type="button"
+      onClick={openPreview}
+      className="text-xs font-medium text-brand-600 hover:underline disabled:opacity-50"
+    >
+      {pending ? 'Preparing…' : 'Preview'}
+    </button>
+  );
+}
 
 const STATUS_OPTIONS: { value: '' | CertificateStatusType; label: string }[] = [
   { value: '', label: 'All statuses' },
@@ -126,16 +176,19 @@ export default function AdminCertificates() {
                       <p className="font-mono text-xs font-medium text-slate-900">
                         {certificate.certificateId}
                       </p>
-                      {certificate.certificateUrl && (
-                        <a
-                          href={certificate.certificateUrl}
-                          target="_blank"
-                          rel="noreferrer"
-                          className="text-xs text-brand-600 hover:underline"
-                        >
-                          Open
-                        </a>
-                      )}
+                      <div className="mt-1 flex items-center gap-3">
+                        <CertificatePreviewLink certificateId={certificate.id} />
+                        {certificate.certificateUrl && (
+                          <a
+                            href={certificate.certificateUrl}
+                            target="_blank"
+                            rel="noreferrer"
+                            className="text-xs text-brand-600 hover:underline"
+                          >
+                            Original
+                          </a>
+                        )}
+                      </div>
                     </td>
                     <td className="px-5 py-4">
                       <p className="font-medium text-slate-900">

@@ -2,6 +2,207 @@
 
 ---
 
+## Session 15 — 15 August 2026 (Sample certificate design — full integration: template + API + PDF)
+
+### Focus
+User asked for a sample certificate design in the certificate module usable for ALL courses. Chose full integration: a rendered certificate template served as PDF by the API, with preview wired into the portal and admin. (Previously certificates had no design at all — admin pasted an external PDF URL.)
+
+### What was built
+1. **Certificate HTML template** — `apps/api/templates/certificate/certificate.html`: A4 landscape, indigo (#4f46e5) + gold (#c9a227) theme matching the brand, double border with corner ornaments, "A" emblem + brand name/tagline, "CERTIFICATE OF COMPLETION", student name, gold SVG flourish, course title, meta row (Certificate ID + Date of Issue), two signature blocks (issuer + authorized signatory) and a gold VERIFIED seal with the public verify URL; `{{#if revoked}}` renders a red diagonal VOID stamp. Handlebars vars: studentName, courseTitle, certificateId, issuedAt, issuerName, issuerTitle, authorizedBy, verifyUrl, appName, year, revoked.
+2. **CertificateRenderService** (`certificate-render.service.ts`) — `puppeteer-core@22` + system browser (auto-detects Edge x86/x64 + Chrome x86/x64 on Windows and common Linux/macOS paths, or `CERTIFICATE_PDF_BROWSER_PATH`); `renderHtml()` + `renderPdf()` (A4 landscape, printBackground, preferCSSPageSize).
+3. **Service** — `CertificatesService.renderPdf(id, customerId?)` / `renderHtml(id, customerId?)`; variables built from cert + customer + course, issuer from `CERTIFICATE_ISSUER_NAME`/`CERTIFICATE_ISSUER_TITLE`, verify URL from `WEB_URL`, `revoked` from status.
+4. **Endpoint** — `GET /api/certificates/:id/preview` (ADMIN + CUSTOMER scoped, streams `application/pdf` inline via `@Res()`; `?download=1` → attachment `CERT-XXXX-XXXX-XXXX.pdf`).
+5. **Frontend** — Portal "My Certificates": each card now shows the real rendered certificate in an iframe (blob fetched with customer JWT) + always-available Download PDF (rendered PDF, no longer needs a manual `certificateUrl`). Admin Certificates: "Preview" button (fetch-on-click → opens PDF in new tab), "Original" link kept when an uploaded URL exists.
+6. **Env docs** — `.env.production.example`: `WEB_URL`, `CERTIFICATE_ISSUER_NAME`, `CERTIFICATE_ISSUER_TITLE`, `CERTIFICATE_PDF_BROWSER_PATH`.
+
+### Key learning
+`puppeteer-core` v25+ is ESM-only — broke the CommonJS NestJS build and Jest. Pinned to `puppeteer-core@^22.15.0` (CJS). Also: the global axios response interceptor already unwraps `{success,data}` so blob/arraybuffer responses resolve to the raw `ArrayBuffer` (not `AxiosResponse`) — cast `as unknown as ArrayBuffer`.
+
+### Verified
+API + web build green, lint clean, **249 unit tests pass** (4 new `renderPdf` tests incl. revoked flag + html preview). Live: admin `GET /certificates/:id/preview` → 200 `application/pdf` valid `%PDF` A4 landscape (MediaBox 841.92×594.96pt); `?download=1` → `Content-Disposition: attachment; filename="CERT-WULM-Z1DC-JRT6.pdf"`; customer own cert → 200, other customer's → 404, anonymous → 401.
+
+### Files Created
+- `apps/api/templates/certificate/certificate.html`
+- `apps/api/src/modules/certificates/certificate-render.service.ts`
+- `apps/web/src/hooks/use-certificate-pdf.ts`
+
+### Files Modified
+- `apps/api/src/modules/certificates/certificates.service.ts` (+renderPdf/renderHtml/buildPdfVariables, 2 new DI deps)
+- `apps/api/src/modules/certificates/certificates.controller.ts` (+GET `:id/preview`)
+- `apps/api/src/modules/certificates/certificates.module.ts` (+CertificateRenderService provider)
+- `apps/api/src/modules/certificates/certificates.service.spec.ts` (+render mocks, 4 tests)
+- `apps/api/package.json` (+puppeteer-core@^22.15.0)
+- `apps/web/src/pages/portal/PortalCertificates.tsx` (preview iframe + download)
+- `apps/web/src/pages/AdminCertificates.tsx` (+Preview button)
+- `.env.production.example` (+certificate env vars)
+- `Devlopment and operation/knowledge/Session.md`, `Progress.md`, `project.yml`
+
+---
+
+## Session 14 — 15 August 2026 (Full CRUD operation audit — all modules)
+
+### Focus
+User requested a check that every CRUD operation works properly, with any mistakes found and fixed. Built a comprehensive PowerShell test script that exercised every module over the live API (:4000) as both admin and customer — 120 assertions covering create / list / get / update / delete / publish / archive / assign / send / refund / generate / revoke / verify for all 14 modules plus auth guards, customer scoping, and data-integrity guards.
+
+### Result
+**120/120 PASS — no app bugs found.** Every CRUD operation works correctly. All failures during early test runs were test-script errors (wrong recorded-videos route prefix — that controller has no path prefix so routes are `/videos` + `/recorded-videos/...`; raw-SQL enrollment insert missing `updatedAt` and using a non-UUID id; archived course before payment test; plan-delete expectation). No production code was changed.
+
+### Verified app behaviors (positive + negative)
+
+| Area | Verified |
+|------|----------|
+| Categories | create/list/get/update/delete; duplicate slug → 409; delete blocked while courses exist → 409; 404 after delete |
+| Trainers | create/list/get/update/delete; 404 after delete |
+| Courses | create, duplicate slug 409, admin list/get, public 404 while DRAFT → 200 after publish, publish/archive status transitions, soft delete → admin + public 404 |
+| Plans | create, duplicate name 409, list by course, update; delete blocked by enrollments → 400 (guard) and by payments FK (Restrict) |
+| Materials | create/list/get/update/delete; 404 after delete; customer download gated by enrollment (200 enrolled / 403 not) |
+| Recorded videos | create/update/delete (`/api/videos`); public course list; customer list/detail gated by enrollment; watch-progress save; continue-watching |
+| Batches | create/list/get/update/delete; `POST /:id/assign` links enrollments |
+| Sessions | create/list/get/update/delete; `POST /:id/remind` queues reminders; customer upcoming / course sessions |
+| Enrollments | admin list/get, assign trainer/batch, update progress (150 → 400), complete → COMPLETED; customer `my` + own-get scoping; 404 unknown id |
+| Certificates | generate, duplicate enrollment → 409, list/get, send, re-send idempotent (SENT stays SENT, no duplicate dispatch), revoke → REVOKED, revoke twice → 400, public verify → valid:false when REVOKED |
+| Notifications | admin send (IN_APP), list, resend on SENT → alreadySent, customer mark-read |
+| Payments | create-order (test mode `rzp_test_dummy`), test-complete capture (auto-creates customer + enrollment), admin list/get/invoice/refund, refund twice → 400, customer my + my-invoice |
+| Analytics | dashboard/revenue/enrollments/courses/customers/payments all 200 |
+| Guards | no token → 401; customer token on admin route → 403; unknown UUID → 404 |
+
+### Test script
+`C:\Users\HAI\AppData\Local\Temp\opencode\crud-test.ps1` — self-contained (logs in admin + OTP customer via Mailhog, inserts one enrollment via psql, cleans up its own test data). Reusable for regression.
+
+### Restored dev DB baseline (seed re-run)
+The cleanup deleted more than intended (unscoped DELETE wiped seed data). Restored via `prisma/seed.ts` (6 categories, 4 trainers, 8 published courses + 18 videos, 9 plans, 8 batches, 8 sessions, 8 materials; customers/admin upserted) and recreated Rohit's certificate `CERT-WULM-Z1DC-JRT6` (SENT, python free course) so the public verify page has a valid demo cert. Final state: 8 courses / 9 plans / 4 trainers / 6 categories / 2 customers / 0 enrollments / 0 payments / 1 certificate / 0 notifications. Public course list + cert verify re-verified live (200).
+
+### Files Created/Modified
+
+| File | Action |
+|------|--------|
+| `C:\Users\HAI\AppData\Local\Temp\opencode\crud-test.ps1` + `crud-cleanup.sql` | Created — reusable CRUD regression script |
+| `Devlopment and operation/knowledge/Session.md` + `Progress.md` | Modified — this entry + known-issues row |
+
+### Next Session Priority
+1. Production readiness — real Razorpay keys, `WEB_URL`, SMTP auth, WhatsApp, cloud storage (Phase 1 stragglers).
+2. Phase 7 remainder — production server provision, responsive/UAT manual pass, launch + monitoring.
+3. Optional: add a permanent CRUD smoke-test script to the repo (`scripts/` + npm script) instead of the temp-dir copy.
+
+---
+
+## Session 13 — 15 August 2026 (Duplicate certificate notification bugfix)
+
+### Focus
+User reported "Your certificate is ready" appearing repeatedly in the portal. Root cause: two independent send paths fired for one certificate — `generate()` auto-dispatched the notification AND the admin "Send" button dispatched again (2 sends → 4 notification rows for CERT-WULM-Z1DC-JRT6). Compounding factor: the customer feed listed one row per transport channel (EMAIL + WHATSAPP) and per send, so a single logical notification looked duplicated.
+
+### What Was Done
+
+| # | Task | Details | Status |
+|---|------|---------|--------|
+| 1 | Stop generate() auto-notifying | Removed the `safeDispatch(sendCertificate)` block from `CertificatesService.generate` — generating now only creates the record (status GENERATED); the admin "Send" button is the single notification trigger | ✅ generate → no Notification rows |
+| 2 | Make send() idempotent | `send()` checks `status === SENT` and skips notification dispatch when already sent (still returns the cert) | ✅ POST /send on SENT cert → no new rows |
+| 3 | De-duplicate customer feed | `NotificationsService.findAll` (customer view) collapses same-event transport twins via `dedupeNotificationFeed` (key = type + title + message + createdAt minute) — one logical notification = one portal row | ✅ 6 records → 2 rows in portal |
+| 4 | Tests + docs | +1 unit test (send idempotency), +1 unit test (feed de-dup); updated generate test (no dispatch); Session 12 spec note that generate no longer auto-sends | ✅ 245 unit + 36 e2e, lint clean, build green |
+
+### Verification
+Rohit's portal feed before: 6 rows (4 cert + 2 new-course). After: 2 rows (1 cert + 1 new-course). `POST /certificates/:id/send` on the already-sent cert returned SENT without creating notification rows. Fresh generate produced CERT-PNBL-L632-NTIW with zero notification rows (test cert deleted after).
+
+### Files Created/Modified
+
+| File | Action |
+|------|--------|
+| `apps/api/src/modules/certificates/certificates.service.ts` | Modified — removed auto-dispatch from `generate`; SENT guard in `send` |
+| `apps/api/src/modules/certificates/certificates.service.spec.ts` | Modified — generate test no longer expects dispatch; +1 send idempotency test |
+| `apps/api/src/modules/notifications/notifications.service.ts` | Modified — `dedupeNotificationFeed` for customer view in `findAll` |
+| `apps/api/src/modules/notifications/notifications.service.spec.ts` | Modified — +1 feed de-dup test |
+
+### Next Session Priority
+1. Clean up the 4 duplicate CERTIFICATE notification rows for CERT-WULM-Z1DC-JRT6 in dev DB (cosmetic; feed already hides them).
+2. Consider whether portal should show IN_APP-only rows and transport status only in admin log (larger notification redesign, out of scope for this fix).
+3. Swap real Razorpay keys + set `WEB_URL` before production.
+
+---
+
+
+## Session 12 — 15 August 2026 (Full manual E2E QA pass + certificate verify feature, IN_APP status, video detail endpoint, doc fixes)
+
+### Focus
+Complete a full manual end-to-end QA pass of every module (public site, free enroll OTP, paid checkout, portal, admin CRUD, edge cases) over the live API on :4000 and web dev server on :3000, then fix every issue found. Result: 5 issues found — 1 real user-facing gap (public certificate verification missing entirely despite being documented) + 4 minor issues — all now fixed.
+
+### QA Findings & Fixes
+
+| # | Finding | Fix | Status |
+|---|---------|-----|--------|
+| 1 | Public certificate verification missing — `/certificates/verify/:certId` page and `GET /api/certificates/verify/:certId` were documented (project.yml) but returned 404 (no backend route, no frontend route) | Added public `GET /certificates/verify/:certId` in new `certificates-verify.controller.ts` (`@Public()` + separate controller so the class-level `@Roles(ADMIN)` on `CertificatesController` doesn't block it). Service `verify(certificateId)` uses unique `certificateId`, returns `{ valid, certificateId, status, issuedAt, customerName, courseTitle, certificateUrl }` (`valid:false` when REVOKED, 404 unknown). New frontend page `CertificateVerify.tsx` (verified / revoked / not-found / loading states) + route in App.tsx | ✅ Verified: 200 for `CERT-IKSQ-QT8Q-3JUH` (REVOKED → valid:false), 404 for unknown |
+| 2 | Certificate email button linked to API base URL (`http://localhost:4000`) when `certificateUrl` is null (admin supplies URL; most certs have none) | `sendCertificate` now builds `verifyUrl` from `WEB_URL` (default `http://localhost:3000`) `/certificates/verify/<certId>`; `certificate.html` always shows the verify button and only renders the download link inside `{{#if certificateUrl}}`; WhatsApp `certificate` template now links `{verifyUrl}` | ✅ Verified in Mailhog: `href="http://localhost:3000/certificates/verify/CERT-IKSQ-QT8Q-3JUH"`, no download section when URL null |
+| 3 | IN_APP notifications stuck PENDING forever — Bull processor only handles EMAIL/WHATSAPP jobs, so in-app records (e.g. "Payment refunded") never left PENDING (no user impact; cosmetic DB-status bug) | `createInApp` now passes `status: SENT` + `sentAt`; `createDispatchRecord` accepts optional `status`/`sentAt` (EMAIL/WHATSAPP still start PENDING) | ✅ Verified: new refund notification = SENT with sentAt |
+| 4 | `GET /api/recorded-videos/:id` documented but not implemented | Added to controller (`@Roles(CUSTOMER, ADMIN)`, declared after `continue-watching` to avoid param shadowing) + service `findOne`: 404 if missing; enrollment check skipped for admin and free videos; returns `watchProgress` for customers | ✅ Verified: enrolled 200 (with progress), paid-not-enrolled 403, free 200, admin 200, unknown 404 |
+| 5 | project.yml doc mismatches | Fixed `GET /api/notifications/admin` (actual: role-scoped `GET /api/notifications`), admin video routes `POST/PATCH/DELETE /api/videos` (not `/recorded-videos`), `/enroll/:courseId` → `/enroll/:slug` | ✅ Doc-only |
+
+### Non-bugs investigated & ruled out (test-script artifacts, not app bugs)
+Refresh token must go in body (`refreshToken`), pagination uses `pageSize`, sort uses `price-asc`/`price-desc`/`newest`/`popular`, guards return 401/403 correctly (my earlier 404s were a URL typo), certificate download 400 when no admin URL is by design, `limit`/`syllabus`-object/notification-DTO were script mismatches.
+
+### Verification
+API + web builds green; lint green (0 errors, 1 pre-existing web `no-console` warning in ErrorBoundary.tsx); 244 unit tests pass (+7 new: 3 certificate verify, 4 recorded-video detail); 36 e2e tests pass. Manual HTTP checks re-ran for every fixed endpoint.
+
+### Files Created/Modified
+
+| File | Action |
+|------|--------|
+| `apps/api/src/modules/certificates/certificates-verify.controller.ts` | Created — public verify endpoint |
+| `apps/api/src/modules/certificates/certificates.service.ts` + `.module.ts` + `.spec.ts` | Modified — `verify()` + register controller + 3 tests |
+| `apps/api/src/modules/recorded-videos/recorded-videos.controller.ts` + `.service.ts` + `.spec.ts` | Modified — `GET recorded-videos/:id` + `findOne()` + 4 tests |
+| `apps/api/src/modules/notifications/notifications.service.ts` | Modified — `verifyUrl` for certificate + IN_APP SENT status |
+| `apps/api/src/modules/notifications/templates/notification-templates.ts` + `apps/api/templates/email/certificate.html` | Modified — verify link + conditional download |
+| `apps/web/src/pages/CertificateVerify.tsx` | Created — public verify page |
+| `apps/web/src/App.tsx` + `apps/web/src/types/index.ts` | Modified — route + `CertificateVerifyResult` type |
+| `Devlopment and operation/knowledge/project.yml` | Modified — corrected documented routes |
+
+### Next Session Priority
+1. Clean up QA test data left in the dev DB (qa-test-course + plan, "QA Trainer", QA batches/sessions, test customers, refunded payments, 1 certificate) — optional, dev-only.
+2. Swap real Razorpay keys into `.env` (or keep `rzp_test_dummy`) and set `WEB_URL` before production so cert verify links use the real domain.
+3. Phase 7 remainder — production server, UAT sign-off, launch + monitoring.
+
+---
+
+
+## Session 11 — 15 August 2026 (Bugfix session: payment flow, portal OTP login, checkout OTP, admin modal)
+
+### Focus
+Fix 5 reported bugs: (1) "Could not create the order" at payment time, (2) OTP email seemingly only working for free-enroll before login, (3) cannot change email at OTP step, (4) "Invalid or expired OTP, or no account found for this email." for every entered email, (5) Add Course form hidden top & bottom in admin. Root cause of (1): Razorpay keys in `.env` are placeholders (`dev-razorpay-key` / `dev-razorpay-secret`) → Razorpay API returns BAD_REQUEST_ERROR → 500. Root cause of (3): `hasOtp = sendOtp.isSuccess || countdown > 0` never resets so "Change email" never returned to the email form. Root cause of (4): `verifyOtpAndLogin` required an existing Customer, so any new email OTP login failed.
+
+### What Was Done
+
+| # | Task | Details | Status |
+|---|------|---------|--------|
+| 1 | Dev/test payment mode | `razorpay.service.ts` detects placeholder keys (blank or `dev-`/`your-` prefix) → `TEST_KEY_ID = 'rzp_test_dummy'`, mock createOrder/fetchPayment/createRefund, webhook signature always valid. `payments.service.ts` returns mock `order_test_<ts>` order with keyId `rzp_test_dummy`, `buildSignature` uses TEST_KEY_SECRET in test mode, extracted `capturePayment`, added `completeTestPayment` (401 outside test mode). New `@Public() POST /api/payments/test-complete` + `CompleteTestPaymentDto` | ✅ Verified via API: create-order → 200 `rzp_test_dummy`; test-complete → captured + enrollment + customer created |
+| 2 | Portal login no-account fix | `auth.service.ts` `verifyOtpAndLogin` auto-creates a Customer on first successful OTP login (name derived via new `displayNameFromEmail` helper) instead of throwing "No account found…" | ✅ Verified via API: fresh email + OTP from Mailhog → login 200, customer auto-created |
+| 3 | PortalLogin change-email fix | `otpStep` state replaces sticky `sendOtp.isSuccess`; "Change email" resets otp/countdown/step; real API error surfaced via new `lib/api-error.ts` `getApiError` (fallback "Invalid or expired OTP. Please try again.") | ✅ Code + build verified |
+| 4 | Checkout OTP robustness | Clear `otp` on send + change-email in `Checkout.tsx` and `EnrollOtpModal.tsx` so stale digits never survive an email switch; confirmed paid-checkout flow (`/auth/otp/send` → Mailhog → `/auth/otp/verify`) works for any email (customerExists: false) | ✅ Verified via API |
+| 5 | Modal scroll fix | `ui/Modal.tsx` content now `relative flex max-h-[90vh] flex-col overflow-hidden`, header `shrink-0`, body in `overflow-y-auto px-6 py-5` → Add Course form fully reachable | ✅ Code + build verified |
+| 6 | Verification | API + web builds green; lint green (0 errors, 1 pre-existing web warning); 237 unit tests pass; 36 e2e tests pass (had to create + migrate + seed `antony_course_platform_test` DB; added `isTestMode` to `MockRazorpayService` in `e2e-utils.ts` and to `payments.service.spec.ts` mock) | ✅ All green |
+
+### Files Created/Modified
+
+| File | Action |
+|------|--------|
+| `apps/api/src/modules/payments/razorpay.service.ts` | Modified — test-mode detection + mock Razorpay (`rzp_test_dummy`) |
+| `apps/api/src/modules/payments/payments.service.ts` | Modified — order error wrap, `capturePayment`, `completeTestPayment`, test-mode signature |
+| `apps/api/src/modules/payments/payments.controller.ts` | Modified — `POST /payments/test-complete` |
+| `apps/api/src/modules/payments/dto/complete-test-payment.dto.ts` | Created |
+| `apps/api/src/modules/auth/auth.service.ts` | Modified — auto-create customer on OTP login + `displayNameFromEmail` |
+| `apps/api/src/modules/payments/payments.service.spec.ts` + `apps/api/test/e2e-utils.ts` | Modified — add `isTestMode` to Razorpay mocks |
+| `apps/web/src/lib/api-error.ts` | Created — shared `getApiError` |
+| `apps/web/src/pages/Checkout.tsx` | Modified — test-payment UI branch + `TestPaymentCard`, otp reset, getApiError |
+| `apps/web/src/pages/PortalLogin.tsx` | Modified — `otpStep` state, change-email reset, real errors |
+| `apps/web/src/hooks/use-checkout.ts` | Modified — `useCompleteTestPayment` |
+| `apps/web/src/components/ui/Modal.tsx` | Modified — scrollable modal body |
+| `apps/web/src/components/enroll/EnrollOtpModal.tsx` | Modified — clear OTP on change-email |
+
+### Next Session Priority
+
+1. Swap real Razorpay keys into `.env` to exit dev test mode (or keep `rzp_test_dummy` for local demo) before production.
+2. Phase 7 remainder — provision production server, responsive/manual UAT pass, stakeholder sign-off, production launch + live monitoring.
+3. Resolve Phase 1 stragglers (wireframes + remaining third-party setup: SMTP auth, WhatsApp, cloud storage).
+
+---
+
 ## Session 10 — 9 August 2026 (Phase 7 Testing & Deployment advanced to 83%)
 
 ### Focus
