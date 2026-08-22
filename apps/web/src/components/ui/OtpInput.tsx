@@ -61,24 +61,30 @@ export function OtpInput({
   };
 
   return (
-    <div className="flex items-center justify-center gap-2">
-      {Array.from({ length }).map((_, index) => (
-        <input
-          key={index}
-          ref={(el) => {
-            inputRefs.current[index] = el;
-          }}
-          inputMode="numeric"
-          autoComplete="one-time-code"
-          maxLength={2}
-          value={value[index] ?? ''}
-          disabled={disabled}
-          onChange={(event) => handleChange(index, event.target.value)}
-          onKeyDown={(event) => handleKeyDown(index, event)}
-          onPaste={handlePaste}
-          className="h-12 w-11 rounded-lg border border-slate-300 text-center text-xl font-semibold text-slate-900 shadow-sm transition-colors focus:border-brand-500 focus:outline-none focus:ring-2 focus:ring-brand-500/30 disabled:bg-slate-50"
-        />
-      ))}
+    <div className="flex items-center justify-center gap-2 sm:gap-2.5">
+      {Array.from({ length }).map((_, index) => {
+        const filled = Boolean(value[index]);
+        return (
+          <input
+            key={index}
+            ref={(el) => {
+              inputRefs.current[index] = el;
+            }}
+            inputMode="numeric"
+            autoComplete="one-time-code"
+            aria-label={`Digit ${index + 1} of ${length}`}
+            maxLength={2}
+            value={value[index] ?? ''}
+            disabled={disabled}
+            onChange={(event) => handleChange(index, event.target.value)}
+            onKeyDown={(event) => handleKeyDown(index, event)}
+            onPaste={handlePaste}
+            className={`h-14 w-11 rounded-card border bg-white text-center text-xl font-bold tabular-nums text-slate-900 shadow-soft transition-all duration-200 focus:border-brand-500 focus:outline-none focus:ring-4 focus:ring-brand-500/10 disabled:bg-slate-50 sm:w-12 ${
+              filled ? 'border-brand-300 shadow-[0_0_0_3px_rgba(37,99,235,0.06)]' : 'border-slate-200'
+            }`}
+          />
+        );
+      })}
     </div>
   );
 }
