@@ -1,4 +1,4 @@
-import { Reveal } from '@/components/motion/Reveal';
+import { Scroll3D } from '@/components/motion/Scroll3D';
 import { MagneticButton } from '@/components/motion/MagneticButton';
 import { MouseParallax } from '@/components/motion/MouseParallax';
 import { Icon } from '@/components/ui/Icon';
@@ -11,7 +11,9 @@ export function CtaBanner() {
   return (
     <section className="section-pad">
       <div className="container-page">
-        <Reveal scale>
+        {/* The closing panel gets the strongest treatment on the page — it is
+            the last thing the visitor sees before the footer. */}
+        <Scroll3D preset="unfold" perspective={1000}>
           <div className="relative isolate overflow-hidden rounded-hero bg-gradient-brand px-6 py-16 text-center shadow-depth sm:px-14 sm:py-20">
             {/* Soft orb + light leaks */}
             <div className="pointer-events-none absolute -left-20 -top-24 h-72 w-72 rounded-full bg-white/20 blur-3xl" />
@@ -57,7 +59,7 @@ export function CtaBanner() {
               </div>
             </div>
           </div>
-        </Reveal>
+        </Scroll3D>
       </div>
     </section>
   );

@@ -1,6 +1,7 @@
 import { useTrainers } from '@/hooks/use-trainers';
 import { Skeleton } from '@/components/ui/Skeleton';
 import { SectionHeading } from '@/components/ui/SectionHeading';
+import { Scroll3D } from '@/components/motion/Scroll3D';
 import { StaggerGroup, StaggerItem } from '@/components/motion/Stagger';
 import { TiltCard } from '@/components/motion/TiltCard';
 
@@ -39,9 +40,10 @@ export function TrainersSection() {
         )}
 
         {trainers.length > 0 && (
-          <StaggerGroup className="mt-12 grid gap-6 sm:grid-cols-2 lg:grid-cols-4">
-            {trainers.map((trainer, index) => (
-              <StaggerItem key={trainer.id}>
+          <Scroll3D preset="rise" className="mt-12">
+            <StaggerGroup className="grid gap-6 sm:grid-cols-2 lg:grid-cols-4">
+              {trainers.map((trainer, index) => (
+                <StaggerItem key={trainer.id}>
                 <TiltCard
                   intensity={4}
                   lift={7}
@@ -80,10 +82,11 @@ export function TrainersSection() {
                       </p>
                     )}
                   </div>
-                </TiltCard>
-              </StaggerItem>
-            ))}
-          </StaggerGroup>
+                  </TiltCard>
+                </StaggerItem>
+              ))}
+            </StaggerGroup>
+          </Scroll3D>
         )}
       </div>
     </section>

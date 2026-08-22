@@ -2,6 +2,7 @@ import { useState } from 'react';
 import { AnimatePresence, motion } from 'framer-motion';
 import { SectionHeading } from '@/components/ui/SectionHeading';
 import { Reveal } from '@/components/motion/Reveal';
+import { Scroll3D } from '@/components/motion/Scroll3D';
 import { Icon } from '@/components/ui/Icon';
 import { useReducedMotion } from '@/hooks/use-reduced-motion';
 
@@ -46,7 +47,9 @@ export function FaqSection() {
           subtitle="Everything you need to know before you start."
         />
 
-        <div className="mt-12 space-y-3">
+        {/* `depth` rather than `rise`: an accordion the reader is actively
+            opening should not also be rotating under the cursor. */}
+        <Scroll3D preset="depth" intensity={0.7} className="mt-12 space-y-3">
           {FAQS.map((faq, index) => {
             const isOpen = openIndex === index;
             const panelId = `faq-panel-${index}`;
@@ -109,7 +112,7 @@ export function FaqSection() {
               </Reveal>
             );
           })}
-        </div>
+        </Scroll3D>
       </div>
     </section>
   );

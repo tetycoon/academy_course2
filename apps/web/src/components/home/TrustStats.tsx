@@ -1,4 +1,5 @@
 import { CountUp } from '@/components/motion/CountUp';
+import { Scroll3D } from '@/components/motion/Scroll3D';
 import { StaggerGroup, StaggerItem } from '@/components/motion/Stagger';
 
 const STATS = [
@@ -19,25 +20,27 @@ export function TrustStats() {
   return (
     <section className="relative border-y border-slate-200/70 bg-white/70 py-10 backdrop-blur">
       <div className="container-page">
-        <StaggerGroup className="grid grid-cols-2 gap-6 sm:gap-8 lg:grid-cols-4" step={0.07}>
-          {STATS.map((stat) => (
-            <StaggerItem key={stat.label} distance={20}>
-              <div className="group text-center lg:text-left">
-                <div
-                  className={`mx-auto mb-3 h-1 w-10 rounded-full bg-gradient-to-r ${stat.accent} lg:mx-0`}
-                />
-                <p className="text-3xl font-bold tracking-tight text-slate-900 sm:text-4xl">
-                  <CountUp
-                    value={stat.value}
-                    suffix={stat.suffix}
-                    format={stat.value >= 1000 ? formatCompact : undefined}
+        <Scroll3D preset="depth" intensity={0.85}>
+          <StaggerGroup className="grid grid-cols-2 gap-6 sm:gap-8 lg:grid-cols-4" step={0.07}>
+            {STATS.map((stat) => (
+              <StaggerItem key={stat.label} distance={20}>
+                <div className="group text-center lg:text-left">
+                  <div
+                    className={`mx-auto mb-3 h-1 w-10 rounded-full bg-gradient-to-r ${stat.accent} lg:mx-0`}
                   />
-                </p>
-                <p className="mt-1.5 text-sm text-slate-500">{stat.label}</p>
-              </div>
-            </StaggerItem>
-          ))}
-        </StaggerGroup>
+                  <p className="text-3xl font-bold tracking-tight text-slate-900 sm:text-4xl">
+                    <CountUp
+                      value={stat.value}
+                      suffix={stat.suffix}
+                      format={stat.value >= 1000 ? formatCompact : undefined}
+                    />
+                  </p>
+                  <p className="mt-1.5 text-sm text-slate-500">{stat.label}</p>
+                </div>
+              </StaggerItem>
+            ))}
+          </StaggerGroup>
+        </Scroll3D>
       </div>
     </section>
   );

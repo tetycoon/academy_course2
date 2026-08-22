@@ -1,4 +1,5 @@
 import { SectionHeading } from '@/components/ui/SectionHeading';
+import { Scroll3D } from '@/components/motion/Scroll3D';
 import { StaggerGroup, StaggerItem } from '@/components/motion/Stagger';
 import { TiltCard } from '@/components/motion/TiltCard';
 import { Icon, type IconName } from '@/components/ui/Icon';
@@ -67,26 +68,28 @@ export function WhyUs() {
           subtitle="Everything you need to go from beginner to job-ready."
         />
 
-        <StaggerGroup className="mt-12 grid gap-6 sm:grid-cols-2 lg:grid-cols-3">
-          {FEATURES.map((feature) => (
-            <StaggerItem key={feature.title}>
-              <TiltCard
-                intensity={3}
-                lift={6}
-                scale={1.015}
-                className="group h-full rounded-surface border border-slate-200/70 bg-white p-6 shadow-soft transition-shadow duration-300 hover:shadow-lift"
-              >
-                <span
-                  className={`flex h-12 w-12 items-center justify-center rounded-panel ${feature.tint} ${feature.iconTint} transition-transform duration-300 group-hover:[transform:translateZ(18px)]`}
+        <Scroll3D preset="rise" className="mt-12">
+          <StaggerGroup className="grid gap-6 sm:grid-cols-2 lg:grid-cols-3">
+            {FEATURES.map((feature) => (
+              <StaggerItem key={feature.title}>
+                <TiltCard
+                  intensity={3}
+                  lift={6}
+                  scale={1.015}
+                  className="group h-full rounded-surface border border-slate-200/70 bg-white p-6 shadow-soft transition-shadow duration-300 hover:shadow-lift"
                 >
-                  <Icon name={feature.icon} size={22} />
-                </span>
-                <h3 className="mt-5 text-base font-semibold text-slate-900">{feature.title}</h3>
-                <p className="mt-2 text-sm leading-6 text-slate-500">{feature.description}</p>
-              </TiltCard>
-            </StaggerItem>
-          ))}
-        </StaggerGroup>
+                  <span
+                    className={`flex h-12 w-12 items-center justify-center rounded-panel ${feature.tint} ${feature.iconTint} transition-transform duration-300 group-hover:[transform:translateZ(18px)]`}
+                  >
+                    <Icon name={feature.icon} size={22} />
+                  </span>
+                  <h3 className="mt-5 text-base font-semibold text-slate-900">{feature.title}</h3>
+                  <p className="mt-2 text-sm leading-6 text-slate-500">{feature.description}</p>
+                </TiltCard>
+              </StaggerItem>
+            ))}
+          </StaggerGroup>
+        </Scroll3D>
       </div>
     </section>
   );

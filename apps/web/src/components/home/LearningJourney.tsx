@@ -1,5 +1,5 @@
 import { useRef } from 'react';
-import { motion, useScroll, useSpring, useTransform } from 'framer-motion';
+import { motion, useScroll, useSpring, useTransform, type MotionValue } from 'framer-motion';
 import { SectionHeading } from '@/components/ui/SectionHeading';
 import { useReducedMotion } from '@/hooks/use-reduced-motion';
 
@@ -82,36 +82,76 @@ export function LearningJourney() {
             />
           </div>
 
-          <ol className="relative grid gap-8 lg:grid-cols-5 lg:gap-6">
+          <ol
+            className="relative grid gap-8 lg:grid-cols-5 lg:gap-6"
+            style={{ perspective: 1100 }}
+          >
             {STEPS.map((step, index) => (
-              <motion.li
+              <JourneyNode
                 key={step.id}
-                initial={reducedMotion ? false : { opacity: 0, y: 26 }}
-                whileInView={{ opacity: 1, y: 0 }}
-                viewport={{ once: true, amount: 0.5 }}
-                transition={{
-                  duration: reducedMotion ? 0 : 0.5,
-                  delay: reducedMotion ? 0 : index * 0.07,
-                  ease: [0.16, 1, 0.3, 1],
-                }}
-                className="relative flex gap-5 lg:block"
-              >
-                <span
-                  className={`relative z-10 flex h-12 w-12 shrink-0 items-center justify-center rounded-full bg-gradient-to-br ${step.accent} text-sm font-bold text-white shadow-lift ring-8 ${step.ring} ring-offset-0`}
-                >
-                  {step.id}
-                </span>
-                <div className="pb-2 lg:mt-6">
-                  <h3 className="text-lg font-semibold text-slate-900">{step.title}</h3>
-                  <p className="mt-2 text-sm leading-6 text-slate-500 lg:pr-4">
-                    {step.description}
-                  </p>
-                </div>
-              </motion.li>
+                step={step}
+                index={index}
+                fill={fill}
+                reducedMotion={reducedMotion}
+              />
             ))}
           </ol>
         </div>
       </div>
     </section>
+  );
+}
+
+/**
+ * One step on the path. As the rail's fill reaches this node it lifts toward
+ * the viewer and brightens, so the "current" step is physically closer than the
+ * ones behind and ahead of it — the depth carries the meaning, not just decor.
+ */
+function JourneyNode({
+  step,
+  index,
+  fill,
+  reducedMotion,
+}: {
+  step: (typeof STEPS)[number];
+  index: number;
+  fill: MotionValue<number>;
+  reducedMotion: boolean;
+}) {
+  /* Where along the rail this node sits, and the window either side of it. */
+  const at = index / (STEPS.length - 1);
+  const window = 0.5 / (STEPS.length - 1);
+
+  const z = useTransform(fill, [at - window, at, at + window], [-70, 46, -30]);
+  const scale = useTransform(fill, [at - window, at, at + window], [0.95, 1.05, 0.99]);
+  const opacity = useTransform(fill, [at - window * 1.6, at, 1], [0.45, 1, 1]);
+
+  return (
+    <motion.li
+      initial={reducedMotion ? false : { opacity: 0, y: 26 }}
+      whileInView={{ opacity: 1, y: 0 }}
+      viewport={{ once: true, amount: 0.5 }}
+      transition={{
+        duration: reducedMotion ? 0 : 0.5,
+        delay: reducedMotion ? 0 : index * 0.07,
+        ease: [0.16, 1, 0.3, 1],
+      }}
+      className="relative flex gap-5 lg:block"
+    >
+      <motion.span
+        className={`relative z-10 flex h-12 w-12 shrink-0 items-center justify-center rounded-full bg-gradient-to-br ${step.accent} text-sm font-bold text-white shadow-lift ring-8 ${step.ring} ring-offset-0`}
+        style={
+          reducedMotion
+            ? undefined
+            : { z, scale, opacity, transformPerspective: 700, willChange: 'transform' }
+        }
+      >
+        {step.id}
+      </motion.span>
+      <div className="pb-2 lg:mt-6">
+        <h3 className="text-lg font-semibold text-slate-900">{step.title}</h3>
+        <p className="mt-2 text-sm leading-6 text-slate-500 lg:pr-4">{step.description}</p>
+      </div>
+    </motion.li>
   );
 }

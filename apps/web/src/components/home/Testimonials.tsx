@@ -1,4 +1,5 @@
 import { SectionHeading } from '@/components/ui/SectionHeading';
+import { Scroll3D } from '@/components/motion/Scroll3D';
 import { StaggerGroup, StaggerItem } from '@/components/motion/Stagger';
 import { TiltCard } from '@/components/motion/TiltCard';
 
@@ -57,9 +58,10 @@ export function Testimonials() {
           subtitle="Thousands of learners have transformed their careers with us."
         />
 
-        <StaggerGroup className="mt-12 grid gap-6 sm:grid-cols-2 lg:grid-cols-3">
-          {TESTIMONIALS.map((testimonial) => (
-            <StaggerItem key={testimonial.name}>
+        <Scroll3D preset="swing" className="mt-12">
+          <StaggerGroup className="grid gap-6 sm:grid-cols-2 lg:grid-cols-3">
+            {TESTIMONIALS.map((testimonial) => (
+              <StaggerItem key={testimonial.name}>
               <TiltCard intensity={2.5} lift={5} scale={1.015} className="h-full">
                 <figure className="card-glass flex h-full flex-col p-6">
                   <span
@@ -84,10 +86,11 @@ export function Testimonials() {
                     </div>
                   </figcaption>
                 </figure>
-              </TiltCard>
-            </StaggerItem>
-          ))}
-        </StaggerGroup>
+                </TiltCard>
+              </StaggerItem>
+            ))}
+          </StaggerGroup>
+        </Scroll3D>
       </div>
     </section>
   );

@@ -2,6 +2,7 @@ import { Link } from 'react-router-dom';
 import { CourseCard } from '@/components/ui/CourseCard';
 import { CourseCardSkeleton } from '@/components/ui/CourseCardSkeleton';
 import { SectionHeading } from '@/components/ui/SectionHeading';
+import { Scroll3D } from '@/components/motion/Scroll3D';
 import { StaggerGroup, StaggerItem } from '@/components/motion/Stagger';
 import { Icon } from '@/components/ui/Icon';
 import type { CourseCard as CourseCardType } from '@/types';
@@ -67,16 +68,18 @@ export function CourseGridSection({
         )}
 
         {!isLoading && courses.length > 0 && (
-          <StaggerGroup
-            className="mt-10 grid gap-6 [perspective:1200px] sm:grid-cols-2 lg:grid-cols-3"
-            step={0.065}
-          >
-            {courses.map((course) => (
-              <StaggerItem key={course.id} rotate={8} className="h-full">
-                <CourseCard course={course} />
-              </StaggerItem>
-            ))}
-          </StaggerGroup>
+          <Scroll3D preset="rise" className="mt-10">
+            <StaggerGroup
+              className="grid gap-6 [perspective:1200px] sm:grid-cols-2 lg:grid-cols-3"
+              step={0.065}
+            >
+              {courses.map((course) => (
+                <StaggerItem key={course.id} rotate={8} className="h-full">
+                  <CourseCard course={course} />
+                </StaggerItem>
+              ))}
+            </StaggerGroup>
+          </Scroll3D>
         )}
       </div>
     </section>

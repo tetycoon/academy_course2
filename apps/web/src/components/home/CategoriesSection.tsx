@@ -2,6 +2,7 @@ import { Link } from 'react-router-dom';
 import { useCategories } from '@/hooks/use-categories';
 import { Skeleton } from '@/components/ui/Skeleton';
 import { SectionHeading } from '@/components/ui/SectionHeading';
+import { Scroll3D } from '@/components/motion/Scroll3D';
 import { StaggerGroup, StaggerItem } from '@/components/motion/Stagger';
 import { TiltCard } from '@/components/motion/TiltCard';
 import { Icon, type IconName } from '@/components/ui/Icon';
@@ -61,8 +62,9 @@ export function CategoriesSection() {
         )}
 
         {categories.length > 0 && (
-          <StaggerGroup className="mt-12 grid gap-4 sm:grid-cols-2 lg:grid-cols-3">
-            {categories.map((category) => {
+          <Scroll3D preset="swing" className="mt-12">
+            <StaggerGroup className="grid gap-4 sm:grid-cols-2 lg:grid-cols-3">
+              {categories.map((category) => {
               const style = styleFor(category.name);
               return (
                 <StaggerItem key={category.id}>
@@ -96,9 +98,10 @@ export function CategoriesSection() {
                     </Link>
                   </TiltCard>
                 </StaggerItem>
-              );
-            })}
-          </StaggerGroup>
+                );
+              })}
+            </StaggerGroup>
+          </Scroll3D>
         )}
       </div>
     </section>
