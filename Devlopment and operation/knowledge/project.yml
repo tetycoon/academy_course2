@@ -16,7 +16,7 @@ project:
     certificate delivery with public verification.
   version: "1.0.0"
   status: "In Development"
-  overall_progress_percent: 93
+  overall_progress_percent: 94
 
   business_rules:
     - "Unpaid visitors are NOT stored in the Customer table by checkout"
@@ -759,7 +759,7 @@ environment:
     web_url: "http://localhost:3000"
     mailhog_ui: "http://localhost:8025"
     services:
-      postgres: "localhost:5432"
+      postgres: "localhost:5435"
       redis: "localhost:6379"
       mailhog_smtp: "localhost:1025"
     docker_compose: "docker compose -p antony -f infrastructure/compose/docker-compose.dev.yml up -d"
@@ -808,13 +808,96 @@ version_control:
     - name: "bugs/v1"
       purpose: "Bug-fix branch — Sessions 12–15 (payment test-mode, OTP fixes, cert verify, dup-notification fix, CRUD audit, certificate sample design)"
       latest: "83842db (pushed to origin, tracking upstream)"
-  current_branch: "bugs/v1"
-  note: "Sessions 12–15 work committed as 83842db and pushed to origin/bugs/v1 (759af5a..83842db)"
+    - name: "redesign/3d-learning-experience"
+      purpose: "Session 17 — complete premium light-theme 3D frontend redesign (frontend only; no backend/API/schema changes)"
+      latest: "local, not yet pushed"
+  current_branch: "redesign/3d-learning-experience"
+  note: "Session 17 branched from bugs/v1 @ 83842db. Frontend-only: git diff 83842db...HEAD outside apps/web shows only knowledge docs and pnpm-lock."
 
 # =============================================================================
 # SESSIONS LOG
 # =============================================================================
 sessions:
+  - session: 17
+    date: "2026-08-22"
+    description: >
+      Complete "Future Learning Universe" frontend redesign on branch redesign/3d-learning-experience
+      (from bugs/v1 @ 83842db). Design system rebuilt on the mandated light palette
+      (#2563EB/#7C3AED/#06B6D4/#EC4899) with a 10-32px radius scale, three elevation tiers plus brand
+      glows, glass and gradient systems, a shared component layer and a global reduced-motion kill
+      switch; Tailwind brand ramp re-anchored so brand-600 === #2563EB. Progressive-enhancement 3D
+      layer: use-device-capabilities now reports a render tier (high/medium/low) and Scene3D paints a
+      CSS static visual first, loads WebGL lazily behind it and cross-fades in, with low-tier devices
+      keeping the static permanently. All geometry is procedural and download-free (LearningUniverse,
+      LaptopModel, CourseShowcase, Certificate3D, Pedestal, GlowOrb, FloatingObject, ParticleField)
+      and scenes are code-split so three.js never enters the initial bundle. Motion primitives
+      (Reveal, Stagger, Parallax, MagneticButton, CountUp, TiltCard, MouseParallax, PageTransition)
+      are all reduced-motion aware. Every surface rebuilt - Home (3D hero, TrustStats, new
+      LearningJourney path), Courses, Course Detail (scroll-driven showcase, mobile sticky enrol bar),
+      Login/PortalLogin (shared AuthShell), Checkout (deliberately 2D), payment results
+      (dot -> circle -> mark -> particles), learner portal (progress ring, count-up KPIs, achievements
+      derived from real data, lesson timeline), certificates (3D reveal with all actions in HTML), and
+      the admin console (clean, WebGL-free, tables swept onto the shared table classes). Performance:
+      route preloading made audience-scoped and idle-scheduled instead of eagerly importing all 30
+      route chunks, and Vite manualChunks split the vendors - app code 486 kB -> 47 kB. Key learning -
+      position:fixed resolves against the nearest transformed ancestor, so Modal now renders through
+      createPortal into <body>. NO backend, database, Prisma, migration, API-contract or
+      business-logic change; API suite still 249/249. NOT verified - browser visual QA (Chrome
+      extension not connected), so responsive/WebGL/reduced-motion rendering is unconfirmed; E2E not
+      re-run.
+    files_created:
+      - "apps/web/src/components/three/{Scene3D,ThreeCanvas,scene-ready-context,StaticVisuals,LearningUniverse,LaptopModel,CourseShowcase,Certificate3D,Pedestal,GlowOrb,FloatingObject,ParticleField}"
+      - "apps/web/src/components/motion/{Reveal,Stagger,Parallax,MagneticButton,CountUp}"
+      - "apps/web/src/components/portal/{ProgressRing,StatTile,PortalPageHeader,AchievementBadge}"
+      - "apps/web/src/components/payment/{PaymentResultShell,ResultBadge}"
+      - "apps/web/src/components/layout/AuthShell.tsx"
+      - "apps/web/src/components/home/{TrustStats,LearningJourney}.tsx"
+      - "apps/web/src/components/ui/{Icon,BrandMark,SectionHeading,CourseCardSkeleton}.tsx"
+      - "apps/web/src/scenes/{HeroScene,CourseScene,CertificateScene,LoginScene,lazy-scenes}"
+      - "apps/web/src/hooks/{use-mouse-parallax,use-scroll-progress}.ts"
+    files_modified:
+      - "apps/web/src/styles/{tokens.css,globals.css}"
+      - "apps/web/tailwind.config.cjs"
+      - "apps/web/vite.config.ts"
+      - "apps/web/.eslintrc.cjs"
+      - "apps/web/package.json (+@types/three dev dependency)"
+      - "apps/web/src/App.tsx"
+      - "apps/web/src/components/layout/{RootLayout,Header,Footer,PortalLayout,DashboardLayout}.tsx"
+      - "apps/web/src/components/home/*.tsx"
+      - "apps/web/src/components/ui/*.tsx"
+      - "apps/web/src/components/admin/**/*.tsx"
+      - "apps/web/src/components/notifications/NotificationDropdown.tsx"
+      - "apps/web/src/components/enroll/EnrollOtpModal.tsx"
+      - "apps/web/src/pages/**/*.tsx (all public, portal, payment and admin pages)"
+      - "apps/web/src/hooks/use-device-capabilities.ts"
+      - "Devlopment and operation/knowledge/{Progress.md,Session.md,project.yml}"
+  - session: 16
+    date: "2026-08-22"
+    description: "Frontend-only premium 3D visual foundation and local development recovery. Added reusable light-theme design tokens, reduced-motion and device-capability handling, Three.js/R3F fallback infrastructure, Framer Motion page/scroll/parallax/tilt primitives, a sticky scroll-scrubbed Home hero video with mobile/static fallback, visual updates to Home/course/login/portal surfaces, Flipkart-inspired sidebar-free admin navigation, and lazy-route preloading plus outlet-scoped Suspense to keep the application shell visible during first navigation. No backend/API/auth/payment/enrolment/CRUD business logic was changed. Local Prisma P1000 was caused by a conflicting PostgreSQL service on 5432; moved the project development mapping and local DATABASE_URL to 5435. Verified web production build, successful Prisma startup, and API health endpoint. Full page-by-page redesign remains pending for checkout, payment results, learner dashboard, certificates, recorded/live learning pages, and detailed admin views."
+    files_created:
+      - "apps/web/src/styles/tokens.css"
+      - "apps/web/src/hooks/use-reduced-motion.ts"
+      - "apps/web/src/hooks/use-device-capabilities.ts"
+      - "apps/web/src/components/motion/"
+      - "apps/web/src/components/three/"
+      - "apps/web/src/assets/videos/hero-laptop.mp4"
+    files_modified:
+      - "apps/web/src/App.tsx"
+      - "apps/web/src/main.tsx"
+      - "apps/web/src/components/home/Hero.tsx"
+      - "apps/web/src/components/layout/DashboardLayout.tsx"
+      - "apps/web/src/components/layout/PortalLayout.tsx"
+      - "apps/web/src/components/ui/CourseCard.tsx"
+      - "apps/web/src/pages/Courses.tsx"
+      - "apps/web/src/pages/CourseDetail.tsx"
+      - "apps/web/src/pages/Login.tsx"
+      - "apps/web/src/pages/PortalLogin.tsx"
+      - ".env"
+      - ".env.development"
+      - "infrastructure/compose/docker-compose.dev.yml"
+      - "Devlopment and operation/knowledge/Progress.md"
+      - "Devlopment and operation/knowledge/Session.md"
+      - "Devlopment and operation/knowledge/project.yml"
   - session: 15
     date: "2026-08-15"
     description: "Sample certificate design for all courses — full integration (template + API + PDF). Previously certificates had no design (admin pasted an external PDF URL). Built A4-landscape HTML template templates/certificate/certificate.html (indigo/gold theme, double border + corner ornaments, emblem, CERTIFICATE OF COMPLETION, student name, flourish, course title, cert ID + date meta, two signature blocks, gold VERIFIED seal with public verify URL; revoked certs render a VOID stamp). New CertificateRenderService (puppeteer-core@^22.15.0 + auto-detected system Edge/Chrome or CERTIFICATE_PDF_BROWSER_PATH) with renderHtml/renderPdf. CertificatesService.renderPdf/renderHtml + buildPdfVariables (issuer from CERTIFICATE_ISSUER_NAME/TITLE, verify URL from WEB_URL). New GET /api/certificates/:id/preview (ADMIN/CUSTOMER scoped, inline application/pdf via @Res(), ?download=1 → attachment). Portal cards show the rendered cert in an iframe + always-available Download; admin gets a fetch-on-click Preview button. Key learning: puppeteer-core v25 is ESM-only and broke the CommonJS build + Jest → pinned v22; the axios interceptor unwraps blob responses to raw ArrayBuffer. Verified: builds + lint green, 249 unit tests (4 new), live preview 200 valid A4-landscape PDF, download=1 attachment, customer 200 / other 404 / anon 401"

@@ -1,7 +1,10 @@
 # Project Progress
 
-> **Last Updated:** 15 August 2026  
-> **Overall Progress:** 93% ██████████████████░░
+> **Last Updated:** 22 August 2026
+> **Overall Progress:** 94% ███████████████████░
+>
+> Session 17 delivered the complete **"Future Learning Universe"** frontend redesign on branch
+> `redesign/3d-learning-experience`. Backend, database, API contracts and business logic untouched.
 
 ---
 
@@ -170,6 +173,7 @@
 | `master` / `main` | Production baseline | — |
 | `dev/v1` | Development branch (all phase work) | `3a1af66` |
 | `bugs/v1` | Bug-fix branch — Sessions 12–15 work (payment test-mode, OTP fixes, cert verify, dup-notification fix, CRUD audit, certificate sample design) | `83842db` (pushed to origin, tracking upstream) |
+| `redesign/3d-learning-experience` | Session 17 — complete premium light-theme 3D frontend redesign (frontend only) | local, not yet pushed |
 
 ## Quick Stats
 
@@ -188,3 +192,45 @@
 | **WhatsApp Templates Specified** | 8 |
 | **Unit Tests** | 249 |
 | **E2E Tests** | 36 |
+
+---
+
+## Session 17 — 22 August 2026 (Complete premium 3D redesign — "Future Learning Universe")
+
+### Completed
+
+| Area | Result | Verification |
+|------|--------|--------------|
+| Design system | tokens.css rebuilt on the mandated light palette (#2563EB/#7C3AED/#06B6D4/#EC4899), 10–32px radius scale, 3 elevation tiers + brand glows, glass and gradient systems; Tailwind brand ramp re-anchored so `brand-600 === #2563EB`; shared component layer in globals.css. | Build + lint green. |
+| 3D architecture | Tiered capability model (high / medium / low). `Scene3D` paints a CSS static visual first, loads WebGL lazily behind it, cross-fades in; low tier keeps the static permanently. Procedural download-free geometry only. Scenes code-split so three.js never enters the initial bundle. | Build shows three.js isolated in its own lazily-fetched 898 kB chunk. |
+| Public site | Header, Hero (3D learning universe with scroll recession), TrustStats, WhyUs, featured/new/popular grids, Categories, **new** LearningJourney path, Trainers, Testimonials, FAQ, CTA, light-theme Footer. | Typecheck, lint, build green. |
+| Courses + Course Detail | Glass filter bar, debounced search, category chips, animated filtering, premium pagination; two-column detail hero with a scroll-driven 3D showcase, sticky sidebar and a mobile sticky enrol bar. | All existing query params and hooks preserved. |
+| Auth + Checkout + Payments | Shared `AuthShell` with a calm 3D visual beside plain HTML forms; checkout kept 2D and trustworthy with an animated stepper and real totals on the pay button; payment results run the dot → circle → mark → particles sequence. | Razorpay wiring, OTP flow and redirects unchanged. |
+| Learner portal | Learning command center — progress ring, count-up KPIs, live sessions, continue watching, achievements derived from real data, lesson timeline, LIVE pulse, card layout for payments on phones. | All portal hooks untouched. |
+| Certificates | 3D reveal on a lit pedestal; Download / Verify / certificate ID all in HTML outside the canvas. Public verify page rebuilt on the same scene. | Existing PDF preview + `use-certificate-pdf` unchanged. |
+| Admin | Clean and WebGL-free: gradient icon nav, KPI tiles, charts restyled on the new tokens (status palette validated for colour-vision separation), `table-shell`/`table-head`/`table-row` swept across all 11 pages, portal-rendered animated modals. | Lint + build green. |
+| Performance | Route preloading made audience-scoped and idle-scheduled; Vite `manualChunks` split the vendors. **App code 486 kB → 47 kB.** | Build output verified. |
+| Backend regression | No backend file touched. | **API suite 249/249 pass.** |
+
+### Not verified this session
+
+Browser visual QA could not be run — the Chrome extension was not connected, so no page was inspected at desktop / tablet / mobile widths and neither the WebGL scenes nor the reduced-motion fallbacks were confirmed rendering in a real browser. E2E was also not re-run (unchanged since Session 16).
+
+---
+
+## Session 16 — 22 August 2026 (Frontend visual foundation and local development recovery)
+
+### Completed
+
+| Area | Result | Verification |
+|------|--------|--------------|
+| Premium 3D visual foundation | Added reusable light-theme design tokens, motion primitives, device-capability checks, reduced-motion support, 3D fallback support, scroll reveal, mouse parallax, card tilt, and a reusable Three.js/R3F canvas wrapper. | Web production build passed. |
+| Public visual refresh | Updated the Home hero, course cards/list/detail, login screens, and portal layout styling while keeping existing APIs, hooks, stores, authentication, enrolment, payment, and business logic unchanged. | Web production build passed. |
+| Hero media | Added the supplied laptop video as a desktop sticky, scroll-scrubbed hero visual; static CSS fallback is used for mobile and reduced-motion users. | Web production build passed. |
+| Admin navigation | Replaced the admin sidebar layout with a Flipkart-inspired blue top header and horizontal navigation, preserving all existing admin routes. | Web production build passed. |
+| First-navigation loading | Moved Suspense to the route outlet, enabled React Router transition support, and preloaded lazy route modules after app start so the persistent shell remains visible on first navigation. | Web production build passed. |
+| Local API database connectivity | Moved the project PostgreSQL host port to `5435` because another local PostgreSQL container owned `5432`; updated local env files and development Compose mapping. | PostgreSQL healthy on `5435`; Nest/Prisma connected; `/api/health` returned `ok`. |
+
+### Remaining redesign scope
+
+The shared foundation is complete, but the full page-by-page 3D redesign described in the master prompt is still pending for checkout, payment result screens, learner dashboard, certificates, recorded videos, live sessions, and deeper admin content screens. Functional behaviour remains unchanged.

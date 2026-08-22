@@ -1,5 +1,69 @@
 # Session Log
 
+> **Latest update — 22 August 2026:** Session 17 completed the full "Future Learning Universe" frontend redesign on branch `redesign/3d-learning-experience` — a premium light theme, a progressive-enhancement 3D layer and a page-by-page rebuild of every customer-facing and admin surface. Backend, database, API contracts and business logic are untouched (API suite still 249/249). Browser visual QA could not be run this session because the Chrome extension was not connected.
+
+---
+
+## Session 17 — 22 August 2026 (Complete premium 3D redesign — "Future Learning Universe")
+
+### Focus
+Transform the completed application's frontend into a premium, responsive, light-theme 3D learning platform without touching the working engine. Branch `redesign/3d-learning-experience` off `bugs/v1` @ `83842db`.
+
+### Design system
+`apps/web/src/styles/tokens.css` rebuilt on the mandated palette (`#2563EB` / `#7C3AED` / `#06B6D4` / `#EC4899`), a 10–32px radius scale, three elevation tiers plus brand glows, the glass system and the hero/aurora/mesh gradients. `tailwind.config.cjs` re-anchors the brand ramp so `brand-600 === #2563EB`, adds semantic surface/ink colours, radius + shadow + gradient tokens and motion keyframes; the legacy `shadow-card` aliases are kept so untouched markup keeps rendering. `globals.css` gained the shared component layer (buttons, card variants, panels, stat tiles, table shell, form fields) and a global `prefers-reduced-motion` kill switch.
+
+### 3D architecture — static first, always
+| Layer | Contract |
+|---|---|
+| `use-device-capabilities` | Reports a render tier (**high** desktop / **medium** capable phone / **low**) from WebGL support, pointer type, viewport, data-saver, cores and memory |
+| `Scene3D` | Paints the CSS static visual first, loads WebGL lazily behind it, cross-fades in. Low tier keeps the static forever |
+| `ThreeCanvas` | One canvas wrapper: lighting, dpr clamping, antialias by tier |
+| Geometry | Procedural and download-free — `LearningUniverse`, `LaptopModel`, `CourseShowcase`, `Certificate3D`, `Pedestal`, `GlowOrb`, `FloatingObject`, `ParticleField`. Tens of objects, never hundreds |
+| Code-splitting | `scenes/lazy-scenes.ts` keeps three.js out of the initial bundle entirely |
+
+Motion primitives: `Reveal`, `Stagger`, `Parallax`, `MagneticButton`, `CountUp`, `TiltCard`, `MouseParallax`, `PageTransition` — every one reduced-motion aware.
+
+### Pages rebuilt
+| Surface | What changed |
+|---|---|
+| Header / Footer | Scroll-to-glass header with animated active indicator and accessible mobile sheet; footer converted to the light theme. Every existing route still reachable |
+| Home | 3D hero learning universe (scroll-recedes), TrustStats count-ups, WhyUs, featured/new/popular grids, categories, **new** LearningJourney 5-node scroll-filled path, trainers, testimonials, FAQ, closing CTA |
+| Courses | Glass filter bar over a light hero band, debounced icon search, category chips, animated filtering, premium pagination |
+| Course Detail | Two-column hero with a scroll-driven 3D course showcase, elevated content cards, sticky sidebar (price / plans / batches), mobile sticky enrol bar |
+| Login + PortalLogin | Shared `AuthShell` — calm 3D education visual beside a plain HTML form; OTP step indicator and animated transitions |
+| Checkout | Deliberately 2D and trustworthy: animated stepper, elevated form cards, radio plan cards showing the real total on the pay button, order summary with trust points |
+| Payment results | Shared `PaymentResultShell` running the dot → circle → mark → particles → card sequence; success bursts, failure/cancel stop before the particles |
+| Learner portal | Icon sidebar, gradient welcome panel with an animated progress ring, count-up KPI tiles, live-session + continue-watching panels, achievement badges **derived from real data**, per-course progress, activity timeline; lesson timeline in Course Content, LIVE pulse on sessions, card layout for payments below `md` |
+| Certificates | 3D reveal on a lit pedestal with every action and fact in HTML outside the canvas; public verify page rebuilt on the same scene |
+| Admin | Clean, professional, zero WebGL: gradient icon nav, KPI tiles, panelled charts on the new tokens, `table-shell`/`table-head`/`table-row` swept across all 11 pages, animated portal-rendered modals |
+
+### Performance
+Route preloading is now audience-scoped and idle-scheduled (was: eagerly importing all 30 route chunks on first paint). Vite `manualChunks` split the vendors: **app code 486 kB → 47 kB**, `vendor-react` 217 kB, `vendor-motion` 139 kB, `vendor-data` 92 kB, and the 898 kB three.js chunk is only ever fetched lazily on a capable device.
+
+### Key learning
+`position: fixed` is relative to the nearest **transformed** ancestor, not the viewport — once route transitions wrapped every page in a `motion.div`, any modal rendered inside a page would have been positioned against that wrapper. `Modal` now renders through `createPortal` into `<body>`.
+
+### Verified
+Web typecheck clean, lint 0 errors (1 pre-existing `no-console` warning), production build green, every redesigned module transforms cleanly through the Vite dev server, and the API suite still passes **249/249** — no backend file was touched on this branch (`git diff 83842db...HEAD` outside `apps/web` shows only knowledge docs and `pnpm-lock`).
+
+### Not done
+- **Browser visual QA** — the Chrome extension was not connected, so no page was inspected at desktop/tablet/mobile widths, and neither the WebGL scenes nor the reduced-motion fallbacks were confirmed rendering in a real browser. This is the first thing to do next session.
+- E2E suite not re-run (unchanged since Session 16's port move).
+
+### Files
+`apps/web` only — 3 commits of infrastructure (design system, 3D/motion layer) and 6 of page work. New: `components/three/*`, `components/motion/*`, `components/portal/*`, `components/payment/*`, `scenes/*`, `components/ui/{Icon,BrandMark,SectionHeading,CourseCardSkeleton}.tsx`, `components/layout/AuthShell.tsx`, `components/home/{TrustStats,LearningJourney}.tsx`, `hooks/{use-mouse-parallax,use-scroll-progress}.ts`. Added `@types/three` (dev dependency).
+
+### Next Session Priority
+1. Browser visual QA across desktop / tablet / mobile, plus reduced-motion and WebGL-off passes.
+2. Merge `redesign/3d-learning-experience` once QA signs off.
+3. Production readiness (unchanged): real Razorpay keys, `WEB_URL`, SMTP auth, WhatsApp, cloud storage, server + SSL + domain.
+
+---
+
+## Session 16 — 22 August 2026 (Frontend visual foundation and local development recovery)
+
+> Session 16 established the frontend-only 3D visual foundation (design tokens, motion/3D fallback infrastructure, sticky scroll-scrubbed hero video, refreshed public/admin shells, and lazy-route preloading). Local Prisma development connectivity was recovered by moving the project PostgreSQL host port from `5432` to `5435`; web build, Prisma startup, and API health check passed. Business logic was unchanged. Individual redesign work for checkout, payment results, learner dashboard, certificates, recorded/live videos, and deeper admin views remains pending; E2E was not rerun after the port recovery.
+
 ---
 
 ## Session 15 — 15 August 2026 (Sample certificate design — full integration: template + API + PDF)
