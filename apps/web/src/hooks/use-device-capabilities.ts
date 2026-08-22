@@ -98,12 +98,17 @@ function readCapabilities(reducedMotion: boolean): DeviceCapabilities {
 }
 
 /**
- * Reports what this device can afford to render. Starts pessimistic so the first
- * paint is always the cheap static fallback, then upgrades after mount.
+ * Reports what this device can afford to render.
+ *
+ * Measured synchronously on first render so layout never swaps under the user
+ * after mount; lazily-imported scenes still defer their own payload, so a
+ * capable device gets the static visual first regardless.
  */
 export function useDeviceCapabilities(): DeviceCapabilities {
   const reducedMotion = useReducedMotion();
-  const [capabilities, setCapabilities] = useState<DeviceCapabilities>(LOW_CAPABILITIES);
+  const [capabilities, setCapabilities] = useState<DeviceCapabilities>(() =>
+    typeof window === 'undefined' ? LOW_CAPABILITIES : readCapabilities(reducedMotion),
+  );
 
   useEffect(() => {
     const update = () => setCapabilities(readCapabilities(reducedMotion));

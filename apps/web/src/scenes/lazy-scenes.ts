@@ -6,7 +6,6 @@ import { lazy } from 'react';
  * low-capability devices — so three.js is never downloaded by a phone on a
  * data-saver connection, and never blocks first paint anywhere.
  */
-export const LazyHeroScene = lazy(() => import('./HeroScene'));
 export const LazyCourseScene = lazy(() => import('./CourseScene'));
 export const LazyCertificateScene = lazy(() => import('./CertificateScene'));
 export const LazyLoginScene = lazy(() => import('./LoginScene'));
