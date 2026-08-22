@@ -5,9 +5,13 @@ import { Footer } from './Footer';
 import { Loading } from '@/components/ui/Loading';
 import { PageTransition } from '@/components/motion/PageTransition';
 import { ScrollProgress } from '@/components/motion/ScrollProgress';
+import { routeTransitionKey } from '@/lib/route-transition';
 
 export function RootLayout() {
   const location = useLocation();
+  /* Deliberately NOT the raw pathname — see routeTransitionKey. Keying on it
+     would remount the admin and portal shells on every sub-route click. */
+  const transitionKey = routeTransitionKey(location.pathname);
 
   return (
     <div className="flex min-h-screen flex-col bg-white">
@@ -25,7 +29,7 @@ export function RootLayout() {
           stay on screen during the first lazy-route navigation. */}
       <main id="main-content" className="flex-1">
         <Suspense fallback={<Loading fullHeight text="Loading…" />}>
-          <PageTransition transitionKey={location.pathname}>
+          <PageTransition transitionKey={transitionKey}>
             <Outlet />
           </PageTransition>
         </Suspense>

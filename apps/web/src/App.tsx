@@ -48,20 +48,38 @@ const PUBLIC_ROUTES = () => [
   import('@/pages/PortalLogin'),
 ];
 
-/** Only worth fetching once we know the visitor is a signed-in learner. */
+/**
+ * Fetched only once we know the visitor is a signed-in learner.
+ *
+ * The whole set, not a sample: a signed-in user reaches these from a fixed
+ * sidebar, any of them could be next, and each chunk is a few kB. Warming them
+ * all is what stops a navigation from hitting its Suspense fallback.
+ */
 const PORTAL_ROUTES = () => [
   import('@/pages/portal/PortalDashboard'),
   import('@/pages/portal/MyCourses'),
   import('@/pages/portal/CourseContent'),
+  import('@/pages/portal/AvailableCourses'),
+  import('@/pages/portal/PortalPayments'),
   import('@/pages/portal/PortalCertificates'),
+  import('@/pages/portal/PortalNotifications'),
+  import('@/pages/portal/PortalProfile'),
 ];
 
-/** Only worth fetching once we know the visitor is a signed-in admin. */
+/** Same reasoning for an authenticated admin and the console's twelve tabs. */
 const ADMIN_ROUTES = () => [
   import('@/pages/Dashboard'),
   import('@/pages/AdminCourses'),
+  import('@/pages/AdminPlans'),
+  import('@/pages/AdminTrainers'),
   import('@/pages/AdminCustomers'),
   import('@/pages/AdminEnrollments'),
+  import('@/pages/AdminBatches'),
+  import('@/pages/AdminSessions'),
+  import('@/pages/AdminMaterials'),
+  import('@/pages/AdminCertificates'),
+  import('@/pages/AdminPayments'),
+  import('@/pages/AdminNotifications'),
 ];
 
 type IdleWindow = Window & {
