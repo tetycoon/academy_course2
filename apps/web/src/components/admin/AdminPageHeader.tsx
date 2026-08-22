@@ -1,4 +1,5 @@
 import type { ReactNode } from 'react';
+import { Reveal } from '@/components/motion/Reveal';
 
 interface AdminPageHeaderProps {
   title: string;
@@ -6,18 +7,18 @@ interface AdminPageHeaderProps {
   actions?: ReactNode;
 }
 
-export function AdminPageHeader({
-  title,
-  subtitle,
-  actions,
-}: AdminPageHeaderProps) {
+export function AdminPageHeader({ title, subtitle, actions }: AdminPageHeaderProps) {
   return (
-    <div className="mb-6 flex flex-wrap items-center justify-between gap-4">
-      <div>
-        <h1 className="text-2xl font-bold text-slate-900">{title}</h1>
-        {subtitle && <p className="mt-1 text-sm text-slate-500">{subtitle}</p>}
+    <Reveal
+      className="mb-6 flex flex-wrap items-end justify-between gap-4"
+      distance={14}
+      duration={0.4}
+    >
+      <div className="min-w-0">
+        <h1 className="text-2xl font-bold tracking-tight text-slate-900">{title}</h1>
+        {subtitle && <p className="mt-1.5 text-sm text-slate-500">{subtitle}</p>}
       </div>
-      {actions && <div className="flex items-center gap-3">{actions}</div>}
-    </div>
+      {actions && <div className="flex flex-wrap items-center gap-3">{actions}</div>}
+    </Reveal>
   );
 }

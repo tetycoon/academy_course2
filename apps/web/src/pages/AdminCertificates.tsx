@@ -123,7 +123,7 @@ export default function AdminCertificates() {
             <button
               type="button"
               onClick={() => setGenerateOpen(true)}
-              className="btn bg-brand-600 px-4 py-2 text-sm font-medium text-white hover:bg-brand-700"
+              className="btn-primary px-4 py-2"
             >
               Generate Certificate
             </button>
@@ -131,20 +131,20 @@ export default function AdminCertificates() {
         }
       />
 
-      <div className="overflow-hidden rounded-2xl border border-slate-200 bg-white shadow-card">
+      <div className="table-shell">
         <div className="overflow-x-auto">
           <table className="w-full text-left text-sm">
-            <thead className="border-b border-slate-200 bg-slate-50">
+            <thead className="table-head">
               <tr>
-                <th className="px-5 py-3 font-medium text-slate-600">Certificate</th>
-                <th className="px-5 py-3 font-medium text-slate-600">Customer</th>
-                <th className="px-5 py-3 font-medium text-slate-600">Course</th>
-                <th className="px-5 py-3 font-medium text-slate-600">Issued</th>
-                <th className="px-5 py-3 font-medium text-slate-600">Status</th>
+                <th className="px-5 py-3.5">Certificate</th>
+                <th className="px-5 py-3.5">Customer</th>
+                <th className="px-5 py-3.5">Course</th>
+                <th className="px-5 py-3.5">Issued</th>
+                <th className="px-5 py-3.5">Status</th>
                 <th className="px-5 py-3 text-right font-medium text-slate-600">Actions</th>
               </tr>
             </thead>
-            <tbody className="divide-y divide-slate-100">
+            <tbody>
               {certificates.isLoading &&
                 Array.from({ length: 5 }).map((_, index) => (
                   <tr key={index}>
@@ -171,7 +171,7 @@ export default function AdminCertificates() {
 
               {!certificates.isLoading &&
                 certificates.data?.data.map((certificate) => (
-                  <tr key={certificate.id} className="hover:bg-slate-50">
+                  <tr key={certificate.id} className="table-row">
                     <td className="px-5 py-4">
                       <p className="font-mono text-xs font-medium text-slate-900">
                         {certificate.certificateId}
@@ -348,14 +348,14 @@ function GenerateModal({ onClose }: { onClose: () => void }) {
             type="button"
             onClick={onClose}
             disabled={mutations.generateCertificate.isPending}
-            className="btn border border-slate-300 px-4 py-2 text-sm text-slate-700 hover:bg-slate-50 disabled:opacity-50"
+            className="btn-secondary px-4 py-2"
           >
             Cancel
           </button>
           <button
             type="submit"
             disabled={mutations.generateCertificate.isPending}
-            className="btn bg-brand-600 px-4 py-2 text-sm font-medium text-white hover:bg-brand-700 disabled:opacity-50"
+            className="btn-primary px-4 py-2"
           >
             {mutations.generateCertificate.isPending ? 'Generating…' : 'Generate'}
           </button>

@@ -128,7 +128,7 @@ export default function AdminPlans() {
               setEditing(null);
               setFormOpen(true);
             }}
-            className="btn bg-brand-600 px-4 py-2 text-sm font-medium text-white hover:bg-brand-700 disabled:cursor-not-allowed disabled:opacity-50"
+            className="btn-primary px-4 py-2 disabled:cursor-not-allowed"
           >
             Add Plan
           </button>
@@ -155,7 +155,7 @@ export default function AdminPlans() {
       </div>
 
       {!courseId && (
-        <div className="rounded-2xl border border-slate-200 bg-white p-12 text-center shadow-card">
+        <div className="card-surface p-12 text-center">
           <p className="text-slate-500">
             Select a course to view and manage its plans.
           </p>
@@ -171,7 +171,7 @@ export default function AdminPlans() {
       )}
 
       {courseId && plans.isError && (
-        <div className="rounded-xl border border-red-200 bg-red-50 p-6 text-center">
+        <div className="rounded-panel border border-red-200 bg-red-50 p-6 text-center">
           <p className="text-red-700">Failed to load plans.</p>
         </div>
       )}
@@ -181,7 +181,7 @@ export default function AdminPlans() {
         !plans.isError &&
         plans.data &&
         plans.data.length === 0 && (
-          <div className="rounded-2xl border border-slate-200 bg-white p-12 text-center shadow-card">
+          <div className="card-surface p-12 text-center">
             <p className="text-slate-500">
               No plans yet. Click &quot;Add Plan&quot; to create one.
             </p>
@@ -193,7 +193,7 @@ export default function AdminPlans() {
           {plans.data.map((plan) => (
             <div
               key={plan.id}
-              className="flex flex-col rounded-2xl border border-slate-200 bg-white p-6 shadow-card"
+              className="card-surface flex flex-col p-6 transition-shadow duration-300 hover:shadow-lift"
             >
               <h3 className="font-semibold text-slate-900">{plan.planName}</h3>
               <p className="mt-1 text-2xl font-bold text-slate-900">
@@ -331,14 +331,14 @@ export default function AdminPlans() {
               type="button"
               onClick={() => setFormOpen(false)}
               disabled={mutations.createPlan.isPending}
-              className="btn border border-slate-300 px-4 py-2 text-sm text-slate-700 hover:bg-slate-50 disabled:opacity-50"
+              className="btn-secondary px-4 py-2"
             >
               Cancel
             </button>
             <button
               type="submit"
               disabled={mutations.createPlan.isPending}
-              className="btn bg-brand-600 px-4 py-2 text-sm font-medium text-white hover:bg-brand-700 disabled:opacity-50"
+              className="btn-primary px-4 py-2"
             >
               {editing ? 'Save Changes' : 'Create Plan'}
             </button>

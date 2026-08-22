@@ -120,7 +120,7 @@ export default function AdminNotifications() {
             <button
               type="button"
               onClick={() => setSendOpen(true)}
-              className="btn bg-brand-600 px-4 py-2 text-sm font-medium text-white hover:bg-brand-700"
+              className="btn-primary px-4 py-2"
             >
               Send Notification
             </button>
@@ -128,20 +128,20 @@ export default function AdminNotifications() {
         }
       />
 
-      <div className="overflow-hidden rounded-2xl border border-slate-200 bg-white shadow-card">
+      <div className="table-shell">
         <div className="overflow-x-auto">
           <table className="w-full text-left text-sm">
-            <thead className="border-b border-slate-200 bg-slate-50">
+            <thead className="table-head">
               <tr>
-                <th className="px-5 py-3 font-medium text-slate-600">Notification</th>
-                <th className="px-5 py-3 font-medium text-slate-600">Customer</th>
-                <th className="px-5 py-3 font-medium text-slate-600">Type</th>
-                <th className="px-5 py-3 font-medium text-slate-600">Channel</th>
-                <th className="px-5 py-3 font-medium text-slate-600">Status</th>
-                <th className="px-5 py-3 font-medium text-slate-600">Sent</th>
+                <th className="px-5 py-3.5">Notification</th>
+                <th className="px-5 py-3.5">Customer</th>
+                <th className="px-5 py-3.5">Type</th>
+                <th className="px-5 py-3.5">Channel</th>
+                <th className="px-5 py-3.5">Status</th>
+                <th className="px-5 py-3.5">Sent</th>
               </tr>
             </thead>
-            <tbody className="divide-y divide-slate-100">
+            <tbody>
               {notifications.isLoading &&
                 Array.from({ length: 5 }).map((_, index) => (
                   <tr key={index}>
@@ -168,7 +168,7 @@ export default function AdminNotifications() {
 
               {!notifications.isLoading &&
                 notifications.data?.data.map((notification) => (
-                  <tr key={notification.id} className="hover:bg-slate-50">
+                  <tr key={notification.id} className="table-row">
                     <td className="px-5 py-4">
                       <p className="font-medium text-slate-900">{notification.title}</p>
                       {notification.message && (
@@ -322,7 +322,7 @@ function SendNotificationModal({ onClose }: { onClose: () => void }) {
         )}
 
         {mode === 'customers' && (
-          <div className="max-h-48 overflow-y-auto rounded-xl border border-slate-200">
+          <div className="max-h-48 overflow-y-auto rounded-panel border border-slate-200">
             {customers.isLoading ? (
               <div className="space-y-3 p-4">
                 <Skeleton className="h-6 w-full" />
@@ -420,14 +420,14 @@ function SendNotificationModal({ onClose }: { onClose: () => void }) {
             type="button"
             onClick={onClose}
             disabled={mutations.sendNotification.isPending}
-            className="btn border border-slate-300 px-4 py-2 text-sm text-slate-700 hover:bg-slate-50 disabled:opacity-50"
+            className="btn-secondary px-4 py-2"
           >
             Cancel
           </button>
           <button
             type="submit"
             disabled={mutations.sendNotification.isPending}
-            className="btn bg-brand-600 px-4 py-2 text-sm font-medium text-white hover:bg-brand-700 disabled:opacity-50"
+            className="btn-primary px-4 py-2"
           >
             {mutations.sendNotification.isPending ? 'Sending…' : 'Send'}
           </button>

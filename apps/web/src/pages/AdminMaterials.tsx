@@ -74,7 +74,7 @@ export default function AdminMaterials() {
                   setEditingVideo(null);
                   setVideoFormOpen(true);
                 }}
-                className="btn bg-brand-600 px-4 py-2 text-sm font-medium text-white hover:bg-brand-700"
+                className="btn-primary px-4 py-2"
               >
                 Add Video
               </button>
@@ -84,7 +84,7 @@ export default function AdminMaterials() {
       />
 
       {!courseId ? (
-        <div className="rounded-2xl border border-slate-200 bg-white py-16 text-center shadow-card">
+        <div className="card-surface py-16 text-center">
           <p className="text-slate-500">Select a course to manage its content.</p>
         </div>
       ) : (
@@ -112,20 +112,20 @@ export default function AdminMaterials() {
           </div>
 
           {tab === 'videos' ? (
-            <div className="overflow-hidden rounded-2xl border border-slate-200 bg-white shadow-card">
+            <div className="table-shell">
               <div className="overflow-x-auto">
                 <table className="w-full text-left text-sm">
-                  <thead className="border-b border-slate-200 bg-slate-50">
+                  <thead className="table-head">
                     <tr>
-                      <th className="px-5 py-3 font-medium text-slate-600">Video</th>
-                      <th className="px-5 py-3 font-medium text-slate-600">Module</th>
-                      <th className="px-5 py-3 font-medium text-slate-600">Duration</th>
-                      <th className="px-5 py-3 font-medium text-slate-600">Order</th>
-                      <th className="px-5 py-3 font-medium text-slate-600">Free</th>
+                      <th className="px-5 py-3.5">Video</th>
+                      <th className="px-5 py-3.5">Module</th>
+                      <th className="px-5 py-3.5">Duration</th>
+                      <th className="px-5 py-3.5">Order</th>
+                      <th className="px-5 py-3.5">Free</th>
                       <th className="px-5 py-3 text-right font-medium text-slate-600">Actions</th>
                     </tr>
                   </thead>
-                  <tbody className="divide-y divide-slate-100">
+                  <tbody>
                     {videos.isLoading && (
                       <tr>
                         <td colSpan={6} className="px-5 py-4">
@@ -149,7 +149,7 @@ export default function AdminMaterials() {
                     )}
                     {!videos.isLoading &&
                       videos.data?.map((video) => (
-                        <tr key={video.id} className="hover:bg-slate-50">
+                        <tr key={video.id} className="table-row">
                           <td className="px-5 py-4">
                             <p className="font-medium text-slate-900">{video.title}</p>
                             <a
@@ -197,7 +197,7 @@ export default function AdminMaterials() {
               </div>
             </div>
           ) : (
-            <div className="overflow-hidden rounded-2xl border border-slate-200 bg-white shadow-card">
+            <div className="table-shell">
               <div className="flex items-center justify-between border-b border-slate-100 px-5 py-3">
                 <h2 className="font-semibold text-slate-900">
                   Materials · {selectedCourse?.title}
@@ -208,23 +208,23 @@ export default function AdminMaterials() {
                     setEditingMaterial(null);
                     setMaterialFormOpen(true);
                   }}
-                  className="btn bg-brand-600 px-4 py-2 text-sm font-medium text-white hover:bg-brand-700"
+                  className="btn-primary px-4 py-2"
                 >
                   Add Material
                 </button>
               </div>
               <div className="overflow-x-auto">
                 <table className="w-full text-left text-sm">
-                  <thead className="border-b border-slate-200 bg-slate-50">
+                  <thead className="table-head">
                     <tr>
-                      <th className="px-5 py-3 font-medium text-slate-600">Material</th>
-                      <th className="px-5 py-3 font-medium text-slate-600">Type</th>
-                      <th className="px-5 py-3 font-medium text-slate-600">Size</th>
-                      <th className="px-5 py-3 font-medium text-slate-600">Order</th>
+                      <th className="px-5 py-3.5">Material</th>
+                      <th className="px-5 py-3.5">Type</th>
+                      <th className="px-5 py-3.5">Size</th>
+                      <th className="px-5 py-3.5">Order</th>
                       <th className="px-5 py-3 text-right font-medium text-slate-600">Actions</th>
                     </tr>
                   </thead>
-                  <tbody className="divide-y divide-slate-100">
+                  <tbody>
                     {materials.isLoading && (
                       <tr>
                         <td colSpan={5} className="px-5 py-4">
@@ -251,7 +251,7 @@ export default function AdminMaterials() {
                       )}
                     {!materials.isLoading &&
                       materials.data?.map((material) => (
-                        <tr key={material.id} className="hover:bg-slate-50">
+                        <tr key={material.id} className="table-row">
                           <td className="px-5 py-4">
                             <p className="font-medium text-slate-900">{material.title}</p>
                             <a
@@ -511,14 +511,14 @@ function VideoFormModal({ courseId, video, onClose }: VideoFormModalProps) {
             type="button"
             onClick={onClose}
             disabled={isPending}
-            className="btn border border-slate-300 px-4 py-2 text-sm text-slate-700 hover:bg-slate-50 disabled:opacity-50"
+            className="btn-secondary px-4 py-2"
           >
             Cancel
           </button>
           <button
             type="submit"
             disabled={isPending}
-            className="btn bg-brand-600 px-4 py-2 text-sm font-medium text-white hover:bg-brand-700 disabled:opacity-50"
+            className="btn-primary px-4 py-2"
           >
             {isPending ? 'Saving…' : video ? 'Save Changes' : 'Add Video'}
           </button>
@@ -647,14 +647,14 @@ function MaterialFormModal({ courseId, material, onClose }: MaterialFormModalPro
             type="button"
             onClick={onClose}
             disabled={isPending}
-            className="btn border border-slate-300 px-4 py-2 text-sm text-slate-700 hover:bg-slate-50 disabled:opacity-50"
+            className="btn-secondary px-4 py-2"
           >
             Cancel
           </button>
           <button
             type="submit"
             disabled={isPending}
-            className="btn bg-brand-600 px-4 py-2 text-sm font-medium text-white hover:bg-brand-700 disabled:opacity-50"
+            className="btn-primary px-4 py-2"
           >
             {isPending ? 'Saving…' : material ? 'Save Changes' : 'Add Material'}
           </button>

@@ -66,20 +66,20 @@ export default function AdminCustomers() {
         }
       />
 
-      <div className="overflow-hidden rounded-2xl border border-slate-200 bg-white shadow-card">
+      <div className="table-shell">
         <div className="overflow-x-auto">
           <table className="w-full text-left text-sm">
-            <thead className="border-b border-slate-200 bg-slate-50">
+            <thead className="table-head">
               <tr>
-                <th className="px-5 py-3 font-medium text-slate-600">Customer</th>
-                <th className="px-5 py-3 font-medium text-slate-600">Contact</th>
-                <th className="px-5 py-3 font-medium text-slate-600">Location</th>
-                <th className="px-5 py-3 font-medium text-slate-600">Enrollments</th>
-                <th className="px-5 py-3 font-medium text-slate-600">Joined</th>
+                <th className="px-5 py-3.5">Customer</th>
+                <th className="px-5 py-3.5">Contact</th>
+                <th className="px-5 py-3.5">Location</th>
+                <th className="px-5 py-3.5">Enrollments</th>
+                <th className="px-5 py-3.5">Joined</th>
                 <th className="px-5 py-3 text-right font-medium text-slate-600">Actions</th>
               </tr>
             </thead>
-            <tbody className="divide-y divide-slate-100">
+            <tbody>
               {customers.isLoading &&
                 Array.from({ length: 5 }).map((_, index) => (
                   <tr key={index}>
@@ -106,7 +106,7 @@ export default function AdminCustomers() {
 
               {!customers.isLoading &&
                 customers.data?.data.map((customer) => (
-                  <tr key={customer.id} className="hover:bg-slate-50">
+                  <tr key={customer.id} className="table-row">
                     <td className="px-5 py-4">
                       <div className="flex items-center gap-3">
                         <div className="flex h-9 w-9 shrink-0 items-center justify-center rounded-full bg-brand-50 text-sm font-bold text-brand-700">
@@ -277,14 +277,14 @@ function EditCustomerModal({
               type="button"
               onClick={onClose}
               disabled={mutations.updateCustomer.isPending}
-              className="btn border border-slate-300 px-4 py-2 text-sm text-slate-700 hover:bg-slate-50 disabled:opacity-50"
+              className="btn-secondary px-4 py-2"
             >
               Cancel
             </button>
             <button
               type="submit"
               disabled={mutations.updateCustomer.isPending}
-              className="btn bg-brand-600 px-4 py-2 text-sm font-medium text-white hover:bg-brand-700 disabled:opacity-50"
+              className="btn-primary px-4 py-2"
             >
               {mutations.updateCustomer.isPending ? 'Saving…' : 'Save Changes'}
             </button>

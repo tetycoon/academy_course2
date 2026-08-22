@@ -1,5 +1,8 @@
-import { useEffect } from 'react';
+import { useEffect, useId, useRef } from 'react';
 import type { ReactNode } from 'react';
+import { AnimatePresence, motion } from 'framer-motion';
+import { Icon } from '@/components/ui/Icon';
+import { useReducedMotion } from '@/hooks/use-reduced-motion';
 
 interface ModalProps {
   open: boolean;
@@ -9,13 +12,11 @@ interface ModalProps {
   maxWidth?: string;
 }
 
-export function Modal({
-  open,
-  onClose,
-  title,
-  children,
-  maxWidth = 'max-w-md',
-}: ModalProps) {
+export function Modal({ open, onClose, title, children, maxWidth = 'max-w-md' }: ModalProps) {
+  const reducedMotion = useReducedMotion();
+  const panelRef = useRef<HTMLDivElement>(null);
+  const titleId = useId();
+
   useEffect(() => {
     if (!open) {
       return;
@@ -30,55 +31,61 @@ export function Modal({
     document.addEventListener('keydown', onKey);
     document.body.style.overflow = 'hidden';
 
+    // Move focus into the dialog so keyboard users aren't left behind it.
+    const focusTimer = window.setTimeout(() => panelRef.current?.focus(), 0);
+
     return () => {
       document.removeEventListener('keydown', onKey);
       document.body.style.overflow = '';
+      window.clearTimeout(focusTimer);
     };
   }, [open, onClose]);
 
-  if (!open) {
-    return null;
-  }
-
   return (
-    <div className="fixed inset-0 z-50 flex items-center justify-center p-4">
-      <div
-        className="absolute inset-0 bg-slate-900/60 backdrop-blur-sm"
-        onClick={onClose}
-        aria-hidden="true"
-      />
-      <div
-        role="dialog"
-        aria-modal="true"
-        className={`relative flex max-h-[90vh] w-full flex-col overflow-hidden rounded-2xl bg-white shadow-2xl ${maxWidth}`}
-      >
-        {title && (
-          <div className="flex shrink-0 items-center justify-between border-b border-slate-100 px-6 py-4">
-            <h2 className="text-lg font-semibold text-slate-900">{title}</h2>
-            <button
-              type="button"
-              onClick={onClose}
-              aria-label="Close dialog"
-              className="rounded-md p-1 text-slate-400 transition-colors hover:bg-slate-100 hover:text-slate-600"
-            >
-              <svg
-                className="h-5 w-5"
-                fill="none"
-                viewBox="0 0 24 24"
-                stroke="currentColor"
-                strokeWidth={2}
-              >
-                <path
-                  strokeLinecap="round"
-                  strokeLinejoin="round"
-                  d="M6 18L18 6M6 6l12 12"
-                />
-              </svg>
-            </button>
-          </div>
-        )}
-        <div className="overflow-y-auto px-6 py-5">{children}</div>
-      </div>
-    </div>
+    <AnimatePresence>
+      {open && (
+        <div className="fixed inset-0 z-50 flex items-center justify-center p-4">
+          <motion.div
+            className="absolute inset-0 bg-slate-900/45 backdrop-blur-sm"
+            onClick={onClose}
+            aria-hidden="true"
+            initial={reducedMotion ? false : { opacity: 0 }}
+            animate={{ opacity: 1 }}
+            exit={reducedMotion ? undefined : { opacity: 0 }}
+            transition={{ duration: 0.2 }}
+          />
+
+          <motion.div
+            ref={panelRef}
+            tabIndex={-1}
+            role="dialog"
+            aria-modal="true"
+            aria-labelledby={title ? titleId : undefined}
+            className={`relative flex max-h-[90vh] w-full flex-col overflow-hidden rounded-surface border border-slate-200/70 bg-white shadow-depth outline-none ${maxWidth}`}
+            initial={reducedMotion ? false : { opacity: 0, y: 18, scale: 0.97 }}
+            animate={{ opacity: 1, y: 0, scale: 1 }}
+            exit={reducedMotion ? undefined : { opacity: 0, y: 10, scale: 0.98 }}
+            transition={{ duration: 0.26, ease: [0.16, 1, 0.3, 1] }}
+          >
+            {title && (
+              <div className="flex shrink-0 items-center justify-between gap-4 border-b border-slate-100 px-6 py-4">
+                <h2 id={titleId} className="text-lg font-semibold text-slate-900">
+                  {title}
+                </h2>
+                <button
+                  type="button"
+                  onClick={onClose}
+                  aria-label="Close dialog"
+                  className="rounded-soft p-1.5 text-slate-400 transition-colors hover:bg-slate-100 hover:text-slate-600"
+                >
+                  <Icon name="x" size={18} />
+                </button>
+              </div>
+            )}
+            <div className="overflow-y-auto px-6 py-5">{children}</div>
+          </motion.div>
+        </div>
+      )}
+    </AnimatePresence>
   );
 }

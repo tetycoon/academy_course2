@@ -82,22 +82,22 @@ export default function AdminEnrollments() {
         }
       />
 
-      <div className="overflow-hidden rounded-2xl border border-slate-200 bg-white shadow-card">
+      <div className="table-shell">
         <div className="overflow-x-auto">
           <table className="w-full text-left text-sm">
-            <thead className="border-b border-slate-200 bg-slate-50">
+            <thead className="table-head">
               <tr>
-                <th className="px-5 py-3 font-medium text-slate-600">Customer</th>
-                <th className="px-5 py-3 font-medium text-slate-600">Course</th>
-                <th className="px-5 py-3 font-medium text-slate-600">Trainer</th>
-                <th className="px-5 py-3 font-medium text-slate-600">Batch</th>
-                <th className="px-5 py-3 font-medium text-slate-600">Progress</th>
-                <th className="px-5 py-3 font-medium text-slate-600">Status</th>
-                <th className="px-5 py-3 font-medium text-slate-600">Enrolled</th>
+                <th className="px-5 py-3.5">Customer</th>
+                <th className="px-5 py-3.5">Course</th>
+                <th className="px-5 py-3.5">Trainer</th>
+                <th className="px-5 py-3.5">Batch</th>
+                <th className="px-5 py-3.5">Progress</th>
+                <th className="px-5 py-3.5">Status</th>
+                <th className="px-5 py-3.5">Enrolled</th>
                 <th className="px-5 py-3 text-right font-medium text-slate-600">Actions</th>
               </tr>
             </thead>
-            <tbody className="divide-y divide-slate-100">
+            <tbody>
               {enrollments.isLoading &&
                 Array.from({ length: 5 }).map((_, index) => (
                   <tr key={index}>
@@ -124,7 +124,7 @@ export default function AdminEnrollments() {
 
               {!enrollments.isLoading &&
                 enrollments.data?.data.map((enrollment) => (
-                  <tr key={enrollment.id} className="hover:bg-slate-50">
+                  <tr key={enrollment.id} className="table-row">
                     <td className="px-5 py-4">
                       <p className="font-medium text-slate-900">{enrollment.customer.name}</p>
                       <p className="truncate text-xs text-slate-500">{enrollment.customer.email}</p>
@@ -263,7 +263,7 @@ function EnrollmentDetailModal({
         </p>
       ) : (
         <div className="space-y-5">
-          <div className="rounded-xl bg-slate-50 p-4">
+          <div className="rounded-panel bg-slate-50 p-4">
             <p className="font-medium text-slate-900">{enrollment.customer.name}</p>
             <p className="mt-1 text-sm text-slate-500">{enrollment.course.title}</p>
             <div className="mt-2 flex flex-wrap items-center gap-3 text-sm">
@@ -299,7 +299,7 @@ function EnrollmentDetailModal({
               <button
                 type="submit"
                 disabled={mutations.assignTrainer.isPending}
-                className="btn bg-brand-600 px-4 py-2 text-sm font-medium text-white hover:bg-brand-700 disabled:opacity-50"
+                className="btn-primary px-4 py-2"
               >
                 {mutations.assignTrainer.isPending ? 'Saving…' : 'Assign Trainer'}
               </button>
@@ -324,7 +324,7 @@ function EnrollmentDetailModal({
               <button
                 type="submit"
                 disabled={mutations.assignBatch.isPending}
-                className="btn bg-brand-600 px-4 py-2 text-sm font-medium text-white hover:bg-brand-700 disabled:opacity-50"
+                className="btn-primary px-4 py-2"
               >
                 {mutations.assignBatch.isPending ? 'Saving…' : 'Assign Batch'}
               </button>
@@ -349,7 +349,7 @@ function EnrollmentDetailModal({
                 <button
                   type="submit"
                   disabled={mutations.updateProgress.isPending}
-                  className="btn shrink-0 bg-brand-600 px-4 py-2 text-sm font-medium text-white hover:bg-brand-700 disabled:opacity-50"
+                  className="btn-primary shrink-0 px-4 py-2"
                 >
                   Save
                 </button>
@@ -367,7 +367,7 @@ function EnrollmentDetailModal({
                     })
                   }
                   disabled={mutations.completeEnrollment.isPending}
-                  className="btn bg-emerald-600 px-4 py-2 text-sm font-medium text-white hover:bg-emerald-700 disabled:opacity-50"
+                  className="btn px-4 py-2 text-sm font-semibold text-white bg-emerald-600 rounded-soft shadow-[0_8px_18px_rgba(16,185,129,0.22)] transition-all hover:-translate-y-0.5 hover:bg-emerald-700 disabled:opacity-50"
                 >
                   {mutations.completeEnrollment.isPending ? 'Completing…' : 'Mark Complete'}
                 </button>
@@ -385,7 +385,7 @@ function EnrollmentDetailModal({
             <button
               type="button"
               onClick={onClose}
-              className="btn border border-slate-300 px-4 py-2 text-sm text-slate-700 hover:bg-slate-50"
+              className="btn-secondary px-4 py-2"
             >
               Close
             </button>

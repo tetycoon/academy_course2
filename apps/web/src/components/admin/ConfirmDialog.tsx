@@ -1,4 +1,5 @@
 import { Modal } from '@/components/ui/Modal';
+import { Icon } from '@/components/ui/Icon';
 
 interface ConfirmDialogProps {
   open: boolean;
@@ -21,13 +22,19 @@ export function ConfirmDialog({
 }: ConfirmDialogProps) {
   return (
     <Modal open={open} onClose={onClose} title={title}>
-      <p className="text-sm text-slate-600">{message}</p>
-      <div className="mt-6 flex justify-end gap-3">
+      <div className="flex gap-4">
+        <span className="flex h-11 w-11 shrink-0 items-center justify-center rounded-panel bg-red-50 text-red-600">
+          <Icon name="x" size={20} />
+        </span>
+        <p className="pt-1 text-sm leading-6 text-slate-600">{message}</p>
+      </div>
+
+      <div className="mt-7 flex justify-end gap-3">
         <button
           type="button"
           onClick={onClose}
           disabled={isPending}
-          className="btn border border-slate-300 px-4 py-2 text-sm text-slate-700 hover:bg-slate-50 disabled:opacity-50"
+          className="btn-secondary px-5 py-2.5"
         >
           Cancel
         </button>
@@ -35,7 +42,7 @@ export function ConfirmDialog({
           type="button"
           onClick={onConfirm}
           disabled={isPending}
-          className="btn bg-red-600 px-4 py-2 text-sm font-medium text-white hover:bg-red-700 disabled:opacity-50"
+          className="btn-danger px-5 py-2.5"
         >
           {isPending ? 'Please wait…' : confirmLabel}
         </button>

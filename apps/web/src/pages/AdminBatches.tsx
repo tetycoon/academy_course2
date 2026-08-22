@@ -67,7 +67,7 @@ export default function AdminBatches() {
                 setEditing(null);
                 setFormOpen(true);
               }}
-              className="btn bg-brand-600 px-4 py-2 text-sm font-medium text-white hover:bg-brand-700"
+              className="btn-primary px-4 py-2"
             >
               Add Batch
             </button>
@@ -75,21 +75,21 @@ export default function AdminBatches() {
         }
       />
 
-      <div className="overflow-hidden rounded-2xl border border-slate-200 bg-white shadow-card">
+      <div className="table-shell">
         <div className="overflow-x-auto">
           <table className="w-full text-left text-sm">
-            <thead className="border-b border-slate-200 bg-slate-50">
+            <thead className="table-head">
               <tr>
-                <th className="px-5 py-3 font-medium text-slate-600">Batch</th>
-                <th className="px-5 py-3 font-medium text-slate-600">Course</th>
-                <th className="px-5 py-3 font-medium text-slate-600">Trainer</th>
-                <th className="px-5 py-3 font-medium text-slate-600">Slot</th>
-                <th className="px-5 py-3 font-medium text-slate-600">Duration</th>
-                <th className="px-5 py-3 font-medium text-slate-600">Students</th>
+                <th className="px-5 py-3.5">Batch</th>
+                <th className="px-5 py-3.5">Course</th>
+                <th className="px-5 py-3.5">Trainer</th>
+                <th className="px-5 py-3.5">Slot</th>
+                <th className="px-5 py-3.5">Duration</th>
+                <th className="px-5 py-3.5">Students</th>
                 <th className="px-5 py-3 text-right font-medium text-slate-600">Actions</th>
               </tr>
             </thead>
-            <tbody className="divide-y divide-slate-100">
+            <tbody>
               {batches.isLoading &&
                 Array.from({ length: 4 }).map((_, index) => (
                   <tr key={index}>
@@ -120,7 +120,7 @@ export default function AdminBatches() {
 
               {!batches.isLoading &&
                 batches.data?.data.map((batch) => (
-                  <tr key={batch.id} className="hover:bg-slate-50">
+                  <tr key={batch.id} className="table-row">
                     <td className="px-5 py-4">
                       <p className="font-medium text-slate-900">{batch.name}</p>
                       {batch.meetingLink && (
@@ -408,14 +408,14 @@ function BatchFormModal({
             type="button"
             onClick={onClose}
             disabled={isPending}
-            className="btn border border-slate-300 px-4 py-2 text-sm text-slate-700 hover:bg-slate-50 disabled:opacity-50"
+            className="btn-secondary px-4 py-2"
           >
             Cancel
           </button>
           <button
             type="submit"
             disabled={isPending}
-            className="btn bg-brand-600 px-4 py-2 text-sm font-medium text-white hover:bg-brand-700 disabled:opacity-50"
+            className="btn-primary px-4 py-2"
           >
             {isPending ? 'Saving…' : batch ? 'Save Changes' : 'Create Batch'}
           </button>
@@ -467,7 +467,7 @@ function AssignCustomersModal({
   return (
     <Modal open onClose={onClose} title={`Assign Customers · ${batch.name}`} maxWidth="max-w-xl">
       <form onSubmit={handleSubmit} className="space-y-4">
-        <div className="max-h-80 overflow-y-auto rounded-xl border border-slate-200">
+        <div className="max-h-80 overflow-y-auto rounded-panel border border-slate-200">
           {customers.isLoading ? (
             <div className="space-y-3 p-4">
               <Skeleton className="h-6 w-full" />
@@ -508,14 +508,14 @@ function AssignCustomersModal({
             type="button"
             onClick={onClose}
             disabled={mutations.assignCustomers.isPending}
-            className="btn border border-slate-300 px-4 py-2 text-sm text-slate-700 hover:bg-slate-50 disabled:opacity-50"
+            className="btn-secondary px-4 py-2"
           >
             Cancel
           </button>
           <button
             type="submit"
             disabled={mutations.assignCustomers.isPending}
-            className="btn bg-brand-600 px-4 py-2 text-sm font-medium text-white hover:bg-brand-700 disabled:opacity-50"
+            className="btn-primary px-4 py-2"
           >
             {mutations.assignCustomers.isPending ? 'Assigning…' : 'Assign Selected'}
           </button>

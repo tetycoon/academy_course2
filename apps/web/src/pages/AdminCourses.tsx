@@ -101,7 +101,7 @@ export default function AdminCourses() {
               setEditing(null);
               setFormOpen(true);
             }}
-            className="btn bg-brand-600 px-4 py-2 text-sm font-medium text-white hover:bg-brand-700"
+            className="btn-primary px-4 py-2"
           >
             Add Course
           </button>
@@ -128,24 +128,24 @@ export default function AdminCourses() {
         </select>
       </div>
 
-      <div className="overflow-hidden rounded-2xl border border-slate-200 bg-white shadow-card">
+      <div className="table-shell">
         <div className="overflow-x-auto">
           <table className="w-full text-left text-sm">
-            <thead className="border-b border-slate-200 bg-slate-50">
+            <thead className="table-head">
               <tr>
-                <th className="px-5 py-3 font-medium text-slate-600">
+                <th className="px-5 py-3.5">
                   Course
                 </th>
-                <th className="px-5 py-3 font-medium text-slate-600">
+                <th className="px-5 py-3.5">
                   Category
                 </th>
-                <th className="px-5 py-3 font-medium text-slate-600">
+                <th className="px-5 py-3.5">
                   Trainer
                 </th>
-                <th className="px-5 py-3 font-medium text-slate-600">
+                <th className="px-5 py-3.5">
                   Status
                 </th>
-                <th className="px-5 py-3 font-medium text-slate-600">
+                <th className="px-5 py-3.5">
                   Enrollments
                 </th>
                 <th className="px-5 py-3 text-right font-medium text-slate-600">
@@ -153,7 +153,7 @@ export default function AdminCourses() {
                 </th>
               </tr>
             </thead>
-            <tbody className="divide-y divide-slate-100">
+            <tbody>
               {courses.isLoading &&
                 Array.from({ length: 5 }).map((_, index) => (
                   <tr key={index}>
@@ -184,7 +184,7 @@ export default function AdminCourses() {
 
               {!courses.isLoading &&
                 courses.data?.data.map((course) => (
-                  <tr key={course.id} className="hover:bg-slate-50">
+                  <tr key={course.id} className="table-row">
                     <td className="max-w-xs px-5 py-4">
                       <p className="truncate font-medium text-slate-900">
                         {course.title}
@@ -263,7 +263,7 @@ export default function AdminCourses() {
             type="button"
             onClick={() => setPage((prev) => Math.max(1, prev - 1))}
             disabled={page <= 1}
-            className="btn border border-slate-300 px-3 py-1.5 text-sm text-slate-700 hover:bg-slate-50 disabled:opacity-50"
+            className="btn-secondary px-3 py-1.5 text-xs"
           >
             Prev
           </button>
@@ -274,7 +274,7 @@ export default function AdminCourses() {
             type="button"
             onClick={() => setPage((prev) => Math.min(pageCount, prev + 1))}
             disabled={page >= pageCount}
-            className="btn border border-slate-300 px-3 py-1.5 text-sm text-slate-700 hover:bg-slate-50 disabled:opacity-50"
+            className="btn-secondary px-3 py-1.5 text-xs"
           >
             Next
           </button>

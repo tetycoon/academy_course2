@@ -55,28 +55,28 @@ export default function AdminTrainers() {
               setEditing(null);
               setFormOpen(true);
             }}
-            className="btn bg-brand-600 px-4 py-2 text-sm font-medium text-white hover:bg-brand-700"
+            className="btn-primary px-4 py-2"
           >
             Add Trainer
           </button>
         }
       />
 
-      <div className="overflow-hidden rounded-2xl border border-slate-200 bg-white shadow-card">
+      <div className="table-shell">
         <div className="overflow-x-auto">
           <table className="w-full text-left text-sm">
-            <thead className="border-b border-slate-200 bg-slate-50">
+            <thead className="table-head">
               <tr>
-                <th className="px-5 py-3 font-medium text-slate-600">
+                <th className="px-5 py-3.5">
                   Trainer
                 </th>
-                <th className="px-5 py-3 font-medium text-slate-600">
+                <th className="px-5 py-3.5">
                   Specialization
                 </th>
-                <th className="px-5 py-3 font-medium text-slate-600">
+                <th className="px-5 py-3.5">
                   Experience
                 </th>
-                <th className="px-5 py-3 font-medium text-slate-600">
+                <th className="px-5 py-3.5">
                   Courses
                 </th>
                 <th className="px-5 py-3 text-right font-medium text-slate-600">
@@ -84,7 +84,7 @@ export default function AdminTrainers() {
                 </th>
               </tr>
             </thead>
-            <tbody className="divide-y divide-slate-100">
+            <tbody>
               {trainers.isLoading &&
                 Array.from({ length: 4 }).map((_, index) => (
                   <tr key={index}>
@@ -115,7 +115,7 @@ export default function AdminTrainers() {
 
               {!trainers.isLoading &&
                 trainers.data?.data.map((trainer) => (
-                  <tr key={trainer.id} className="hover:bg-slate-50">
+                  <tr key={trainer.id} className="table-row">
                     <td className="px-5 py-4">
                       <div className="flex items-center gap-3">
                         <div className="flex h-9 w-9 shrink-0 items-center justify-center rounded-full bg-brand-50 text-sm font-bold text-brand-700">
