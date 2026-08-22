@@ -1,74 +1,136 @@
 import { Link } from 'react-router-dom';
 import type { CourseCard as CourseCardType } from '@/types';
+import { TiltCard } from '@/components/motion/TiltCard';
+import { Icon } from '@/components/ui/Icon';
 import { Price } from './Price';
 
 interface CourseCardProps {
   course: CourseCardType;
+  /** Renders a compact variant for sidebars and dense portal grids. */
+  compact?: boolean;
 }
 
-export function CourseCard({ course }: CourseCardProps) {
+/** Deterministic accent per course so a grid never looks monotonous. */
+const COVER_GRADIENTS = [
+  'from-brand-500 via-brand-600 to-violet-600',
+  'from-violet-500 via-purple-500 to-pink-500',
+  'from-cyan-500 via-sky-500 to-brand-600',
+  'from-sky-500 via-brand-500 to-indigo-600',
+];
+
+function gradientFor(id: string): string {
+  let hash = 0;
+  for (let index = 0; index < id.length; index += 1) {
+    hash = (hash + id.charCodeAt(index)) % 997;
+  }
+  return COVER_GRADIENTS[hash % COVER_GRADIENTS.length];
+}
+
+/**
+ * The physical course card: a tilting surface with the cover, badges and CTA
+ * pushed onto separate Z planes so the whole thing reads as an object rather
+ * than a rectangle.
+ */
+export function CourseCard({ course, compact = false }: CourseCardProps) {
   const minPrice = course.plans.length
     ? Math.min(...course.plans.map((plan) => Number(plan.price)))
     : 0;
+  const students = course._count?.enrollments ?? 0;
+  const hasCertificate = course.plans.some((plan) => plan.certAvailable);
 
   return (
-    <Link
-      to={`/courses/${course.slug}`}
-      className="group flex flex-col overflow-hidden rounded-2xl border border-slate-200 bg-white shadow-card transition-all duration-300 hover:-translate-y-1 hover:shadow-card-hover"
-    >
-      <div className="relative h-44 overflow-hidden bg-gradient-to-br from-brand-600 to-indigo-700">
-        {course.banner ? (
-          <img
-            src={course.banner}
-            alt={course.title}
-            loading="lazy"
-            className="h-full w-full object-cover transition-transform duration-300 group-hover:scale-105"
-          />
-        ) : (
-          <div className="flex h-full w-full items-center justify-center p-6">
-            <span className="text-center text-lg font-bold text-white/90">
-              {course.title}
+    <TiltCard intensity={4} lift={8} scale={1.03} glare className="h-full rounded-surface">
+      <Link
+        to={`/courses/${course.slug}`}
+        className="group relative flex h-full flex-col overflow-hidden rounded-surface border border-slate-200/70 bg-white shadow-soft transition-[box-shadow,border-color] duration-300 hover:border-brand-200 hover:shadow-[0_24px_50px_rgba(37,99,235,0.16)]"
+      >
+        {/* ---------- Cover ---------- */}
+        <div
+          className={`relative overflow-hidden bg-gradient-to-br ${gradientFor(course.id)} ${
+            compact ? 'h-36' : 'h-44 sm:h-48'
+          } depth-2`}
+        >
+          {course.banner ? (
+            <img
+              src={course.banner}
+              alt=""
+              loading="lazy"
+              className="h-full w-full object-cover transition-transform duration-500 ease-emphasized group-hover:scale-[1.06]"
+            />
+          ) : (
+            <div className="flex h-full w-full items-center justify-center p-6">
+              <span className="line-clamp-3 text-center text-lg font-bold leading-tight text-white/95">
+                {course.title}
+              </span>
+            </div>
+          )}
+
+          <div className="pointer-events-none absolute inset-0 bg-gradient-to-t from-slate-900/30 via-transparent to-white/10" />
+
+          {course.category && (
+            <span className="absolute left-3 top-3 rounded-full border border-white/70 bg-white/90 px-2.5 py-1 text-[11px] font-semibold text-brand-700 shadow-soft backdrop-blur">
+              {course.category.name}
+            </span>
+          )}
+
+          {course.isFree ? (
+            <span className="absolute right-3 top-3 rounded-full bg-emerald-500 px-2.5 py-1 text-[11px] font-semibold text-white shadow-soft">
+              Free
+            </span>
+          ) : (
+            hasCertificate && (
+              <span className="absolute right-3 top-3 inline-flex items-center gap-1 rounded-full bg-white/90 px-2.5 py-1 text-[11px] font-semibold text-slate-700 shadow-soft backdrop-blur">
+                <Icon name="award" size={12} />
+                Certificate
+              </span>
+            )
+          )}
+        </div>
+
+        {/* ---------- Body ---------- */}
+        <div className="relative z-10 flex flex-1 flex-col p-5 depth-1">
+          <h3 className="line-clamp-2 text-base font-semibold leading-6 text-slate-900 transition-colors group-hover:text-brand-700">
+            {course.title}
+          </h3>
+
+          {course.description && !compact && (
+            <p className="mt-2 line-clamp-2 text-sm leading-6 text-slate-500">
+              {course.description}
+            </p>
+          )}
+
+          <div className="mt-4 flex flex-wrap items-center gap-x-4 gap-y-1.5 text-xs text-slate-500">
+            <span className="inline-flex items-center gap-1.5">
+              <Icon name="users" size={14} className="text-slate-400" />
+              {students} {students === 1 ? 'student' : 'students'}
+            </span>
+            {course.duration && (
+              <span className="inline-flex items-center gap-1.5">
+                <Icon name="calendar" size={14} className="text-slate-400" />
+                {course.duration}
+              </span>
+            )}
+          </div>
+
+          <div className="mt-auto flex items-end justify-between gap-3 border-t border-slate-100 pt-4">
+            <div className="min-w-0">
+              <p className="truncate text-xs text-slate-400">
+                {course.trainer ? course.trainer.name : 'Expert trainer'}
+              </p>
+              <Price value={minPrice} isFree={course.isFree} className="text-lg" />
+            </div>
+
+            <span className="inline-flex shrink-0 items-center gap-1.5 rounded-soft bg-brand-50 px-3 py-2 text-xs font-semibold text-brand-700 transition-all duration-300 group-hover:bg-brand-600 group-hover:text-white depth-3">
+              Explore
+              <Icon
+                name="arrow-right"
+                size={14}
+                className="transition-transform duration-300 group-hover:translate-x-0.5"
+              />
             </span>
           </div>
-        )}
-        {course.category && (
-          <span className="absolute left-3 top-3 rounded-full bg-white/95 px-2.5 py-1 text-xs font-medium text-brand-700">
-            {course.category.name}
-          </span>
-        )}
-        {course.isFree && (
-          <span className="absolute right-3 top-3 rounded-full bg-emerald-500 px-2.5 py-1 text-xs font-semibold text-white">
-            Free
-          </span>
-        )}
-      </div>
-
-      <div className="flex flex-1 flex-col p-5">
-        <h3 className="line-clamp-2 text-base font-semibold text-slate-900 group-hover:text-brand-700">
-          {course.title}
-        </h3>
-        {course.description && (
-          <p className="mt-1.5 line-clamp-2 text-sm text-slate-500">
-            {course.description}
-          </p>
-        )}
-
-        <div className="mt-auto pt-4">
-          <div className="flex items-center justify-between gap-2">
-            <p className="truncate text-xs text-slate-500">
-              {course.trainer
-                ? course.trainer.name
-                : 'Expert trainer'}
-            </p>
-            <Price value={minPrice} isFree={course.isFree} className="text-base" />
-          </div>
-
-          <div className="mt-3 flex items-center justify-between border-t border-slate-100 pt-3 text-xs text-slate-500">
-            <span>{course._count?.enrollments ?? 0} students</span>
-            {course.duration && <span>{course.duration}</span>}
-          </div>
         </div>
-      </div>
-    </Link>
+      </Link>
+    </TiltCard>
   );
 }

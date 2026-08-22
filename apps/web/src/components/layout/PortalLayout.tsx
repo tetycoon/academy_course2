@@ -27,9 +27,9 @@ export function PortalLayout() {
   const [mobileOpen, setMobileOpen] = useState(false);
 
   return (
-    <div className="flex min-h-[calc(100vh-4rem)]">
+    <div className="flex min-h-[calc(100vh-4rem)] bg-aurora">
       <aside
-        className={`w-64 shrink-0 border-r border-slate-200 bg-slate-50 p-6 ${
+        className={`w-64 shrink-0 border-r border-slate-200/80 bg-white/75 p-6 backdrop-blur-xl ${
           mobileOpen ? 'block' : 'hidden'
         } md:block`}
       >
@@ -55,7 +55,7 @@ export function PortalLayout() {
       </aside>
 
       <div className="min-w-0 flex-1">
-        <div className="flex h-16 items-center justify-between border-b border-slate-200 bg-white px-4 md:px-8">
+        <div className="flex h-16 items-center justify-between border-b border-slate-200/80 bg-white/80 px-4 backdrop-blur-xl md:px-8">
           <div className="flex items-center gap-3">
             <button
               type="button"

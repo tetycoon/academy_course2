@@ -1,14 +1,34 @@
-import { Outlet } from 'react-router-dom';
+import { Suspense } from 'react';
+import { Outlet, useLocation } from 'react-router-dom';
 import { Header } from './Header';
 import { Footer } from './Footer';
+import { Loading } from '@/components/ui/Loading';
+import { PageTransition } from '@/components/motion/PageTransition';
 
 export function RootLayout() {
+  const location = useLocation();
+
   return (
-    <div className="min-h-screen flex flex-col">
+    <div className="flex min-h-screen flex-col bg-white">
+      <a
+        href="#main-content"
+        className="sr-only focus:not-sr-only focus:absolute focus:left-4 focus:top-4 focus:z-[60] focus:rounded-soft focus:bg-brand-600 focus:px-4 focus:py-2 focus:text-sm focus:font-semibold focus:text-white"
+      >
+        Skip to content
+      </a>
+
       <Header />
-      <main className="flex-1">
-        <Outlet />
+
+      {/* Suspense sits on the outlet, not the shell, so the header and footer
+          stay on screen during the first lazy-route navigation. */}
+      <main id="main-content" className="flex-1">
+        <Suspense fallback={<Loading fullHeight text="Loading…" />}>
+          <PageTransition transitionKey={location.pathname}>
+            <Outlet />
+          </PageTransition>
+        </Suspense>
       </main>
+
       <Footer />
     </div>
   );

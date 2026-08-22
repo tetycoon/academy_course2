@@ -85,8 +85,12 @@ export default function Courses() {
         title="All Courses — Antony Online Courses"
         description="Browse our catalog of expert-led online courses. Search, filter by category and enroll today."
       />
-      <div className="container-page py-12">
-        <div className="mb-8">
+      <div className="min-h-[calc(100vh-4rem)] bg-aurora">
+      <div className="container-page py-12 sm:py-16">
+        <div className="mb-10 max-w-2xl">
+          <span className="inline-flex rounded-full border border-brand-100 bg-white/80 px-3 py-1 text-xs font-semibold text-brand-700 shadow-sm">
+            Find your next skill
+          </span>
           <h1 className="text-3xl font-bold text-slate-900 sm:text-4xl">
             All Courses
           </h1>
@@ -95,7 +99,7 @@ export default function Courses() {
           </p>
         </div>
 
-        <div className="mb-8 grid gap-4 sm:grid-cols-2 lg:grid-cols-4">
+        <div className="surface-glass mb-10 grid gap-4 rounded-2xl p-4 sm:grid-cols-2 lg:grid-cols-4">
           <div className="lg:col-span-2">
             <label htmlFor="course-search" className="sr-only">
               Search courses
@@ -147,7 +151,7 @@ export default function Courses() {
         </div>
 
         {courses.isLoading && (
-          <div className="grid gap-6 sm:grid-cols-2 lg:grid-cols-3">
+          <div className="grid gap-7 sm:grid-cols-2 lg:grid-cols-3">
             {Array.from({ length: PAGE_SIZE }).map((_, index) => (
               <div
                 key={index}
@@ -228,6 +232,7 @@ export default function Courses() {
             })}
           </nav>
         )}
+      </div>
       </div>
     </>
   );

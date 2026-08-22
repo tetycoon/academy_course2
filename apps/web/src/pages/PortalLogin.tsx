@@ -101,9 +101,10 @@ export default function PortalLogin() {
         title="Student Login — Antony Online Courses"
         description="Sign in to your Antony Courses learning portal with a one-time password."
       />
-      <div className="flex min-h-[calc(100vh-4rem)] items-center justify-center px-4 py-12">
+      <div className="relative flex min-h-[calc(100vh-4rem)] items-center justify-center overflow-hidden bg-aurora px-4 py-12">
         <div className="w-full max-w-md">
-          <div className="rounded-2xl border border-slate-200 bg-white p-8 shadow-card">
+          <div className="surface-glass relative overflow-hidden rounded-2xl p-8 shadow-[0_24px_60px_rgba(15,23,42,0.10)]">
+            <div className="pointer-events-none absolute -right-12 -top-12 h-32 w-32 rounded-full bg-cyan-200/50 blur-3xl" />
             <h1 className="text-2xl font-bold text-slate-900">Student Login</h1>
             <p className="mt-1 text-sm text-slate-500">
               {hasOtp

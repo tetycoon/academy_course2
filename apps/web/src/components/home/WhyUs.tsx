@@ -1,39 +1,59 @@
-const FEATURES = [
+import { SectionHeading } from '@/components/ui/SectionHeading';
+import { StaggerGroup, StaggerItem } from '@/components/motion/Stagger';
+import { TiltCard } from '@/components/motion/TiltCard';
+import { Icon, type IconName } from '@/components/ui/Icon';
+
+interface Feature {
+  icon: IconName;
+  title: string;
+  description: string;
+  tint: string;
+  iconTint: string;
+}
+
+const FEATURES: Feature[] = [
   {
-    icon: '🎓',
+    icon: 'academic',
     title: 'Expert Instructors',
     description:
       'Learn directly from industry professionals with years of real-world experience.',
+    tint: 'bg-surface-brand',
+    iconTint: 'text-brand-600',
   },
   {
-    icon: '🗂️',
+    icon: 'layers',
     title: 'Structured Learning',
-    description:
-      'Curriculum designed in logical steps so every concept builds on the last.',
+    description: 'Curriculum designed in logical steps so every concept builds on the last.',
+    tint: 'bg-surface-violet',
+    iconTint: 'text-violet-600',
   },
   {
-    icon: '📅',
+    icon: 'calendar',
     title: 'Live Batches',
-    description:
-      'Join scheduled live sessions and ask questions in real time.',
+    description: 'Join scheduled live sessions and ask questions in real time.',
+    tint: 'bg-surface-cyan',
+    iconTint: 'text-cyan-600',
   },
   {
-    icon: '📜',
+    icon: 'award',
     title: 'Verified Certificates',
-    description:
-      'Earn shareable certificates that prove the skills you have mastered.',
+    description: 'Earn shareable certificates that prove the skills you have mastered.',
+    tint: 'bg-surface-pink',
+    iconTint: 'text-pink-600',
   },
   {
-    icon: '🔓',
+    icon: 'lock-open',
     title: 'Lifetime Access',
-    description:
-      'Watch lectures and materials forever, at your own pace and schedule.',
+    description: 'Watch lectures and materials forever, at your own pace and schedule.',
+    tint: 'bg-emerald-50',
+    iconTint: 'text-emerald-600',
   },
   {
-    icon: '🤝',
+    icon: 'support',
     title: 'Dedicated Support',
-    description:
-      'Get help from mentors and support staff whenever you are stuck.',
+    description: 'Get help from mentors and support staff whenever you are stuck.',
+    tint: 'bg-amber-50',
+    iconTint: 'text-amber-600',
   },
 ];
 
@@ -41,31 +61,32 @@ export function WhyUs() {
   return (
     <section className="section-pad">
       <div className="container-page">
-        <div className="text-center">
-          <h2 className="section-title">Why Learn With Us</h2>
-          <p className="section-subtitle">
-            Everything you need to go from beginner to job-ready.
-          </p>
-        </div>
+        <SectionHeading
+          eyebrow="Why us"
+          title="Why learn with us"
+          subtitle="Everything you need to go from beginner to job-ready."
+        />
 
-        <div className="mt-10 grid gap-6 sm:grid-cols-2 lg:grid-cols-3">
+        <StaggerGroup className="mt-12 grid gap-6 sm:grid-cols-2 lg:grid-cols-3">
           {FEATURES.map((feature) => (
-            <div
-              key={feature.title}
-              className="rounded-2xl border border-slate-200 bg-white p-6 shadow-card transition-all hover:-translate-y-0.5 hover:shadow-card-hover"
-            >
-              <span className="flex h-12 w-12 items-center justify-center rounded-xl bg-brand-50 text-2xl">
-                {feature.icon}
-              </span>
-              <h3 className="mt-4 font-semibold text-slate-900">
-                {feature.title}
-              </h3>
-              <p className="mt-2 text-sm leading-relaxed text-slate-600">
-                {feature.description}
-              </p>
-            </div>
+            <StaggerItem key={feature.title}>
+              <TiltCard
+                intensity={3}
+                lift={6}
+                scale={1.015}
+                className="group h-full rounded-surface border border-slate-200/70 bg-white p-6 shadow-soft transition-shadow duration-300 hover:shadow-lift"
+              >
+                <span
+                  className={`flex h-12 w-12 items-center justify-center rounded-panel ${feature.tint} ${feature.iconTint} transition-transform duration-300 group-hover:[transform:translateZ(18px)]`}
+                >
+                  <Icon name={feature.icon} size={22} />
+                </span>
+                <h3 className="mt-5 text-base font-semibold text-slate-900">{feature.title}</h3>
+                <p className="mt-2 text-sm leading-6 text-slate-500">{feature.description}</p>
+              </TiltCard>
+            </StaggerItem>
           ))}
-        </div>
+        </StaggerGroup>
       </div>
     </section>
   );

@@ -61,9 +61,10 @@ export default function CourseDetail() {
         description={course.description ?? undefined}
       />
 
-      <section className="bg-gradient-to-r from-slate-900 via-brand-900 to-indigo-900 py-12">
+      <section className="relative overflow-hidden bg-aurora py-14">
+        <div className="pointer-events-none absolute right-0 top-0 h-64 w-1/2 rounded-full bg-brand-200/35 blur-3xl" />
         <div className="container-page">
-          <div className="flex flex-wrap items-center gap-2 text-xs font-medium text-brand-200">
+          <div className="flex flex-wrap items-center gap-2 text-xs font-semibold text-brand-700">
             {course.category && <span>{course.category.name}</span>}
             {course.duration && (
               <>
@@ -74,11 +75,11 @@ export default function CourseDetail() {
             <span>&middot;</span>
             <span>{course._count?.enrollments ?? 0} students enrolled</span>
           </div>
-          <h1 className="mt-3 max-w-3xl text-3xl font-bold text-white sm:text-4xl">
+          <h1 className="mt-3 max-w-3xl text-3xl font-bold text-slate-900 sm:text-4xl">
             {course.title}
           </h1>
           {course.description && (
-            <p className="mt-4 max-w-2xl text-brand-100">{course.description}</p>
+            <p className="mt-4 max-w-2xl text-slate-600">{course.description}</p>
           )}
         </div>
       </section>
@@ -276,7 +277,7 @@ export default function CourseDetail() {
         </div>
 
         <aside>
-          <div className="sticky top-24 rounded-2xl border border-slate-200 bg-white p-6 shadow-card">
+          <div className="surface-glass sticky top-24 rounded-2xl p-6 shadow-[0_22px_48px_rgba(15,23,42,0.10)]">
             <div className="mb-1 text-3xl font-bold text-slate-900">
               <Price
                 value={course.plans[0]?.price ?? 0}

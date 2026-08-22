@@ -1,6 +1,5 @@
-import { lazy, Suspense } from 'react';
+import { lazy, useEffect } from 'react';
 import { Routes, Route } from 'react-router-dom';
-import { Loading } from '@/components/ui/Loading';
 import { ProtectedRoute } from '@/components/auth/ProtectedRoute';
 import { AdminRoute } from '@/components/auth/AdminRoute';
 import { CustomerRoute } from '@/components/auth/CustomerRoute';
@@ -40,10 +39,49 @@ const AdminPayments = lazy(() => import('@/pages/AdminPayments'));
 const AdminNotifications = lazy(() => import('@/pages/AdminNotifications'));
 const NotFound = lazy(() => import('@/pages/NotFound'));
 
+function preloadRouteModules(): void {
+  void Promise.all([
+    import('@/pages/Courses'),
+    import('@/pages/CourseDetail'),
+    import('@/pages/Checkout'),
+    import('@/pages/payment/PaymentSuccess'),
+    import('@/pages/payment/PaymentFailed'),
+    import('@/pages/payment/PaymentCancelled'),
+    import('@/pages/CertificateVerify'),
+    import('@/pages/Login'),
+    import('@/pages/PortalLogin'),
+    import('@/pages/portal/PortalDashboard'),
+    import('@/pages/portal/MyCourses'),
+    import('@/pages/portal/CourseContent'),
+    import('@/pages/portal/AvailableCourses'),
+    import('@/pages/portal/PortalCertificates'),
+    import('@/pages/portal/PortalNotifications'),
+    import('@/pages/portal/PortalProfile'),
+    import('@/pages/portal/PortalPayments'),
+    import('@/pages/Dashboard'),
+    import('@/pages/AdminCourses'),
+    import('@/pages/AdminPlans'),
+    import('@/pages/AdminTrainers'),
+    import('@/pages/AdminCustomers'),
+    import('@/pages/AdminEnrollments'),
+    import('@/pages/AdminBatches'),
+    import('@/pages/AdminSessions'),
+    import('@/pages/AdminMaterials'),
+    import('@/pages/AdminCertificates'),
+    import('@/pages/AdminPayments'),
+    import('@/pages/AdminNotifications'),
+    import('@/pages/NotFound'),
+  ]);
+}
+
 function App() {
+  useEffect(() => {
+    const preloadTimer = window.setTimeout(preloadRouteModules, 0);
+    return () => window.clearTimeout(preloadTimer);
+  }, []);
+
   return (
-    <Suspense fallback={<Loading />}>
-      <Routes>
+    <Routes>
         <Route element={<RootLayout />}>
           <Route index element={<Home />} />
           <Route path="courses" element={<Courses />} />
@@ -109,8 +147,7 @@ function App() {
 
           <Route path="*" element={<NotFound />} />
         </Route>
-      </Routes>
-    </Suspense>
+    </Routes>
   );
 }
 
