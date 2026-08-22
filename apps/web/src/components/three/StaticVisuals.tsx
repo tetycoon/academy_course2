@@ -9,32 +9,68 @@ import { ThreeSceneFallback } from './ThreeSceneFallback';
  * WebGL scene so the cross-fade is unobtrusive.
  */
 
-/** Home hero: laptop on a lit plinth with orbiting learning artefacts. */
+/**
+ * Home hero: the learner on a lit plinth, drawn in CSS.
+ *
+ * Mirrors the 3D character's silhouette — cap, head, torso, raised waving arm —
+ * so the cross-fade to WebGL is unobtrusive, and stands on its own as the
+ * permanent visual for low-capability devices.
+ */
 export function HeroStaticVisual() {
   return (
     <ThreeSceneFallback>
-      <div className="absolute inset-0 [perspective:1200px]">
-        {/* Plinth glow */}
-        <div className="absolute bottom-[16%] left-1/2 h-8 w-[46%] -translate-x-1/2 rounded-[50%] bg-brand-400/30 blur-2xl" />
-        <div className="absolute bottom-[17%] left-1/2 h-3 w-[34%] -translate-x-1/2 rounded-[50%] border border-brand-300/50 bg-white/70" />
+      <div className="absolute inset-0">
+        {/* Plinth */}
+        <div className="absolute bottom-[13%] left-1/2 h-8 w-[44%] -translate-x-1/2 rounded-[50%] bg-brand-400/30 blur-2xl" />
+        <div className="absolute bottom-[14%] left-1/2 h-3.5 w-[34%] -translate-x-1/2 rounded-[50%] border border-brand-300/50 bg-white/80" />
 
-        {/* Laptop */}
-        <div className="absolute bottom-[22%] left-1/2 h-[30%] w-[52%] -translate-x-1/2 rounded-panel border border-slate-200 bg-gradient-to-br from-white via-slate-50 to-brand-50 shadow-depth [transform:rotateX(12deg)_rotateY(-14deg)]">
-          <div className="m-3 h-2.5 w-2/3 rounded-full bg-brand-500/80" />
-          <div className="mx-3 mt-2 h-1.5 w-1/2 rounded-full bg-violet-400/70" />
-          <div className="mx-3 mt-2 h-1.5 w-1/3 rounded-full bg-cyan-400/70" />
-          <div className="mx-3 mt-2 h-1.5 w-2/5 rounded-full bg-slate-200" />
+        {/* Halo behind the head */}
+        <div className="absolute left-1/2 top-[16%] h-32 w-32 -translate-x-1/2 rounded-full bg-brand-200/40 blur-2xl" />
+
+        {/* ---- Character ---- */}
+        <div className="absolute bottom-[16%] left-1/2 flex w-[30%] min-w-[9rem] -translate-x-1/2 flex-col items-center">
+          {/* Cap */}
+          <div className="relative z-10 -mb-2 flex flex-col items-center">
+            <div className="h-2 w-[86%] rounded-sm bg-slate-800 shadow-lift" />
+            <div className="h-3 w-[52%] rounded-b-md bg-slate-800" />
+            <span className="absolute -right-1 top-1.5 h-6 w-1 origin-top rotate-12 rounded-full bg-amber-400" />
+            <span className="absolute -right-2 top-6 h-2.5 w-2.5 rounded-full bg-amber-400" />
+          </div>
+
+          {/* Head */}
+          <div className="relative h-[3.4rem] w-[3.4rem] rounded-full bg-[#f3d3b5] shadow-soft">
+            <span className="absolute left-1/2 top-0 h-[45%] w-full -translate-x-1/2 rounded-t-full bg-[#2b3446]" />
+            <span className="absolute left-[28%] top-[52%] h-1.5 w-1.5 rounded-full bg-slate-800" />
+            <span className="absolute right-[28%] top-[52%] h-1.5 w-1.5 rounded-full bg-slate-800" />
+            <span className="absolute bottom-[22%] left-1/2 h-1.5 w-4 -translate-x-1/2 rounded-b-full border-b-2 border-[#c2725e]" />
+          </div>
+
+          {/* Torso + arms */}
+          <div className="relative mt-1 h-[4.2rem] w-[4.4rem] rounded-t-[1.4rem] rounded-b-lg bg-brand-600 shadow-lift">
+            <span className="absolute left-1/2 top-2 h-full w-1 -translate-x-1/2 bg-brand-700/60" />
+            <span className="absolute left-[18%] top-1 h-[80%] w-1.5 rotate-6 rounded bg-violet-500" />
+            <span className="absolute right-[18%] top-1 h-[80%] w-1.5 -rotate-6 rounded bg-violet-500" />
+            {/* Raised waving arm */}
+            <span className="absolute -right-4 -top-5 h-9 w-2.5 rotate-[24deg] rounded-full bg-brand-600" />
+            <span className="absolute -right-5 -top-7 h-3 w-3 rounded-full bg-[#f3d3b5]" />
+            {/* Resting arm */}
+            <span className="absolute -left-3 top-2 h-9 w-2.5 -rotate-6 rounded-full bg-brand-600" />
+            <span className="absolute -left-4 top-10 h-3 w-3 rounded-full bg-[#f3d3b5]" />
+          </div>
+
+          {/* Legs */}
+          <div className="flex gap-1.5">
+            <span className="h-7 w-3 rounded-b-md bg-slate-700" />
+            <span className="h-7 w-3 rounded-b-md bg-slate-700" />
+          </div>
         </div>
 
-        {/* Learning core */}
-        <div className="absolute left-1/2 top-[24%] h-16 w-16 -translate-x-1/2 rounded-full bg-gradient-to-br from-white to-brand-200 shadow-glow-blue" />
-
         {/* Orbiting artefacts */}
-        <div className="absolute left-[14%] top-[34%] h-12 w-12 rounded-panel bg-white shadow-lift [transform:rotate(-8deg)]" />
-        <div className="absolute right-[13%] top-[30%] h-12 w-12 rotate-12 rounded-panel bg-gradient-to-br from-violet-100 to-violet-200 shadow-lift" />
-        <div className="absolute left-[17%] bottom-[34%] h-9 w-14 rounded-full bg-gradient-to-br from-cyan-100 to-cyan-200 shadow-soft" />
-        <div className="absolute right-[16%] bottom-[32%] h-12 w-12 rounded-full border-[6px] border-pink-200 bg-white/60 shadow-soft" />
-        <div className="absolute left-1/2 top-[10%] h-11 w-16 -translate-x-1/2 rounded-card bg-white shadow-lift" />
+        <div className="absolute left-[12%] top-[30%] h-12 w-12 rounded-panel bg-white shadow-lift [transform:rotate(-8deg)]" />
+        <div className="absolute right-[11%] top-[26%] h-12 w-12 rotate-12 rounded-panel bg-gradient-to-br from-violet-100 to-violet-200 shadow-lift" />
+        <div className="absolute bottom-[36%] left-[15%] h-9 w-14 rounded-full bg-gradient-to-br from-cyan-100 to-cyan-200 shadow-soft" />
+        <div className="absolute bottom-[34%] right-[14%] h-12 w-12 rounded-full border-[6px] border-pink-200 bg-white/60 shadow-soft" />
+        <div className="absolute left-1/2 top-[6%] h-11 w-16 -translate-x-1/2 rounded-card bg-white shadow-lift" />
       </div>
     </ThreeSceneFallback>
   );
