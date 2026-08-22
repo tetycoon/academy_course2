@@ -1,7 +1,12 @@
+@import './tokens.css';
+
 @tailwind base;
 @tailwind components;
 @tailwind utilities;
 
+/* =========================================================================
+   BASE
+   ========================================================================= */
 @layer base {
   html {
     scroll-behavior: smooth;
@@ -11,7 +16,7 @@
   }
 
   body {
-    @apply bg-white font-sans text-slate-800 antialiased;
+    @apply bg-white font-sans text-slate-700 antialiased;
     line-height: 1.6;
   }
 
@@ -49,34 +54,281 @@
     color: inherit;
     text-decoration: none;
   }
+
+  /* Visible, consistent keyboard focus everywhere */
+  :focus-visible {
+    outline: 2px solid var(--color-primary);
+    outline-offset: 2px;
+    border-radius: 6px;
+  }
+
+  ::selection {
+    background: rgb(37 99 235 / 16%);
+    color: #111827;
+  }
+
+  /* Global motion kill-switch — honoured by CSS animations and transitions.
+     Framer Motion / R3F respect the same preference via useReducedMotion(). */
+  @media (prefers-reduced-motion: reduce) {
+    *,
+    *::before,
+    *::after {
+      animation-duration: 0.001ms !important;
+      animation-iteration-count: 1 !important;
+      transition-duration: 0.001ms !important;
+      scroll-behavior: auto !important;
+    }
+  }
 }
 
+/* =========================================================================
+   COMPONENTS — the shared visual language for every page
+   ========================================================================= */
 @layer components {
+  /* ---------- Layout rhythm ---------- */
   .container-page {
     @apply mx-auto w-full max-w-7xl px-4 sm:px-6 lg:px-8;
   }
 
   .section-pad {
-    @apply py-16 sm:py-20;
+    @apply py-16 sm:py-20 lg:py-24;
+  }
+
+  .section-pad-sm {
+    @apply py-12 sm:py-16;
   }
 
   .section-title {
-    @apply text-3xl font-bold tracking-tight text-slate-900 sm:text-4xl;
+    @apply text-3xl font-bold tracking-[-0.03em] text-slate-900 sm:text-4xl;
   }
 
   .section-subtitle {
-    @apply mt-3 text-base text-slate-500 sm:text-lg;
+    @apply mt-3 text-base leading-7 text-slate-500 sm:text-lg;
   }
 
+  .eyebrow {
+    @apply inline-flex items-center gap-2 rounded-full border border-brand-100 bg-white/80 px-3.5 py-1.5 text-xs font-semibold tracking-wide text-brand-700 shadow-soft backdrop-blur;
+  }
+
+  .text-gradient-brand {
+    background: var(--gradient-brand);
+    -webkit-background-clip: text;
+    background-clip: text;
+    color: transparent;
+  }
+
+  /* ---------- Buttons ---------- */
   .btn {
-    @apply inline-flex items-center justify-center rounded-lg font-medium transition-colors focus:outline-none focus:ring-2 focus:ring-brand-500 focus:ring-offset-2 disabled:cursor-not-allowed disabled:opacity-50;
+    @apply inline-flex select-none items-center justify-center gap-2 rounded-soft font-medium transition-all duration-200 ease-standard disabled:cursor-not-allowed disabled:opacity-50;
   }
 
+  .btn-primary {
+    @apply btn px-6 py-3 text-sm font-semibold text-white shadow-[0_12px_28px_rgba(37,99,235,0.28)];
+    background: var(--gradient-blue-cyan);
+    background-size: 160% 160%;
+    background-position: 0% 50%;
+  }
+
+  .btn-primary:hover:not(:disabled) {
+    background-position: 100% 50%;
+    transform: translateY(-2px);
+    box-shadow: 0 18px 36px rgb(37 99 235 / 32%);
+  }
+
+  .btn-primary:active:not(:disabled) {
+    transform: translateY(1px);
+  }
+
+  .btn-secondary {
+    @apply btn border border-slate-200 bg-white/85 px-6 py-3 text-sm font-semibold text-slate-700 shadow-soft backdrop-blur;
+  }
+
+  .btn-secondary:hover:not(:disabled) {
+    @apply border-brand-200 bg-white text-brand-700;
+    transform: translateY(-2px);
+  }
+
+  .btn-secondary:active:not(:disabled) {
+    transform: translateY(1px);
+  }
+
+  .btn-soft {
+    @apply btn bg-brand-50 px-5 py-2.5 text-sm font-semibold text-brand-700;
+  }
+
+  .btn-soft:hover:not(:disabled) {
+    @apply bg-brand-100;
+  }
+
+  .btn-ghost {
+    @apply btn px-4 py-2 text-sm font-medium text-slate-600;
+  }
+
+  .btn-ghost:hover:not(:disabled) {
+    @apply bg-slate-100 text-slate-900;
+  }
+
+  .btn-danger {
+    @apply btn bg-red-500 px-5 py-2.5 text-sm font-semibold text-white shadow-[0_10px_24px_rgba(239,68,68,0.24)];
+  }
+
+  .btn-danger:hover:not(:disabled) {
+    @apply bg-red-600;
+    transform: translateY(-2px);
+  }
+
+  /* ---------- Surfaces ---------- */
+  .card-surface {
+    @apply rounded-surface border border-slate-200/70 bg-white shadow-soft;
+  }
+
+  .card-glass {
+    @apply rounded-surface border shadow-lift;
+    background: var(--surface-glass);
+    border-color: var(--border-subtle);
+    backdrop-filter: blur(var(--glass-blur));
+  }
+
+  .card-tinted {
+    @apply rounded-surface border border-brand-100/80 bg-surface-brand;
+  }
+
+  .card-elevated {
+    @apply rounded-surface border border-slate-200/60 bg-white shadow-lift;
+  }
+
+  .card-gradient {
+    @apply rounded-surface border border-white/25 text-white shadow-depth;
+    background: var(--gradient-brand);
+  }
+
+  .panel {
+    @apply rounded-panel border border-slate-200/80 bg-white shadow-soft;
+  }
+
+  .surface-glass {
+    background: var(--surface-glass);
+    border: 1px solid var(--border-subtle);
+    box-shadow: var(--shadow-soft);
+    backdrop-filter: blur(var(--glass-blur));
+  }
+
+  .surface-depth {
+    box-shadow: var(--shadow-lift);
+  }
+
+  /* Interactive lift used by cards, tiles and category chips */
+  .hover-lift {
+    @apply transition-all duration-300 ease-emphasized;
+  }
+
+  .hover-lift:hover {
+    transform: translateY(-5px);
+    box-shadow: var(--shadow-lift);
+  }
+
+  /* ---------- Forms ---------- */
   .input-base {
-    @apply block w-full rounded-lg border border-slate-300 bg-white px-3.5 py-2.5 text-sm text-slate-900 shadow-sm transition-colors placeholder:text-slate-400 focus:border-brand-500 focus:outline-none focus:ring-2 focus:ring-brand-500/30;
+    @apply block w-full rounded-soft border border-slate-200 bg-white px-3.5 py-2.5 text-sm text-slate-900 shadow-[0_1px_2px_rgba(15,23,42,0.04)] transition-all duration-200 placeholder:text-slate-400 focus:border-brand-500 focus:outline-none focus:ring-4 focus:ring-brand-500/10;
   }
 
   .input-label {
     @apply mb-1.5 block text-sm font-medium text-slate-700;
+  }
+
+  .input-hint {
+    @apply mt-1.5 text-xs text-slate-500;
+  }
+
+  .input-error {
+    @apply mt-1.5 text-xs font-medium text-red-600;
+  }
+
+  /* ---------- Data ---------- */
+  .table-shell {
+    @apply overflow-hidden rounded-panel border border-slate-200/80 bg-white shadow-soft;
+  }
+
+  .table-head {
+    @apply sticky top-0 z-10 bg-slate-50/95 text-left text-xs font-semibold uppercase tracking-wider text-slate-500 backdrop-blur;
+  }
+
+  .table-row {
+    @apply border-t border-slate-100 transition-colors hover:bg-brand-50/40;
+  }
+
+  .stat-tile {
+    @apply relative overflow-hidden rounded-panel border border-slate-200/70 bg-white p-5 shadow-soft transition-all duration-300 ease-emphasized;
+  }
+
+  .stat-tile:hover {
+    transform: translateY(-4px);
+    box-shadow: var(--shadow-lift);
+  }
+
+  /* ---------- Misc ---------- */
+  .link-arrow {
+    @apply inline-flex items-center gap-1.5 text-sm font-semibold text-brand-600 transition-colors hover:text-brand-700;
+  }
+
+  .divider-soft {
+    @apply h-px w-full bg-gradient-to-r from-transparent via-slate-200 to-transparent;
+  }
+}
+
+/* =========================================================================
+   UTILITIES
+   ========================================================================= */
+@layer utilities {
+  .bg-aurora {
+    background-color: var(--color-bg-subtle);
+    background-image: var(--gradient-aurora);
+  }
+
+  .bg-hero-light {
+    background: var(--gradient-hero);
+  }
+
+  .bg-mesh-soft {
+    background: var(--gradient-mesh-soft);
+  }
+
+  .perspective-card {
+    perspective: var(--perspective-card);
+  }
+
+  .perspective-scene {
+    perspective: var(--perspective-scene);
+  }
+
+  .preserve-3d {
+    transform-style: preserve-3d;
+  }
+
+  .depth-1 {
+    transform: translateZ(12px);
+  }
+
+  .depth-2 {
+    transform: translateZ(25px);
+  }
+
+  .depth-3 {
+    transform: translateZ(30px);
+  }
+
+  /* Horizontal-scroll container for wide content (tables, chip rows) */
+  .scroll-x {
+    @apply overflow-x-auto;
+    scrollbar-width: thin;
+  }
+
+  .no-scrollbar::-webkit-scrollbar {
+    display: none;
+  }
+
+  .no-scrollbar {
+    -ms-overflow-style: none;
+    scrollbar-width: none;
   }
 }

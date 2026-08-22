@@ -793,6 +793,25 @@ commands:
   prisma_studio: "pnpm --filter @antony/api prisma:studio"
 
 # =============================================================================
+# VERSION CONTROL
+# =============================================================================
+version_control:
+  remote: "git@github-dev20:Tamilarasan-coder/Antony-course-selling.git"
+  branches:
+    - name: "master"
+      purpose: "Production baseline"
+    - name: "main"
+      purpose: "Production baseline (alternate)"
+    - name: "dev/v1"
+      purpose: "Development branch — all phase work"
+      latest: "3a1af66"
+    - name: "bugs/v1"
+      purpose: "Bug-fix branch — Sessions 12–15 (payment test-mode, OTP fixes, cert verify, dup-notification fix, CRUD audit, certificate sample design)"
+      latest: "83842db (pushed to origin, tracking upstream)"
+  current_branch: "bugs/v1"
+  note: "Sessions 12–15 work committed as 83842db and pushed to origin/bugs/v1 (759af5a..83842db)"
+
+# =============================================================================
 # SESSIONS LOG
 # =============================================================================
 sessions:

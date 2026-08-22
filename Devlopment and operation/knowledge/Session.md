@@ -37,6 +37,9 @@ API + web build green, lint clean, **249 unit tests pass** (4 new `renderPdf` te
 - `.env.production.example` (+certificate env vars)
 - `Devlopment and operation/knowledge/Session.md`, `Progress.md`, `project.yml`
 
+### Git
+All pending work (Sessions 12–15: payment test-mode, OTP fixes, cert verify page, dup-cert-notification fix, CRUD audit docs, certificate design) committed as `83842db` "Bug fixes + full QA pass + certificate sample design (Sessions 12-15)" on a new branch **`bugs/v1`** (created from `dev/v1` @ `3a1af66`) and pushed to `origin/bugs/v1` (`759af5a..83842db`, now tracking upstream). Working tree clean.
+
 ---
 
 ## Session 14 — 15 August 2026 (Full CRUD operation audit — all modules)

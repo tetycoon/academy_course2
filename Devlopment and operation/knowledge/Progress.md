@@ -163,6 +163,14 @@
 | Full CRUD audit (Session 14) | 120-assertion live-API audit of every module (create/list/get/update/delete + publish/archive/assign/send/refund/generate/revoke/verify + guards/scoping/integrity). **No app bugs found — 120/120 PASS.** All early failures were test-script path/data errors; verified legitimate guards: plan delete blocked by enrollments (400) + payments (FK Restrict), category delete blocked with courses (409), course soft-delete hides from admin+public, cert re-send idempotent, refund-twice 400 | ✅ 120/120; dev DB seed restored + cert CERT-WULM-Z1DC-JRT6 recreated |
 | Certificates had no design (only manual external PDF URL upload) | Session 15: sample certificate design for all courses — A4-landscape HTML template (`templates/certificate/certificate.html`), `CertificateRenderService` (puppeteer-core + system Edge/Chrome), `GET /api/certificates/:id/preview` (inline PDF, `?download=1` attachment), revoked certs render a VOID stamp; portal cards show the real certificate preview + always-available Download; admin gets a Preview button. `puppeteer-core` v25 ESM-only → pinned to v22 (CJS) | ✅ 249 unit tests; live preview 200 valid A4-landscape PDF; customer own 200 / other 404 / anon 401 |
 
+## Git / Branching
+
+| Branch | Purpose | Latest |
+|--------|---------|--------|
+| `master` / `main` | Production baseline | — |
+| `dev/v1` | Development branch (all phase work) | `3a1af66` |
+| `bugs/v1` | Bug-fix branch — Sessions 12–15 work (payment test-mode, OTP fixes, cert verify, dup-notification fix, CRUD audit, certificate sample design) | `83842db` (pushed to origin, tracking upstream) |
+
 ## Quick Stats
 
 | Metric | Value |
