@@ -1,12 +1,8 @@
-import {
-  createContext,
-  useCallback,
-  useContext,
-  useMemo,
-  useRef,
-  useState,
-} from 'react';
+import { createContext, useCallback, useContext, useMemo, useRef, useState } from 'react';
 import type { ReactNode } from 'react';
+import { AnimatePresence, motion } from 'framer-motion';
+import { Icon, type IconName } from '@/components/ui/Icon';
+import { useReducedMotion } from '@/hooks/use-reduced-motion';
 
 type ToastKind = 'success' | 'error' | 'info';
 
@@ -24,24 +20,28 @@ interface ToastContextValue {
 
 const ToastContext = createContext<ToastContextValue | null>(null);
 
-const KIND_STYLES: Record<ToastKind, { wrapper: string; icon: string }> = {
+const KIND_STYLES: Record<ToastKind, { wrapper: string; icon: string; name: IconName }> = {
   success: {
-    wrapper: 'border-emerald-200 bg-emerald-50 text-emerald-800',
-    icon: 'text-emerald-500',
+    wrapper: 'border-emerald-200/80 bg-white text-emerald-900',
+    icon: 'bg-emerald-50 text-emerald-600',
+    name: 'check-circle',
   },
   error: {
-    wrapper: 'border-red-200 bg-red-50 text-red-800',
-    icon: 'text-red-500',
+    wrapper: 'border-red-200/80 bg-white text-red-900',
+    icon: 'bg-red-50 text-red-600',
+    name: 'x',
   },
   info: {
-    wrapper: 'border-brand-200 bg-brand-50 text-brand-800',
-    icon: 'text-brand-500',
+    wrapper: 'border-brand-200/80 bg-white text-brand-900',
+    icon: 'bg-brand-50 text-brand-600',
+    name: 'bell',
   },
 };
 
 export function ToastProvider({ children }: { children: ReactNode }) {
   const [toasts, setToasts] = useState<ToastItem[]>([]);
   const nextId = useRef(1);
+  const reducedMotion = useReducedMotion();
 
   const removeToast = useCallback((id: number) => {
     setToasts((current) => current.filter((toast) => toast.id !== id));
@@ -69,30 +69,41 @@ export function ToastProvider({ children }: { children: ReactNode }) {
   return (
     <ToastContext.Provider value={value}>
       {children}
+
       <div className="pointer-events-none fixed inset-x-0 bottom-4 z-[60] flex flex-col items-center gap-2 px-4">
-        {toasts.map((toast) => {
-          const styles = KIND_STYLES[toast.kind];
-          return (
-            <div
-              key={toast.id}
-              role="status"
-              className={`pointer-events-auto flex w-full max-w-sm items-center gap-2 rounded-lg border px-4 py-3 shadow-lg ${styles.wrapper}`}
-            >
-              <svg
-                className={`h-5 w-5 shrink-0 ${styles.icon}`}
-                fill="currentColor"
-                viewBox="0 0 20 20"
+        <AnimatePresence initial={false}>
+          {toasts.map((toast) => {
+            const styles = KIND_STYLES[toast.kind];
+            return (
+              <motion.div
+                key={toast.id}
+                role="status"
+                aria-live="polite"
+                layout={!reducedMotion}
+                initial={reducedMotion ? false : { opacity: 0, y: 20, scale: 0.96 }}
+                animate={{ opacity: 1, y: 0, scale: 1 }}
+                exit={reducedMotion ? undefined : { opacity: 0, y: 10, scale: 0.97 }}
+                transition={{ duration: 0.28, ease: [0.16, 1, 0.3, 1] }}
+                className={`pointer-events-auto flex w-full max-w-sm items-center gap-3 rounded-panel border px-4 py-3 shadow-lift backdrop-blur ${styles.wrapper}`}
               >
-                <path
-                  fillRule="evenodd"
-                  d="M10 18a8 8 0 100-16 8 8 0 000 16zm3.707-9.293a1 1 0 00-1.414-1.414L9 10.586 7.707 9.293a1 1 0 00-1.414 1.414l2 2a1 1 0 001.414 0l4-4z"
-                  clipRule="evenodd"
-                />
-              </svg>
-              <p className="text-sm font-medium">{toast.message}</p>
-            </div>
-          );
-        })}
+                <span
+                  className={`flex h-8 w-8 shrink-0 items-center justify-center rounded-soft ${styles.icon}`}
+                >
+                  <Icon name={styles.name} size={16} />
+                </span>
+                <p className="text-sm font-medium text-slate-800">{toast.message}</p>
+                <button
+                  type="button"
+                  onClick={() => removeToast(toast.id)}
+                  aria-label="Dismiss notification"
+                  className="ml-auto shrink-0 rounded-soft p-1 text-slate-400 transition-colors hover:bg-slate-100 hover:text-slate-600"
+                >
+                  <Icon name="x" size={14} />
+                </button>
+              </motion.div>
+            );
+          })}
+        </AnimatePresence>
       </div>
     </ToastContext.Provider>
   );

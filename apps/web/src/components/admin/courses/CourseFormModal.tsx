@@ -302,14 +302,14 @@ export function CourseFormModal({
             type="button"
             onClick={onClose}
             disabled={isPending}
-            className="btn border border-slate-300 px-4 py-2 text-sm text-slate-700 hover:bg-slate-50 disabled:opacity-50"
+            className="btn-secondary px-5 py-2.5"
           >
             Cancel
           </button>
           <button
             type="submit"
             disabled={isPending}
-            className="btn bg-brand-600 px-4 py-2 text-sm font-medium text-white hover:bg-brand-700 disabled:opacity-50"
+            className="btn-primary px-5 py-2.5"
           >
             {isPending ? 'Saving…' : course ? 'Save Changes' : 'Create Course'}
           </button>

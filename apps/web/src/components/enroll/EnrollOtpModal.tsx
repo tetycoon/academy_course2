@@ -106,7 +106,7 @@ export function EnrollOtpModal({
             <button
               type="submit"
               disabled={sendOtp.isPending}
-              className="btn w-full bg-brand-600 py-2.5 text-sm font-semibold text-white transition-colors hover:bg-brand-700 disabled:opacity-50"
+              className="btn-primary w-full py-3"
             >
               {sendOtp.isPending ? 'Sending...' : 'Send OTP'}
             </button>
@@ -123,7 +123,7 @@ export function EnrollOtpModal({
             <button
               type="submit"
               disabled={verifyOtp.isPending || otp.length !== 6}
-              className="btn w-full bg-brand-600 py-2.5 text-sm font-semibold text-white transition-colors hover:bg-brand-700 disabled:opacity-50"
+              className="btn-primary w-full py-3"
             >
               {verifyOtp.isPending ? 'Verifying...' : 'Verify OTP'}
             </button>
@@ -134,7 +134,7 @@ export function EnrollOtpModal({
                   setOtp('');
                   setStep('email');
                 }}
-                className="text-brand-600 hover:underline"
+                className="font-medium text-brand-600 hover:underline"
               >
                 Change email
               </button>
@@ -142,7 +142,7 @@ export function EnrollOtpModal({
                 type="button"
                 onClick={handleSendOtp}
                 disabled={sendOtp.isPending}
-                className="text-brand-600 hover:underline disabled:opacity-50"
+                className="font-medium text-brand-600 hover:underline disabled:opacity-50"
               >
                 Resend OTP
               </button>
@@ -154,7 +154,7 @@ export function EnrollOtpModal({
           <button
             type="button"
             onClick={handleClose}
-            className="btn w-full bg-brand-600 py-2.5 text-sm font-semibold text-white transition-colors hover:bg-brand-700"
+            className="btn-primary w-full py-3"
           >
             Done
           </button>

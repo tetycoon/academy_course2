@@ -6,6 +6,8 @@ import { CustomerRoute } from '@/components/auth/CustomerRoute';
 import { RootLayout } from '@/components/layout/RootLayout';
 import { DashboardLayout } from '@/components/layout/DashboardLayout';
 import { PortalLayout } from '@/components/layout/PortalLayout';
+import { useAdminStore } from '@/store/auth-store';
+import { useCustomerStore } from '@/store/customer-store';
 
 const Home = lazy(() => import('@/pages/Home'));
 const Courses = lazy(() => import('@/pages/Courses'));
@@ -39,114 +41,145 @@ const AdminPayments = lazy(() => import('@/pages/AdminPayments'));
 const AdminNotifications = lazy(() => import('@/pages/AdminNotifications'));
 const NotFound = lazy(() => import('@/pages/NotFound'));
 
-function preloadRouteModules(): void {
-  void Promise.all([
-    import('@/pages/Courses'),
-    import('@/pages/CourseDetail'),
-    import('@/pages/Checkout'),
-    import('@/pages/payment/PaymentSuccess'),
-    import('@/pages/payment/PaymentFailed'),
-    import('@/pages/payment/PaymentCancelled'),
-    import('@/pages/CertificateVerify'),
-    import('@/pages/Login'),
-    import('@/pages/PortalLogin'),
-    import('@/pages/portal/PortalDashboard'),
-    import('@/pages/portal/MyCourses'),
-    import('@/pages/portal/CourseContent'),
-    import('@/pages/portal/AvailableCourses'),
-    import('@/pages/portal/PortalCertificates'),
-    import('@/pages/portal/PortalNotifications'),
-    import('@/pages/portal/PortalProfile'),
-    import('@/pages/portal/PortalPayments'),
-    import('@/pages/Dashboard'),
-    import('@/pages/AdminCourses'),
-    import('@/pages/AdminPlans'),
-    import('@/pages/AdminTrainers'),
-    import('@/pages/AdminCustomers'),
-    import('@/pages/AdminEnrollments'),
-    import('@/pages/AdminBatches'),
-    import('@/pages/AdminSessions'),
-    import('@/pages/AdminMaterials'),
-    import('@/pages/AdminCertificates'),
-    import('@/pages/AdminPayments'),
-    import('@/pages/AdminNotifications'),
-    import('@/pages/NotFound'),
-  ]);
+/** Routes any visitor is likely to reach next. */
+const PUBLIC_ROUTES = () => [
+  import('@/pages/Courses'),
+  import('@/pages/CourseDetail'),
+  import('@/pages/PortalLogin'),
+];
+
+/** Only worth fetching once we know the visitor is a signed-in learner. */
+const PORTAL_ROUTES = () => [
+  import('@/pages/portal/PortalDashboard'),
+  import('@/pages/portal/MyCourses'),
+  import('@/pages/portal/CourseContent'),
+  import('@/pages/portal/PortalCertificates'),
+];
+
+/** Only worth fetching once we know the visitor is a signed-in admin. */
+const ADMIN_ROUTES = () => [
+  import('@/pages/Dashboard'),
+  import('@/pages/AdminCourses'),
+  import('@/pages/AdminCustomers'),
+  import('@/pages/AdminEnrollments'),
+];
+
+type IdleWindow = Window & {
+  requestIdleCallback?: (callback: () => void, options?: { timeout: number }) => number;
+  cancelIdleCallback?: (handle: number) => void;
+};
+
+/**
+ * Warm the routes this visitor is actually likely to open, during idle time.
+ *
+ * Deliberately audience-scoped: a first-time visitor should never download the
+ * eleven admin bundles just to read the home page.
+ */
+function useRoutePreload(isAdmin: boolean, isCustomer: boolean): void {
+  useEffect(() => {
+    const idleWindow = window as IdleWindow;
+    let idleHandle: number | undefined;
+    let timeoutHandle: number | undefined;
+
+    const preload = () => {
+      const batches = [PUBLIC_ROUTES()];
+      if (isCustomer) batches.push(PORTAL_ROUTES());
+      if (isAdmin) batches.push(ADMIN_ROUTES());
+      void Promise.all(batches.flat()).catch(() => {
+        // A failed prefetch is harmless — the route still loads on navigation.
+      });
+    };
+
+    if (typeof idleWindow.requestIdleCallback === 'function') {
+      idleHandle = idleWindow.requestIdleCallback(preload, { timeout: 2500 });
+    } else {
+      timeoutHandle = window.setTimeout(preload, 1200);
+    }
+
+    return () => {
+      if (idleHandle !== undefined && idleWindow.cancelIdleCallback) {
+        idleWindow.cancelIdleCallback(idleHandle);
+      }
+      if (timeoutHandle !== undefined) {
+        window.clearTimeout(timeoutHandle);
+      }
+    };
+  }, [isAdmin, isCustomer]);
 }
 
 function App() {
-  useEffect(() => {
-    const preloadTimer = window.setTimeout(preloadRouteModules, 0);
-    return () => window.clearTimeout(preloadTimer);
-  }, []);
+  const isAdmin = useAdminStore((state) => Boolean(state.admin));
+  const isCustomer = useCustomerStore((state) => Boolean(state.customer));
+
+  useRoutePreload(isAdmin, isCustomer);
 
   return (
     <Routes>
-        <Route element={<RootLayout />}>
-          <Route index element={<Home />} />
-          <Route path="courses" element={<Courses />} />
-          <Route path="courses/:slug" element={<CourseDetail />} />
-          <Route path="enroll/:slug" element={<Checkout />} />
-          <Route path="payment/success" element={<PaymentSuccess />} />
-          <Route path="payment/failed" element={<PaymentFailed />} />
-          <Route path="payment/cancelled" element={<PaymentCancelled />} />
-          <Route path="certificates/verify/:certId" element={<CertificateVerify />} />
-          <Route path="login" element={<Login />} />
-          <Route path="portal/login" element={<PortalLogin />} />
+      <Route element={<RootLayout />}>
+        <Route index element={<Home />} />
+        <Route path="courses" element={<Courses />} />
+        <Route path="courses/:slug" element={<CourseDetail />} />
+        <Route path="enroll/:slug" element={<Checkout />} />
+        <Route path="payment/success" element={<PaymentSuccess />} />
+        <Route path="payment/failed" element={<PaymentFailed />} />
+        <Route path="payment/cancelled" element={<PaymentCancelled />} />
+        <Route path="certificates/verify/:certId" element={<CertificateVerify />} />
+        <Route path="login" element={<Login />} />
+        <Route path="portal/login" element={<PortalLogin />} />
 
-          <Route
-            path="portal"
-            element={
-              <CustomerRoute>
-                <PortalLayout />
-              </CustomerRoute>
-            }
-          >
-            <Route index element={<PortalDashboard />} />
-            <Route path="my-courses" element={<MyCourses />} />
-            <Route path="my-courses/:id" element={<CourseContent />} />
-            <Route path="available-courses" element={<AvailableCourses />} />
-            <Route path="payments" element={<PortalPayments />} />
-            <Route path="certificates" element={<PortalCertificates />} />
-            <Route path="notifications" element={<PortalNotifications />} />
-            <Route path="profile" element={<PortalProfile />} />
-          </Route>
-
-          <Route
-            path="dashboard"
-            element={
-              <ProtectedRoute>
-                <DashboardLayout />
-              </ProtectedRoute>
-            }
-          >
-            <Route index element={<Dashboard />} />
-          </Route>
-
-          <Route
-            path="admin/*"
-            element={
-              <AdminRoute>
-                <DashboardLayout />
-              </AdminRoute>
-            }
-          >
-            <Route index element={<Dashboard />} />
-            <Route path="courses" element={<AdminCourses />} />
-            <Route path="plans" element={<AdminPlans />} />
-            <Route path="trainers" element={<AdminTrainers />} />
-            <Route path="customers" element={<AdminCustomers />} />
-            <Route path="enrollments" element={<AdminEnrollments />} />
-            <Route path="batches" element={<AdminBatches />} />
-            <Route path="sessions" element={<AdminSessions />} />
-            <Route path="content" element={<AdminMaterials />} />
-            <Route path="certificates" element={<AdminCertificates />} />
-            <Route path="payments" element={<AdminPayments />} />
-            <Route path="notifications" element={<AdminNotifications />} />
-          </Route>
-
-          <Route path="*" element={<NotFound />} />
+        <Route
+          path="portal"
+          element={
+            <CustomerRoute>
+              <PortalLayout />
+            </CustomerRoute>
+          }
+        >
+          <Route index element={<PortalDashboard />} />
+          <Route path="my-courses" element={<MyCourses />} />
+          <Route path="my-courses/:id" element={<CourseContent />} />
+          <Route path="available-courses" element={<AvailableCourses />} />
+          <Route path="payments" element={<PortalPayments />} />
+          <Route path="certificates" element={<PortalCertificates />} />
+          <Route path="notifications" element={<PortalNotifications />} />
+          <Route path="profile" element={<PortalProfile />} />
         </Route>
+
+        <Route
+          path="dashboard"
+          element={
+            <ProtectedRoute>
+              <DashboardLayout />
+            </ProtectedRoute>
+          }
+        >
+          <Route index element={<Dashboard />} />
+        </Route>
+
+        <Route
+          path="admin/*"
+          element={
+            <AdminRoute>
+              <DashboardLayout />
+            </AdminRoute>
+          }
+        >
+          <Route index element={<Dashboard />} />
+          <Route path="courses" element={<AdminCourses />} />
+          <Route path="plans" element={<AdminPlans />} />
+          <Route path="trainers" element={<AdminTrainers />} />
+          <Route path="customers" element={<AdminCustomers />} />
+          <Route path="enrollments" element={<AdminEnrollments />} />
+          <Route path="batches" element={<AdminBatches />} />
+          <Route path="sessions" element={<AdminSessions />} />
+          <Route path="content" element={<AdminMaterials />} />
+          <Route path="certificates" element={<AdminCertificates />} />
+          <Route path="payments" element={<AdminPayments />} />
+          <Route path="notifications" element={<AdminNotifications />} />
+        </Route>
+
+        <Route path="*" element={<NotFound />} />
+      </Route>
     </Routes>
   );
 }

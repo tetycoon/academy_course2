@@ -1,4 +1,5 @@
 import { useEffect, useId, useRef } from 'react';
+import { createPortal } from 'react-dom';
 import type { ReactNode } from 'react';
 import { AnimatePresence, motion } from 'framer-motion';
 import { Icon } from '@/components/ui/Icon';
@@ -41,10 +42,13 @@ export function Modal({ open, onClose, title, children, maxWidth = 'max-w-md' }:
     };
   }, [open, onClose]);
 
-  return (
+  /* Rendered into <body> so the overlay is never trapped inside a transformed
+     ancestor (page transitions, tilt cards) — `position: fixed` is relative to
+     the nearest transformed ancestor, not the viewport. */
+  return createPortal(
     <AnimatePresence>
       {open && (
-        <div className="fixed inset-0 z-50 flex items-center justify-center p-4">
+        <div className="fixed inset-0 z-[70] flex items-center justify-center p-4">
           <motion.div
             className="absolute inset-0 bg-slate-900/45 backdrop-blur-sm"
             onClick={onClose}
@@ -86,6 +90,7 @@ export function Modal({ open, onClose, title, children, maxWidth = 'max-w-md' }:
           </motion.div>
         </div>
       )}
-    </AnimatePresence>
+    </AnimatePresence>,
+    document.body,
   );
 }

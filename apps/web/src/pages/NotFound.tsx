@@ -1,21 +1,39 @@
 import { Link } from 'react-router-dom';
+import { Seo } from '@/components/ui/Seo';
+import { Icon } from '@/components/ui/Icon';
+import { Reveal } from '@/components/motion/Reveal';
 
 export default function NotFound() {
   return (
-    <div className="flex min-h-[calc(100vh-4rem)] flex-col items-center justify-center px-4">
-      <h1 className="mb-4 text-6xl font-bold text-slate-300">404</h1>
-      <h2 className="mb-2 text-2xl font-semibold text-slate-900">
-        Page Not Found
-      </h2>
-      <p className="mb-8 max-w-md text-center text-slate-600">
-        The page you are looking for does not exist or has been moved.
-      </p>
-      <Link
-        to="/"
-        className="btn bg-brand-600 px-6 py-2.5 text-sm font-semibold text-white transition-colors hover:bg-brand-700"
-      >
-        Go Home
-      </Link>
-    </div>
+    <>
+      <Seo title="Page not found — Antony Online Courses" />
+
+      <div className="relative isolate flex min-h-[calc(100vh-4rem)] flex-col items-center justify-center overflow-hidden bg-hero-light px-4 text-center">
+        <div className="pointer-events-none absolute -left-20 top-20 h-72 w-72 rounded-full bg-brand-200/25 blur-3xl" />
+        <div className="pointer-events-none absolute -right-16 bottom-16 h-72 w-72 rounded-full bg-violet-200/20 blur-3xl" />
+
+        <Reveal className="relative" scale>
+          <p className="text-[6rem] font-extrabold leading-none tracking-tighter text-gradient-brand sm:text-[8rem]">
+            404
+          </p>
+          <h1 className="mt-2 text-2xl font-bold tracking-tight text-slate-900 sm:text-3xl">
+            Page not found
+          </h1>
+          <p className="mx-auto mt-3 max-w-md leading-7 text-slate-500">
+            The page you are looking for does not exist or has been moved.
+          </p>
+
+          <div className="mt-9 flex flex-col items-center justify-center gap-3 sm:flex-row">
+            <Link to="/" className="btn-primary px-6 py-3">
+              Go Home
+              <Icon name="arrow-right" size={16} />
+            </Link>
+            <Link to="/courses" className="btn-secondary px-6 py-3">
+              Browse Courses
+            </Link>
+          </div>
+        </Reveal>
+      </div>
+    </>
   );
 }
