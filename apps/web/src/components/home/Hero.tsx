@@ -1,12 +1,12 @@
 import { useRef } from 'react';
 import { motion, useScroll, useTransform } from 'framer-motion';
 import heroVideo from '@/assets/videos/hero-learning.mp4';
-import { HeroStaticVisual } from '@/components/three/StaticVisuals';
+import heroPoster from '@/assets/videos/hero-learning-poster.jpg';
 import { MagneticButton } from '@/components/motion/MagneticButton';
 import { Icon } from '@/components/ui/Icon';
 import { useReducedMotion } from '@/hooks/use-reduced-motion';
 import { useDeviceCapabilities } from '@/hooks/use-device-capabilities';
-import { useCinematicVideo } from '@/hooks/use-cinematic-video';
+import { useScrollScrubVideo } from '@/hooks/use-scroll-scrub-video';
 
 const TRUST_POINTS = [
   'Live batches with real trainers',
@@ -17,15 +17,14 @@ const TRUST_POINTS = [
 /**
  * Cinematic scroll hero.
  *
- * The clip plays continuously while the *stage around it* performs the
- * choreography: a tilted 3D card on the right rotates flat, scales up and
- * expands to full-bleed as the page scrolls, then recedes to hand focus to the
+ * The clip never plays on its own — scrolling *is* the transport. The playhead
+ * is bound to scroll position and freezes the instant you stop, while the stage
+ * around it performs its own choreography: a tilted 3D card on the right rotates
+ * flat, scales up and expands to full-bleed, then recedes to hand focus to the
  * next section.
  *
- * Frame-accurate scroll-scrubbing was deliberately not used — the source clip
- * carries a keyframe only every 2s (4 in total), so seeking on scroll would
- * decode up to 48 frames per step and visibly stutter. Transforming the
- * container is GPU-composited and stays smooth on any hardware.
+ * `hero-learning.mp4` is encoded with a keyframe every 4 frames so each seek
+ * decodes at most 3 — scrubbing stays smooth without an all-keyframe file.
  */
 export function Hero() {
   const reducedMotion = useReducedMotion();
@@ -33,14 +32,23 @@ export function Hero() {
   /* The sticky stage needs a wide viewport to hold copy and footage side by
      side — below 1024px it becomes a stacked card instead. */
   const isCompact = isMobile || isTablet;
-  const { videoRef, stageRef, isReady, shouldLoad, shouldAutoplay, onCanPlay } =
-    useCinematicVideo();
 
   const trackRef = useRef<HTMLElement>(null);
+
+  /* Pinned range drives the desktop choreography; the pass-through range is
+     what scrubs the clip on a compact layout, where there is no tall track. */
   const { scrollYProgress } = useScroll({
     target: trackRef,
     offset: ['start start', 'end end'],
   });
+  const { scrollYProgress: passProgress } = useScroll({
+    target: trackRef,
+    offset: ['start end', 'end start'],
+  });
+
+  const { videoRef, stageRef, isReady, shouldLoad, onLoadedData } = useScrollScrubVideo(
+    isCompact ? passProgress : scrollYProgress,
+  );
 
   /* ---- Choreography ------------------------------------------------------
      Phase 1 (0 → .35)   copy fades and lifts away
@@ -69,27 +77,29 @@ export function Hero() {
 
   const videoLayer = (
     <>
-      {/* Poster layer: the CSS composition, painted instantly and kept as the
-          permanent visual whenever the clip can't or shouldn't play. */}
-      <div
-        className="absolute inset-0 transition-opacity duration-700 ease-out"
+      {/* The real first frame, painted immediately and kept as the permanent
+          visual on data-saver connections and under reduced motion. */}
+      <img
+        src={heroPoster}
+        alt=""
+        className="absolute inset-0 h-full w-full object-cover transition-opacity duration-500 ease-out"
         style={{ opacity: isReady ? 0 : 1 }}
-      >
-        <HeroStaticVisual />
-      </div>
+      />
 
       {shouldLoad && (
         <video
           ref={videoRef}
-          className="absolute inset-0 h-full w-full object-cover transition-opacity duration-700 ease-out"
+          className="absolute inset-0 h-full w-full object-cover transition-opacity duration-500 ease-out"
           style={{ opacity: isReady ? 1 : 0 }}
           src={heroVideo}
+          poster={heroPoster}
           muted
-          loop={shouldAutoplay}
           playsInline
-          preload="metadata"
+          /* Scrubbing can only reach buffered data, so the clip is fetched in
+             full — it is never played, only seeked. */
+          preload="auto"
           disablePictureInPicture
-          onCanPlay={onCanPlay}
+          onLoadedData={onLoadedData}
           aria-hidden="true"
         />
       )}
@@ -103,7 +113,11 @@ export function Hero() {
      --------------------------------------------------------------------- */
   if (isCompact) {
     return (
-      <section className="relative isolate overflow-hidden bg-hero-light" aria-labelledby="hero-heading">
+      <section
+        ref={trackRef}
+        className="relative isolate overflow-hidden bg-hero-light"
+        aria-labelledby="hero-heading"
+      >
         <div className="container-page py-14 sm:py-16">
           <HeroCopy reducedMotion={reducedMotion} />
 
