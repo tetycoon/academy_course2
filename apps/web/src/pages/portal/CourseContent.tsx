@@ -16,7 +16,7 @@ import {
   useMyEnrollments,
   useSaveWatchProgress,
 } from '@/hooks/use-portal';
-import { formatDateTime } from '@/lib/format';
+import { formatDateTime, resolveMediaUrl } from '@/lib/format';
 
 type Tab = 'videos' | 'sessions' | 'materials';
 
@@ -34,6 +34,24 @@ function materialIcon(type: string | null): IconName {
   if (value.includes('link')) return 'arrow-right';
   if (value.includes('zip')) return 'layers';
   return 'book';
+}
+
+function youtubeEmbedUrl(url: string) {
+  try {
+    const parsed = new URL(url);
+    const videoId =
+      parsed.hostname === 'youtu.be'
+        ? parsed.pathname.slice(1)
+        : parsed.searchParams.get('v') ??
+          (parsed.pathname.startsWith('/embed/')
+            ? parsed.pathname.split('/')[2]
+            : null);
+    return videoId
+      ? `https://www.youtube-nocookie.com/embed/${videoId}?rel=0&modestbranding=1&controls=0&disablekb=1`
+      : null;
+  } catch {
+    return null;
+  }
 }
 
 export default function CourseContent() {
@@ -54,12 +72,15 @@ export default function CourseContent() {
   const [tab, setTab] = useState<Tab>('videos');
   const [selectedVideoId, setSelectedVideoId] = useState<string | null>(null);
   const videoRef = useRef<HTMLVideoElement | null>(null);
+  const lastAllowedTimeRef = useRef(0);
+  const lastSavedTimeRef = useRef(0);
 
   const videoList = useMemo(() => videos.data?.data ?? [], [videos.data]);
   const selectedVideo = useMemo(
     () => videoList.find((video) => video.id === selectedVideoId) ?? null,
     [videoList, selectedVideoId],
   );
+  const selectedYoutubeEmbed = selectedVideo ? youtubeEmbedUrl(selectedVideo.videoUrl) : null;
 
   useEffect(() => {
     if (!selectedVideo && videoList.length > 0) {
@@ -82,12 +103,37 @@ export default function CourseContent() {
       return;
     }
     saveProgress.mutate(
-      { videoId: selectedVideoId, input: { secondsWatched, completed } },
+      {
+        videoId: selectedVideoId,
+        input: {
+          secondsWatched: Math.floor(secondsWatched),
+          completed,
+          durationSeconds: videoRef.current ? Math.floor(videoRef.current.duration) : undefined,
+        },
+      },
       {
         onError: () => toast.error('Failed to save progress'),
       },
     );
   };
+
+  useEffect(() => {
+    const video = videoRef.current;
+    if (!video || !selectedVideoId) return;
+
+    const saveCheckpoint = () => {
+      if (
+        !video.paused &&
+        video.currentTime - lastSavedTimeRef.current >= 10
+      ) {
+        lastSavedTimeRef.current = video.currentTime;
+        handleSaveProgress(video.currentTime);
+      }
+    };
+
+    video.addEventListener('timeupdate', saveCheckpoint);
+    return () => video.removeEventListener('timeupdate', saveCheckpoint);
+  }, [selectedVideoId]);
 
   const groupedVideos = useMemo(() => {
     const groups = new Map<string, typeof videoList>();
@@ -111,7 +157,7 @@ export default function CourseContent() {
   const handleDownload = (materialId: string) => {
     download.mutate(materialId, {
       onSuccess: (data) => {
-        window.open(data.fileUrl, '_blank', 'noopener');
+        window.open(resolveMediaUrl(data.fileUrl), '_blank', 'noopener');
       },
       onError: () => toast.error('Failed to get download link'),
     });
@@ -156,7 +202,7 @@ export default function CourseContent() {
           <div className="h-36 w-full shrink-0 overflow-hidden rounded-panel bg-gradient-brand sm:w-56">
             {enrollment.course.banner ? (
               <img
-                src={enrollment.course.banner}
+                src={resolveMediaUrl(enrollment.course.banner)}
                 alt=""
                 className="h-full w-full object-cover"
               />
@@ -267,13 +313,36 @@ export default function CourseContent() {
               <div className="space-y-4">
                 {/* Glass frame around a completely standard HTML5 player */}
                 <div className="overflow-hidden rounded-surface border border-slate-900/10 bg-slate-950 p-1.5 shadow-depth">
+                  {selectedYoutubeEmbed ? (
+                    <iframe
+                      src={selectedYoutubeEmbed}
+                      title={selectedVideo.title}
+                      className="aspect-video w-full rounded-panel bg-black"
+                      allow="accelerometer; autoplay; encrypted-media; picture-in-picture"
+                      allowFullScreen
+                    />
+                  ) : (
                   <video
                     key={selectedVideo.id}
                     ref={videoRef}
-                    src={selectedVideo.videoUrl}
-                    controls
+                    src={resolveMediaUrl(selectedVideo.videoUrl)}
                     playsInline
                     className="aspect-video w-full rounded-panel bg-black"
+                    onLoadedMetadata={(event) => {
+                      const saved = selectedVideo.watchProgress?.secondsWatched ?? 0;
+                      event.currentTarget.currentTime = saved;
+                      lastAllowedTimeRef.current = saved;
+                      lastSavedTimeRef.current = saved;
+                    }}
+                    onTimeUpdate={(event) => {
+                      lastAllowedTimeRef.current = event.currentTarget.currentTime;
+                    }}
+                    onSeeking={(event) => {
+                      if (event.currentTarget.currentTime > lastAllowedTimeRef.current + 1) {
+                        event.currentTarget.currentTime = lastAllowedTimeRef.current;
+                        toast.error('Forward seeking is disabled for completion-tracked lessons.');
+                      }
+                    }}
                     onPause={(event) =>
                       handleSaveProgress(Math.floor(event.currentTarget.currentTime), false)
                     }
@@ -281,6 +350,7 @@ export default function CourseContent() {
                       handleSaveProgress(Math.floor(event.currentTarget.currentTime), true)
                     }
                   />
+                  )}
                 </div>
 
                 <div className="flex flex-wrap items-center justify-between gap-3">
@@ -297,18 +367,35 @@ export default function CourseContent() {
                       )}
                     </p>
                   </div>
-                  <button
-                    type="button"
-                    onClick={() => {
-                      if (videoRef.current) {
-                        videoRef.current.currentTime = 0;
-                        void videoRef.current.play();
-                      }
-                    }}
-                    className="btn-secondary px-4 py-2 text-xs"
-                  >
-                    Restart video
-                  </button>
+                  {selectedYoutubeEmbed ? (
+                    <p className="text-xs text-amber-700">YouTube videos can be viewed here, but must be uploaded as course video files for verified, no-skip certificate completion.</p>
+                  ) : (
+                  <div className="flex gap-2">
+                    <button
+                      type="button"
+                      onClick={() => {
+                        if (videoRef.current) {
+                          videoRef.current.currentTime = Math.max(0, videoRef.current.currentTime - 10);
+                        }
+                      }}
+                      className="btn-secondary px-4 py-2 text-xs"
+                    >
+                      Back 10s
+                    </button>
+                    <button
+                      type="button"
+                      onClick={() => {
+                        if (videoRef.current) {
+                          videoRef.current.currentTime = 0;
+                          void videoRef.current.play();
+                        }
+                      }}
+                      className="btn-secondary px-4 py-2 text-xs"
+                    >
+                      Restart
+                    </button>
+                  </div>
+                  )}
                 </div>
               </div>
             ) : (
@@ -491,9 +578,9 @@ export default function CourseContent() {
               <Skeleton className="h-14 w-full rounded-panel" variant="rectangular" />
               <Skeleton className="h-14 w-full rounded-panel" variant="rectangular" />
             </div>
-          ) : materials.data && materials.data.data.length > 0 ? (
+          ) : materials.data && materials.data.length > 0 ? (
             <ul className="divide-y divide-slate-100">
-              {materials.data.data.map((material) => (
+              {materials.data.map((material) => (
                 <li
                   key={material.id}
                   className="flex flex-wrap items-center justify-between gap-3 px-5 py-4 transition-colors hover:bg-brand-50/40"

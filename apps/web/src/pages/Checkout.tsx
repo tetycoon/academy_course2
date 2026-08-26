@@ -10,9 +10,10 @@ import {
   useVerifyPayment,
 } from '@/hooks/use-checkout';
 import { useCustomerStore } from '@/store/customer-store';
-import { OtpInput } from '@/components/ui/OtpInput';
+import { OtpInput, OTP_SUCCESS_HOLD_MS } from '@/components/ui/OtpInput';
 import { Price } from '@/components/ui/Price';
 import { Seo } from '@/components/ui/Seo';
+import { resolveMediaUrl } from '@/lib/format';
 import { Skeleton } from '@/components/ui/Skeleton';
 import { Icon } from '@/components/ui/Icon';
 import { useReducedMotion } from '@/hooks/use-reduced-motion';
@@ -129,7 +130,7 @@ export default function Checkout() {
       {
         onSuccess: (data) => {
           setCustomerExists(data.customerExists);
-          setStep('details');
+          window.setTimeout(() => setStep('details'), OTP_SUCCESS_HOLD_MS);
         },
         onError: (error) =>
           setOrderError(getApiError(error) ?? 'Invalid or expired OTP. Please try again.'),
@@ -178,7 +179,7 @@ export default function Checkout() {
             key: order.keyId,
             amount: order.amount,
             currency: order.currency,
-            name: 'Antony Courses',
+            name: 'Tech Tycoon Academy',
             description: course.title,
             order_id: order.orderId,
             prefill: {
@@ -357,7 +358,13 @@ export default function Checkout() {
                     }
                   >
                     <form onSubmit={handleVerifyOtp} className="space-y-5">
-                      <OtpInput value={otp} onChange={setOtp} disabled={verifyOtp.isPending} />
+                      <OtpInput
+                        value={otp}
+                        onChange={setOtp}
+                        disabled={verifyOtp.isPending}
+                        error={verifyOtp.isError}
+                        success={verifyOtp.isSuccess}
+                      />
                       <button
                         type="submit"
                         disabled={verifyOtp.isPending || otp.length !== 6}
@@ -754,7 +761,7 @@ function OrderSummary({
   return (
     <div className="card-glass sticky top-24 overflow-hidden">
       {course.banner ? (
-        <img src={course.banner} alt="" className="h-32 w-full object-cover" />
+        <img src={resolveMediaUrl(course.banner)} alt="" className="h-32 w-full object-cover" />
       ) : (
         <div className="h-24 w-full bg-gradient-brand" />
       )}

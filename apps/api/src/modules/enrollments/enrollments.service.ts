@@ -7,6 +7,7 @@ import {
 import { EnrollmentStatus, Prisma } from '@prisma/client';
 import { PrismaService } from '../../prisma/prisma.service';
 import { NotificationsService } from '../notifications/notifications.service';
+import { CertificatesService } from '../certificates/certificates.service';
 
 export type EnrollmentListQuery = {
   page?: number;
@@ -25,6 +26,7 @@ export class EnrollmentsService {
   constructor(
     private prismaService: PrismaService,
     private notificationsService: NotificationsService,
+    private certificatesService: CertificatesService,
   ) {}
 
   async findAll(query: EnrollmentListQuery = {}) {
@@ -281,6 +283,32 @@ export class EnrollmentsService {
   async complete(id: string) {
     await this.ensureExists(id);
 
+    const enrollment = await this.prismaService.enrollment.findUnique({
+      where: { id },
+      select: { customerId: true, courseId: true },
+    });
+
+    const videos = await this.prismaService.recordedVideo.findMany({
+      where: { courseId: enrollment!.courseId },
+      select: { id: true },
+    });
+
+    if (videos.length > 0) {
+      const completedVideos = await this.prismaService.watchProgress.count({
+        where: {
+          customerId: enrollment!.customerId,
+          videoId: { in: videos.map((video) => video.id) },
+          completed: true,
+        },
+      });
+
+      if (completedVideos !== videos.length) {
+        throw new BadRequestException(
+          `Complete every recorded video before completing this course (${completedVideos}/${videos.length} complete).`,
+        );
+      }
+    }
+
     const updated = await this.prismaService.enrollment.update({
       where: { id },
       data: {
@@ -302,6 +330,10 @@ export class EnrollmentsService {
         customerName: updated.customer.name,
         courseTitle: updated.course.title,
       }),
+    );
+
+    this.safeDispatch(() =>
+      this.certificatesService.issueAndSendForCompletedEnrollment(updated.id),
     );
 
     this.logger.log(`Enrollment completed: ${id}`);

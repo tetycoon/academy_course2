@@ -4,6 +4,7 @@ import { SectionHeading } from '@/components/ui/SectionHeading';
 import { Scroll3D } from '@/components/motion/Scroll3D';
 import { StaggerGroup, StaggerItem } from '@/components/motion/Stagger';
 import { TiltCard } from '@/components/motion/TiltCard';
+import { resolveMediaUrl } from '@/lib/format';
 
 const AVATAR_GRADIENTS = [
   'from-brand-500 to-brand-700',
@@ -17,7 +18,7 @@ export function TrainersSection() {
   const trainers = data?.data ?? [];
 
   return (
-    <section className="section-pad">
+    <section id="trainers" className="section-pad">
       <div className="container-page">
         <SectionHeading
           eyebrow="Mentors"
@@ -45,8 +46,8 @@ export function TrainersSection() {
               {trainers.map((trainer, index) => (
                 <StaggerItem key={trainer.id}>
                 <TiltCard
-                  intensity={4}
-                  lift={7}
+                  intensity={2.5}
+                  lift={18}
                   scale={1.02}
                   className="group relative h-full overflow-hidden rounded-surface border border-slate-200/70 bg-white p-6 text-center shadow-soft transition-shadow duration-300 hover:shadow-lift"
                 >
@@ -55,7 +56,7 @@ export function TrainersSection() {
                   <div className="relative">
                     {trainer.image ? (
                       <img
-                        src={trainer.image}
+                        src={resolveMediaUrl(trainer.image)}
                         alt={trainer.name}
                         loading="lazy"
                         className="mx-auto h-20 w-20 rounded-full object-cover shadow-lift ring-4 ring-white"

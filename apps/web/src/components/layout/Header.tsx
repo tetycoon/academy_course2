@@ -13,6 +13,14 @@ const NAV_LINKS = [
   { to: '/courses', label: 'Courses', end: false },
 ];
 
+// Real homepage sections, not routes — plain anchors so they work from any
+// page without inventing destinations that don't exist (no About/Live
+// Classes routes yet).
+const SECTION_LINKS = [
+  { href: '/#categories', label: 'Categories' },
+  { href: '/#trainers', label: 'Trainers' },
+];
+
 function navClass(isActive: boolean): string {
   return `relative py-1.5 text-sm font-medium transition-colors ${
     isActive ? 'text-brand-700' : 'text-slate-600 hover:text-brand-700'
@@ -106,10 +114,10 @@ export function Header() {
       }`}
     >
       <div className="container-page flex h-16 items-center justify-between gap-4">
-        <Link to="/" className="flex items-center gap-2.5" aria-label="Antony Courses home">
-          <BrandMark className="h-9 w-9 rounded-card text-sm" />
+        <Link to="/" className="flex items-center gap-2.5" aria-label="Tech Tycoon Academy home">
+          <BrandMark className="h-14 w-14 rounded-card text-sm" />
           <span className="text-lg font-bold tracking-tight text-slate-900">
-            Antony <span className="text-gradient-brand">Courses</span>
+            Tech Tycoon <span className="text-gradient-brand">Academy</span>
           </span>
         </Link>
 
@@ -128,6 +136,11 @@ export function Header() {
                 </>
               )}
             </NavLink>
+          ))}
+          {SECTION_LINKS.map((link) => (
+            <a key={link.href} href={link.href} className={navClass(false)}>
+              {link.label}
+            </a>
           ))}
         </nav>
 
@@ -185,6 +198,15 @@ export function Header() {
                 >
                   {link.label}
                 </NavLink>
+              ))}
+              {SECTION_LINKS.map((link) => (
+                <a
+                  key={link.href}
+                  href={link.href}
+                  className="rounded-soft px-3 py-2.5 text-sm font-medium text-slate-600 transition-colors hover:bg-slate-50"
+                >
+                  {link.label}
+                </a>
               ))}
               <div className="mt-3 flex flex-col gap-2 border-t border-slate-100 pt-3">
                 {renderAccountActions(true)}

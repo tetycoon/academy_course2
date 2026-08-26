@@ -16,14 +16,15 @@ project:
     certificate delivery with public verification.
   version: "1.0.0"
   status: "In Development"
-  overall_progress_percent: 94
+  overall_progress_percent: 95
 
   business_rules:
     - "Unpaid visitors are NOT stored in the Customer table by checkout"
     - "Customer record auto-created on FIRST successful portal OTP login (verifyOtpAndLogin) if none exists — name derived from email (Session 11 change)"
     - "Checkout (otp/verify) NEVER creates a Customer — only a successful payment capture does"
     - "Course access is locked until enrollment is confirmed post-payment"
-    - "Certificate issued only after course completion (admin-marked)"
+    - "For courses with recorded videos, every lesson must be completed before course completion is allowed; valid completion automatically issues and queues the certificate once"
+    - "YouTube links are portal-display embeds only; certificate-tracked lessons require uploaded or hosted media under the progress-gated player"
     - "Authentication is Email OTP only — no passwords"
     - "Existing customers buying new courses skip OTP verification"
     - "Trainers have no portal or login — managed by admin only"
@@ -818,6 +819,136 @@ version_control:
 # SESSIONS LOG
 # =============================================================================
 sessions:
+  - session: 21
+    date: "2026-08-26"
+    description: >
+      Fixed a real hero-scroll performance bug, replaced the login page's 3D visual panel with a static
+      gradient showcase on explicit request, rebuilt the shared OtpInput with a full premium animation set
+      modeled on a user-supplied reference video (motion only — no colors/branding/fonts copied), and fixed
+      a genuine bug that surfaced from that work. (1) Hero: no IntersectionObserver existed anywhere in
+      apps/web, so the hero's WebGL render loop (7 real-time lights, frameloop="always") and BrainAnchor's
+      video-scrub rAF loop ran forever once mounted, even hundreds of vh after scrolling past — stealing
+      frame budget sitewide. Hero.tsx now tracks isInView via IntersectionObserver (600px rootMargin);
+      BrainAnchor's scrubbingEnabled and a new HeroScene `active` prop (threaded into a new
+      ThreeCanvas frameloop="never" option) both gate off it, halting both loops without unmounting the
+      canvas or losing the WebGL context. (2) Login page: first pass added mail/lock/eye/eye-off icons +
+      a shared IconField component (icon-adorned labelled input) used on both Login.tsx and PortalLogin.tsx,
+      a password show/hide toggle, and AuthShell polish (brand mark, gradient accent bar, richer background).
+      Second pass, on explicit follow-up rejecting the 3D visual side ("very bad... i dont want that UI
+      animation"), deleted it entirely — scenes/LoginScene.tsx, LazyLoginScene, LoginStaticVisual all removed
+      as dead code — replaced with a static (non-WebGL, non-looping) bold gradient showcase panel: brand
+      headline reusing the homepage hero copy, a stat strip using the SAME real numbers as the homepage
+      TrustStats (no invented figures), the existing per-page highlights as frosted checklist pills, and a
+      static tilted course-progress card mockup. (3) OTP animation: user supplied a reference .mp4; no
+      ffmpeg installed, so used Python's opencv-python (already present) to extract and tile sampled frames
+      into contact sheets for actual frame-by-frame inspection. Per instruction, only the motion language was
+      reproduced (entrance stagger, focus response, digit pop, completion beat) — not the video's colors or
+      its elaborate ~1.6s completion morph; the user's own written spec (300-600ms completion cap) took
+      precedence. Rebuilt components/ui/OtpInput.tsx (confirmed the single shared component behind
+      PortalLogin, Checkout, and EnrollOtpModal) with framer-motion (already a dependency, no new library):
+      staggered box entrance, CSS focus:scale on the input itself, a transparent-input-plus-animated-overlay-
+      span trick for a real digit pop-in without touching native input/paste/keyboard/screen-reader behavior,
+      backspace changed to clear-and-stay when filled vs move-back only when empty (matches the explicit
+      spec), a small extra stagger specifically for pasted fills, a one-shot [0,-5,5,-3,0] shake + existing
+      red-400/500 border flash on error, and a boxes-collapse-to-checkmark success confirmation reusing the
+      existing emerald-500 "done" color already used on this same page. All three consumers now pass
+      error/success from their mutation's isError/isSuccess (zero new parent state) and wrap their existing
+      success callback in a 480ms setTimeout (OTP_SUCCESS_HOLD_MS) so the success badge is actually visible
+      before navigating away. (4) Bug found from that last change: portal login's OTP success animation never
+      rendered because useCustomerLogin (hooks/use-portal.ts) navigated to /portal immediately in its own
+      onSuccess, AND PortalLogin.tsx had a second independent effect that also redirects the instant `customer`
+      becomes truthy in the store — both preempted the new 480ms delay in the same tick. Fixed by removing the
+      hook's eager navigate (single caller) and adding a justLoggedInRef guard so that effect steps aside for
+      a login that just happened on the same page. Checkout.tsx and EnrollOtpModal.tsx never had this problem.
+      tsc/eslint/vite build all green throughout. NO backend, API, auth logic, validation or route-guard
+      behavior changed — only when existing callbacks fire and how the OTP UI presents while pending. NOT
+      verified — the Chrome extension connection was retried multiple times this session and never completed;
+      browser visual QA (hero scroll checkpoints, the login redesign, the full OTP animation pass) is now
+      pending across three consecutive sessions (17, 20, 21).
+    files_created:
+      - "apps/web/src/components/ui/IconField.tsx"
+    files_modified:
+      - "apps/web/src/components/three/ThreeCanvas.tsx (frameloop gains a 'never' option)"
+      - "apps/web/src/scenes/HeroScene.tsx (+active prop)"
+      - "apps/web/src/components/home/Hero.tsx (IntersectionObserver visibility gating)"
+      - "apps/web/src/components/ui/Icon.tsx (+mail, lock, eye, eye-off)"
+      - "apps/web/src/pages/Login.tsx (IconField + password show/hide)"
+      - "apps/web/src/pages/PortalLogin.tsx (IconField; justLoggedInRef navigation-race fix; OtpInput error/success wiring)"
+      - "apps/web/src/components/layout/AuthShell.tsx (brand mark + accent bar, then full 3D-to-gradient-panel visual-side rewrite)"
+      - "apps/web/src/scenes/lazy-scenes.ts (-LazyLoginScene)"
+      - "apps/web/src/components/three/StaticVisuals.tsx (-LoginStaticVisual)"
+      - "apps/web/src/components/ui/OtpInput.tsx (full animation rewrite)"
+      - "apps/web/src/pages/Checkout.tsx (OtpInput error/success wiring + delayed step transition)"
+      - "apps/web/src/components/enroll/EnrollOtpModal.tsx (OtpInput error/success wiring + delayed step transition)"
+      - "apps/web/src/hooks/use-portal.ts (useCustomerLogin: removed eager navigate)"
+      - "Devlopment and operation/knowledge/{Progress.md,Session.md,project.yml}"
+    files_deleted:
+      - "apps/web/src/scenes/LoginScene.tsx"
+
+  - session: 20
+    date: "2026-08-25"
+    description: >
+      Grab-bag of small fixes plus a long, repeatedly-redirected iteration on the home hero's 3D centrepiece.
+      No Chrome extension connection all session — everything is typecheck/lint/build-verified only, nothing
+      visually confirmed in a browser. Small fixes: (1) portal had a duplicate Logout because /portal and
+      /admin were both nested under the public RootLayout, whose Header also shows Logout when signed in —
+      pulled both route trees out from under RootLayout in App.tsx and rebuilt PortalLayout on the same
+      Flipkart-style top-bar/horizontal-nav pattern as DashboardLayout (one Logout each now), with an added
+      Home link on both shells. (2) Purchased-course videos/images/materials failed to load anywhere they were
+      actually uploaded — uploads return relative /uploads/... paths, rendered directly as src they resolved
+      against the web origin instead of the API origin; added resolveMediaUrl() (lib/format.ts), applied across
+      every video/image/material reference sitewide. (3) Merged CoursePlan admin UI into the Course module
+      (inline add/edit/delete inside CourseFormModal, same pattern as its recorded-videos section); removed the
+      standalone /admin/plans page/nav/route, backend untouched. Hero 3D iteration, on explicit user direction
+      each time: literal low-poly graduate avatar (Avatar3D, deleted) -> LearnerConstellation (particle figure
+      that assembles/scatters on scroll) -> LearningCore (glass icosahedron + energy layers + orbital rings +
+      real-data course/category chips, built against a user-supplied ~3200-line 3D-homepage spec, planned via
+      EnterPlanMode; then visually corrected per detailed feedback: material/scale/layout/navbar fixes) -> full
+      remaining spec implemented on request (Course Universe entrance tuning, Featured-Course-to-laptop scene,
+      Achievement section with real platform value props not fake stats, Certificate-reveal section reusing
+      Certificate3D, enhanced closing CtaBanner) -> Featured-Course scene explicitly removed one message later
+      -> WorkspaceAvatar (seated figure typing at a laptop; first pass had real math-confirmed bugs — arms not
+      connected, hands off the desk/laptop, leg/knee gap, desk at seat height clipping the legs, chair floating
+      below the feet with no backrest — found via hand-worked coordinate math since no renderer was available,
+      then fixed; a follow-up pass enlarged the undersized hands) -> NeuralConstellation (ported the one real
+      3D animation out of a reference project stitch_antony_3d_course_platform — the rest of that reference was
+      flat 2D markup with AI-image "3D-style" photos — into this project's own Points/bufferGeometry/tier-gating
+      conventions; first mounted as a small accent behind WorkspaceAvatar, then made the hero's sole primary
+      visual after the avatar was dropped entirely). Finally reused NeuralConstellation a second, independent
+      time as a live WebGL background behind the "Why us" feature grid (scenes/WhyUsScene.tsx, high-tier only) —
+      an initial CSS-only echo was judged not the real thing; clarified via AskUserQuestion that the actual
+      WebGL animation was wanted twice, accepting the trade-off of two simultaneous live canvases while
+      scrolling between sections (no visibility-based pause exists in this codebase).
+    known_gaps:
+      - "No browser visual QA at all this session (Chrome extension never connected) — the single biggest gap before shipping any of this."
+      - "components/three/LearnerConstellation.tsx is unused but left in the repo (a working, distinct piece — could suit a future Achievement/Certificate moment)."
+      - "resolveMediaUrl() video fix is logic-verified only, not confirmed end-to-end with a real uploaded video."
+    files_created:
+      - "apps/web/src/lib/format.ts (resolveMediaUrl added)"
+      - "apps/web/src/components/three/LearnerConstellation.tsx (built, then superseded — now unused)"
+      - "apps/web/src/components/three/NeuralConstellation.tsx"
+      - "apps/web/src/scenes/HeroScene.tsx (renamed from AvatarScene.tsx)"
+      - "apps/web/src/scenes/WhyUsScene.tsx"
+      - "apps/web/src/components/home/AchievementSection.tsx"
+      - "apps/web/src/components/home/CertificateSection.tsx"
+    files_modified:
+      - "apps/web/src/App.tsx (portal/admin pulled out from under RootLayout)"
+      - "apps/web/src/components/layout/{PortalLayout,DashboardLayout,Header}.tsx"
+      - "apps/web/src/components/three/{Scene3D,StaticVisuals}.tsx"
+      - "apps/web/src/components/motion/Stagger.tsx (+scaleFrom prop)"
+      - "apps/web/src/components/home/{Hero,WhyUs,CtaBanner,TrainersSection,CourseGridSection}.tsx"
+      - "apps/web/src/components/admin/courses/CourseFormModal.tsx (+inline plan CRUD)"
+      - "apps/web/src/components/ui/{CourseCard,Icon}.tsx"
+      - "apps/web/src/pages/{CourseDetail,Checkout,portal/CourseContent,portal/MyCourses,AdminMaterials}.tsx"
+      - "apps/web/src/pages/Home.tsx"
+      - "apps/web/src/scenes/lazy-scenes.ts"
+      - "Devlopment and operation/knowledge/{Progress.md,Session.md,project.yml}"
+    files_deleted:
+      - "apps/web/src/pages/AdminPlans.tsx"
+      - "apps/web/src/components/three/{LearningCore,WorkspaceAvatar,CourseLaptop}.tsx"
+      - "apps/web/src/scenes/FeaturedCourseScene.tsx"
+      - "apps/web/src/components/home/FeaturedCourseSection.tsx"
+
   - session: 17
     date: "2026-08-22"
     description: >

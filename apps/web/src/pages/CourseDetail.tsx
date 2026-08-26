@@ -13,6 +13,7 @@ import { LazyCourseScene } from '@/scenes/lazy-scenes';
 import { Reveal } from '@/components/motion/Reveal';
 import { MagneticButton } from '@/components/motion/MagneticButton';
 import { useReducedMotion } from '@/hooks/use-reduced-motion';
+import { resolveMediaUrl } from '@/lib/format';
 
 /** Category-driven accent so each course reads distinctly but stays on-brand. */
 const ACCENTS: Array<{ match: RegExp; hex: string; className: string }> = [
@@ -105,7 +106,7 @@ export default function CourseDetail() {
   return (
     <>
       <Seo
-        title={`${course.title} — Antony Online Courses`}
+        title={`${course.title} — Tech Tycoon Academy`}
         description={course.description ?? undefined}
       />
 
@@ -208,7 +209,7 @@ export default function CourseDetail() {
             {course.banner && (
               <Reveal>
                 <img
-                  src={course.banner}
+                  src={resolveMediaUrl(course.banner)}
                   alt={course.title}
                   className="w-full rounded-surface object-cover shadow-lift"
                 />
@@ -224,8 +225,8 @@ export default function CourseDetail() {
                       className="aspect-video w-full"
                       controls
                       preload="metadata"
-                      poster={course.banner ?? undefined}
-                      src={freePreviewVideo.videoUrl}
+                      poster={course.banner ? resolveMediaUrl(course.banner) : undefined}
+                      src={resolveMediaUrl(freePreviewVideo.videoUrl)}
                     />
                   </div>
                   <p className="mt-3 text-sm text-slate-500">{freePreviewVideo.title}</p>
@@ -293,7 +294,7 @@ export default function CourseDetail() {
                   <div className="mt-5 flex flex-col items-start gap-5 rounded-panel bg-gradient-to-br from-brand-50 via-white to-violet-50 p-6 sm:flex-row sm:items-center">
                     {course.trainer.image ? (
                       <img
-                        src={course.trainer.image}
+                        src={resolveMediaUrl(course.trainer.image)}
                         alt={course.trainer.name}
                         className="h-20 w-20 shrink-0 rounded-full object-cover shadow-lift ring-4 ring-white"
                       />

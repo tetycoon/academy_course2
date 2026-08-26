@@ -4,6 +4,7 @@ import { EnrollmentStatus } from '@prisma/client';
 import { EnrollmentsService } from './enrollments.service';
 import { PrismaService } from '../../prisma/prisma.service';
 import { NotificationsService } from '../notifications/notifications.service';
+import { CertificatesService } from '../certificates/certificates.service';
 
 const mockPrismaService = {
   enrollment: {
@@ -21,7 +22,15 @@ const mockPrismaService = {
   },
   watchProgress: {
     findMany: jest.fn(),
+    count: jest.fn(),
   },
+  recordedVideo: {
+    findMany: jest.fn(),
+  },
+};
+
+const mockCertificatesService = {
+  issueAndSendForCompletedEnrollment: jest.fn(() => Promise.resolve()),
 };
 
 const mockNotificationsService = {
@@ -62,6 +71,7 @@ describe('EnrollmentsService', () => {
         EnrollmentsService,
         { provide: PrismaService, useValue: mockPrismaService },
         { provide: NotificationsService, useValue: mockNotificationsService },
+        { provide: CertificatesService, useValue: mockCertificatesService },
       ],
     }).compile();
 
@@ -187,6 +197,7 @@ describe('EnrollmentsService', () => {
   describe('assignTrainer', () => {
     it('should assign a trainer and dispatch a notification', async () => {
       prisma.enrollment.findUnique.mockResolvedValue(mockEnrollment);
+      prisma.recordedVideo.findMany.mockResolvedValue([]);
       prisma.trainer.findFirst.mockResolvedValue(mockTrainer);
       prisma.enrollment.update.mockResolvedValue({
         ...mockEnrollment,
@@ -314,6 +325,7 @@ describe('EnrollmentsService', () => {
       expect(notifications.sendCourseCompleted).toHaveBeenCalledWith(
         expect.objectContaining({ courseTitle: 'Web Dev' }),
       );
+      expect(mockCertificatesService.issueAndSendForCompletedEnrollment).toHaveBeenCalledWith('enrollment-1');
       expect(result.status).toBe(EnrollmentStatus.COMPLETED);
     });
 

@@ -1,5 +1,115 @@
 # Session Log
 
+> **Latest update — 26 August 2026:** Session 21 fixed a real hero-scroll performance bug (video-scrub + WebGL render loops never paused off-screen), replaced the login page's 3D visual panel with a static gradient showcase on request, rebuilt the shared `OtpInput` with a full premium animation set modeled on a user-supplied reference video (motion only, no colors/branding copied), and fixed a real bug that surfaced from that work — the student portal login navigated away before the new OTP success animation could render. No live browser was available this session either (Chrome extension never connected despite repeated attempts); everything is typecheck/lint/build-verified only.
+
+---
+
+## Session 21 — 26 August 2026 (Hero scroll performance fix, login page visual overhaul, OTP animation upgrade)
+
+### Context
+Continuation of the still-uncommitted `redesign/3d-learning-experience` work from Session 20. Four separate asks in one session: (1) fix reported scroll lag/jank on the home hero, (2) make the login page more elegant, (3) then explicitly replace its 3D visual panel entirely with something eye-catching and animation-free, (4) reproduce an OTP animation from a user-supplied reference video (motion language only) on the shared `OtpInput`. The Chrome extension connection prompt was retried three times across the session and never completed — every change below is typecheck/lint/build-verified only, still not seen rendering.
+
+### 1. Hero scroll performance fix
+Root cause: nothing in this codebase ever paused a WebGL render loop or a video-scrub loop once mounted — no `IntersectionObserver` existed anywhere in `apps/web`. The home hero's Canvas (`frameloop="always"`, 7 real-time lights, several `useFrame` subscriptions) and `BrainAnchor`'s video-seek rAF loop both ran forever, even hundreds of vh after the hero scrolled out of view, stealing frame budget from scrolling anywhere else on the page.
+
+Fix: `Hero.tsx` now tracks `isInView` via an `IntersectionObserver` (600px rootMargin so pausing/resuming is never visible as a pop) on the hero's own section. `BrainAnchor`'s `scrubbingEnabled` is gated by it (stops the video-seek loop and resets `currentTime` when off-screen). `ThreeCanvas`'s `frameloop` prop gained a `'never'` option (fully halts the R3F render loop, including every `useFrame` below it, without unmounting the canvas or losing the WebGL context — avoids a remount flash), threaded through a new `HeroScene` `active` prop.
+
+### 2–3. Login page: icon inputs, then a full 3D-to-gradient panel swap
+First pass (in response to "make it more elegant"): added `mail`/`lock`/`eye`/`eye-off` icons to the shared `Icon` set, a new `IconField` component (label + leading icon + optional right-side action) used across `Login.tsx` (admin) and `PortalLogin.tsx` (student email step), a password show/hide toggle on admin login, and polish to `AuthShell` (brand mark + wordmark, top gradient accent bar, richer background blobs + dotted texture).
+
+Second pass, on explicit follow-up ("that login page right side design is very bad... i dont want that UI animation"): removed the 3D visual side entirely — deleted `scenes/LoginScene.tsx`, its `LazyLoginScene` export, and `LoginStaticVisual` (all now-dead code, not left behind). Replaced with a bold static gradient showcase panel (blue → violet → cyan, plain CSS/HTML, zero WebGL): brand headline reusing the homepage hero's copy, a stat strip using the *same real numbers* as the homepage `TrustStats` (25+ courses, 4,000+ students, 100% verified — no invented figures), the existing per-page `highlights` prop rendered as frosted checklist pills, and a static (non-animated, fixed 5° tilt) course-progress card mockup. Only motion left is the same one-time `Reveal` fade-in already used on the form side — no continuous/looping animation anywhere on the page now.
+
+### 4. OTP animation upgrade (reference video → shared `OtpInput`)
+User supplied a local `.mp4` reference. `ffmpeg` wasn't installed; used Python's already-available `opencv-python` to extract and tile sampled frames into contact sheets (`cv2.VideoCapture` + manual frame grid) so the animation could actually be inspected frame-by-frame rather than guessed at — confirmed timing (30fps, 6.47s), the digit-fill sequence, and an elaborate ~1.6s pink→green card-stack-morph completion sequence. Per explicit instruction, only the *motion language* was taken from the video (entrance stagger, focus response, digit pop, completion beat) — no colors, gradients, or the video's own multi-second morph; the user's own written spec (300–600ms completion cap, avoid excessive/flashy motion) took precedence over literally reproducing the reference.
+
+Rebuilt `components/ui/OtpInput.tsx` (confirmed as the single shared component behind `PortalLogin`, `Checkout`, and `EnrollOtpModal` — no duplicate OTP implementations existed) with framer-motion (already a project dependency, no new library installed):
+- Entrance: opacity/y/scale stagger per box, ~45ms apart, same eased curve already used by `Hero.tsx`/`PortalLogin`'s step transitions.
+- Focus: `focus:scale-[1.03]` on the input itself, reusing the box's existing brand-color focus ring — no new color added.
+- Digit entry: input text made transparent (`caret` stays visible) with an absolutely-positioned animated overlay span showing the digit (scale 0.75→1, opacity, translateY) — the real `<input>` still holds the actual value for keyboard/paste/screen-reader behavior, so nothing about typing, autofill, or accessibility changed underneath.
+- Backspace: now clears-and-stays if the current box has a digit (reverse pop via exit animation), only moves back a box if it's already empty — matches the explicit spec, a small behavior adjustment from the old "always move back" logic.
+- Paste: distributes in one state update (verification isn't delayed) but each box's entrance gets a tighter 35ms stagger specifically when the fill came from a paste vs. normal typing.
+- Error: one-shot `[0,-5,5,-3,0]` horizontal shake (via `useAnimationControls`) plus a brief `red-400`/`red-500` border/ring flash (existing tokens), auto-clearing after 500ms.
+- Success: boxes cross-fade out, a checkmark badge ("Verified") cross-fades in, reusing the same `emerald-500`/`check-circle` already used for the "done" step indicator on the portal login page — total ~400ms, within the requested 300–600ms budget.
+- `prefers-reduced-motion`: stagger, scale, digit-pop motion and the shake are all skipped; only color/opacity transitions remain; functionality identical either way.
+
+Wired `error`/`success` props from each of the three consumers' mutation state (`isError`/`isSuccess` — zero new parent state needed) and wrapped each existing success callback (navigate / step-change) in a `window.setTimeout(OTP_SUCCESS_HOLD_MS)` (480ms, exported from `OtpInput.tsx`) so the success badge is actually visible before the page moves on.
+
+### 5. Bug found and fixed: portal login never showed the new success animation
+User reported "after entered the otp animations is not come." Investigation found `useCustomerLogin` (`hooks/use-portal.ts`) navigated to `/portal` **immediately** inside its own `onSuccess` (before the component's delayed navigate ever got a chance), and `PortalLogin.tsx` had a second, independent effect that also redirects the instant `customer` becomes truthy in the store — both fired in the same tick the OTP verified, unmounting the page before the success animation could render a single frame. Fixed by removing the hook's eager `navigate()` (single caller, safe) and adding a `justLoggedInRef` guard so that effect steps aside for a login that just happened on the same page, letting the deliberate delayed navigate own the transition. `Checkout.tsx` and `EnrollOtpModal.tsx` never had this problem — neither of their mutation hooks had a hook-level navigate.
+
+### Verified
+`tsc --noEmit`, `eslint`, and `vite build` all green after every change (re-run repeatedly through the session, not just at the end). No backend, API, auth logic, validation, or route-guard behavior changed — only when existing success/error callbacks fire and how the OTP UI presents itself while they're pending.
+
+### Not verified
+**Browser visual QA remains the single biggest gap, now across three consecutive sessions (17, 20, 21).** The Chrome extension connection prompt was retried multiple times this session (including after the user connected on a different device than expected) and never completed on this Windows machine. Specifically unconfirmed: the hero's actual scroll smoothness post-fix (the user's own 11-point checkpoint QA plan from earlier this session never ran), the new login page's real visual balance, and every OTP animation beat described above — all reasoned from code + a hand-extracted video-frame analysis, never seen rendering.
+
+### Next Session Priority
+1. **Get Chrome connected and actually look at the app** — hero scroll (0–100% checkpoints, mobile 390px), the login page redesign, and the full OTP animation pass (entrance/focus/digit/backspace/paste/error/success) all still need real browser confirmation.
+2. Confirm the portal-login navigation-race fix actually shows the "Verified" badge before redirecting.
+3. Everything already pending from Sessions 17–20 (uploaded-media QA, DRM/HLS, `LearnerConstellation.tsx`'s fate, production readiness) is still pending.
+
+---
+
+## Session 20 — 25 August 2026 (Portal shell, video-URL fix, Course/Plan merge, and the home hero's long 3D iteration)
+
+### Context
+One long session covering a grab-bag of small fixes plus a large, repeatedly-redirected redesign of the home hero's 3D centrepiece. No Chrome extension connection was available at any point, so **nothing in this session was visually confirmed in a browser** — every change is typecheck + lint + production-build verified only. Flagged explicitly after every change; still true at session end.
+
+### Small fixes (delivered early, stayed unchanged for the rest of the session)
+
+| Item | What changed |
+|---|---|
+| Portal duplicate Logout | `/portal` and `/admin` were both nested under the public `RootLayout`, so the global `Header`'s own Logout (shown when signed in) stacked on top of each shell's own Logout. Pulled both route trees out from under `RootLayout` in `App.tsx`; `PortalLayout` rebuilt on the same Flipkart-style gradient top bar + horizontal nav as `DashboardLayout`, replacing the old sidebar. One Logout each now. |
+| Purchased-course video wouldn't play | Root cause: uploads return relative paths (`/uploads/videos/...`); rendered directly as `src`, they resolved against the **web** origin, not the **API** origin → 404. Added `resolveMediaUrl()` (`apps/web/src/lib/format.ts`), applied across every video/image/material reference (portal course content, course cards, course detail, checkout, trainers section, admin materials). |
+| Admin Course/Plan split | Pricing plans were a separate `/admin/plans` page. Moved plan add/edit/delete inline into `CourseFormModal` (same pattern as the existing recorded-videos section); removed the standalone page, nav entry and route. Backend `course-plans` API untouched. |
+| Missing "Home" link in portal/admin | Both shells lost the public-site link when pulled out of `RootLayout`. Added an explicit Home button to both top bars (`home` added to the shared `Icon` set). |
+
+### The home hero's 3D — five redirects in one session
+
+The hero's 3D subject changed **four times** this session, each on explicit direction:
+
+1. **`LearnerConstellation`** — replaced the original literal low-poly "graduate" mesh (`Avatar3D.tsx`, deleted) with a particle-based figure that assembles into a silhouette at rest and scatters into an orbiting point cloud on scroll. Based on a quick web-trends check (2026 hero design moving away from single static floating objects toward scroll-tied transformation).
+2. **`LearningCore`** — user supplied a ~3200-line "3D Homepage Redesign Master Specification" md file. Planned via `EnterPlanMode`; user chose the existing per-section-Canvas architecture over a shared camera-rig rewrite, and Hero-only scope for this pass. Built: faceted glass icosahedron shell (`meshPhysicalMaterial` transmission, tier-gated), layered `GlowOrb` energy, three thin orbital rings, a 6-slot hexagonal ring of orbiting course/category chips labelled with **real** featured-course/category titles via `drei`'s `<Html>`. Hardened `Scene3D` with an `ErrorBoundary` (WebGL exception → static fallback, not a crashed page) as shared plumbing. User's visual review then called it "gray/plastic, too small, chips random, too much empty space, brand colours weak, navbar too close to old shell" — revised the shell material (rim-light trick, stronger transmission/clearcoat), bumped scale 1.32×, rebalanced `Hero.tsx` to a 45/55 layout with aurora concentrated behind the visual, lighter trust row, "Explore Courses" CTA, and added real Categories/Trainers links to the public navbar.
+3. Full remaining spec implemented on request (Course Universe entrance tuning via a new `StaggerItem` `scaleFrom` prop, a Featured-Course→3D-laptop scene, an Achievement section using **real** platform value props rather than fabricated per-user stats, a Certificate-reveal section reusing `Certificate3D`, an enhanced closing `CtaBanner`) — then the Featured-Course scene was explicitly removed one message later ("remove this", pasting its rendered content) and deleted cleanly (component, scene, laptop mesh, CSS fallback, lazy export).
+4. **`WorkspaceAvatar`** — user asked to drop the 3D entirely in favour of a seated figure typing at a laptop. Built with a proper shoulder→elbow→hand pivot chain. First pass had real, math-confirmed bugs (worked out by hand — no renderer available): arms not actually connected, one hand off the laptop entirely, both hands floating above the desk, a gap between knee and shin, desk at seat height (legs clipped through it), chair floating below the feet with no backrest. Rebuilt the arm chain and repositioned desk/chair/legs to match; a follow-up fix enlarged the hand spheres (0.075 → 0.105 radius), which had been visibly undersized against the rest of the figure.
+5. **`NeuralConstellation`** — user pointed at a reference project (`stitch_antony_3d_course_platform`, a Stitch/Tailwind export) and asked to extract *only* the 3D animation from it. That reference was almost entirely flat 2D markup with AI-generated "3D-style" stock photos; the one real animation was a raw-Three.js neural constellation (~40 points + synapse lines + a pulsing wireframe icosahedron), running as an always-on full-page background with no tier-gating. Ported the concept (not the code) into this project's own `Points`/`bufferGeometry` conventions, first as a small ambient accent behind `WorkspaceAvatar`. User then asked to drop the avatar entirely and make the constellation the hero's primary visual — deleted `WorkspaceAvatar.tsx`, scaled the constellation up (1.4×) as the sole hero subject, made the glowing core visible on medium tier too (previously high-tier only, to avoid mobile getting a bare dot cloud).
+
+### "Why us" gets its own live 3D too
+User asked to carry "the hero's design" past the hero. First pass (a faint static CSS dot/line pattern behind the feature grid) was judged too subtle/not the real thing; clarified via `AskUserQuestion` that they wanted the actual WebGL animation, not a CSS echo. Built `scenes/WhyUsScene.tsx` mounting a second, independent `NeuralConstellation` instance (scaled 1.7×, high-tier only) behind the "Why learn with us" feature cards, with the earlier CSS pattern kept only as the `Scene3D` fallback. Noted directly to the user: this means two live WebGL canvases can render simultaneously while scrolling between the two sections (no visibility-based pausing exists in this codebase) — accepted as the explicit trade-off for wanting the real animation twice.
+
+### Known loose end
+`components/three/LearnerConstellation.tsx` (item 1 above) is still in the repo but **unused** — nothing currently imports it after the hero moved on to `LearningCore` → `WorkspaceAvatar` → `NeuralConstellation`. Left in place rather than deleted since it's a distinct, working piece that could suit a future Achievement/Certificate moment; worth revisiting next session — either wire it in somewhere or delete it.
+
+### Verified
+`tsc --noEmit`, `eslint`, and `vite build` all green after every single change described above (re-run each time, not just at the end) — 0 lint errors throughout, same 2 pre-existing warnings (`ErrorBoundary` console statement, a `CourseContent` exhaustive-deps warning) the whole session. No backend, API, auth, payment, or routing-destination changes. **No browser visual QA at all** — every "does this look right" question in this session was answered by hand-worked coordinate math or careful re-reading, never by seeing it render. This is the single biggest gap before any of this ships.
+
+### Next Session Priority
+1. **Browser visual QA is now overdue across two full redesign sessions.** Get the Claude-in-Chrome extension connected (or check locally) and look at: the neural-constellation hero at desktop/tablet/mobile widths, the "Why us" section with two simultaneous WebGL canvases, reduced-motion fallbacks, and the CSS static fallbacks on a forced low-tier device.
+2. Decide `LearnerConstellation.tsx`'s fate (reuse or delete).
+3. Confirm the `resolveMediaUrl()` fix actually plays an uploaded video end-to-end (still only logic-verified).
+4. Everything already pending from Session 19 (uploaded-media QA, DRM/HLS for real anti-skip) and Session 17 (merge `redesign/3d-learning-experience`, production readiness) is still pending.
+
+---
+
+## Session 19 — 24 August 2026 (Recorded learning, certificate gate, and portal fixes)
+
+### Delivered
+
+- Admin course edit form now includes **Recorded course videos**, for MP4/WebM/MOV uploads or hosted video URLs with lesson title, duration, and order.
+- Added admin `POST /api/uploads/video` local upload support (`uploads/videos`).
+- The learner player has no native forward-seek controls, supports restart/back 10 seconds, saves checkpoints, and rejects large forward jumps or premature completion at the API.
+- Course completion requires every recorded video to be completed. Valid completion automatically creates and sends the certificate once through the existing email/WhatsApp queue.
+- YouTube page URLs render as privacy-enhanced portal embeds. They are display-only and cannot satisfy verified no-skip certificate completion; use uploaded video media for that.
+- Fixed the learner Materials crash, `Cannot read properties of undefined (reading 'length')`: the course-material endpoint returns an array, not a paginated object.
+- Local MailHog OTP delivery verified at `http://localhost:8027`; Gmail is not configured yet.
+
+### Verification and next steps
+
+- API incremental compilation, web production build, and API health check passed.
+- The new **3D website** course currently has no saved recorded-video rows, which is why the learner sees “Select a lesson to play.” Add a lesson title and URL/file, then use **Upload / Add recorded video**.
+- Perform authenticated browser QA for uploaded-media playback, checkpoint persistence, completion gate, and automatic certificate notification.
+- Protected HLS/signed media/DRM is required for production-grade anti-skipping; normal browser MP4 playback cannot prevent a determined user accessing the direct media URL.
+
 > **Latest update — 22 August 2026:** Session 17 completed the full "Future Learning Universe" frontend redesign on branch `redesign/3d-learning-experience` — a premium light theme, a progressive-enhancement 3D layer and a page-by-page rebuild of every customer-facing and admin surface. Backend, database, API contracts and business logic are untouched (API suite still 249/249). Browser visual QA could not be run this session because the Chrome extension was not connected.
 
 ---

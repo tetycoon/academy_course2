@@ -88,7 +88,7 @@ export default function Courses() {
   return (
     <>
       <Seo
-        title="All Courses — Antony Online Courses"
+        title="All Courses — Tech Tycoon Academy"
         description="Browse our catalog of expert-led online courses. Search, filter by category and enroll today."
       />
 

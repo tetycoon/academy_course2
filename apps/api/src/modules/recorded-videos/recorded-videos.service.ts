@@ -2,6 +2,7 @@ import {
   Injectable,
   NotFoundException,
   Logger,
+  BadRequestException,
 } from '@nestjs/common';
 import { PrismaService } from '../../prisma/prisma.service';
 import { EnrollmentAccessService } from '../../common/services/enrollment-access.service';
@@ -109,17 +110,39 @@ export class RecordedVideosService {
 
     await this.enrollmentAccessService.assertEnrolled(customerId, video.courseId);
 
+    const existing = await this.prismaService.watchProgress.findUnique({
+      where: { customerId_videoId: { customerId, videoId } },
+    });
+    const previousPosition = existing?.secondsWatched ?? 0;
+    const maximumAdvance = previousPosition + 20;
+
+    if (dto.secondsWatched > maximumAdvance) {
+      throw new BadRequestException(
+        'Forward seeking is not allowed. Continue playback from your saved position.',
+      );
+    }
+
+    const isAtVideoEnd =
+      dto.durationSeconds !== undefined &&
+      dto.secondsWatched >= Math.floor(dto.durationSeconds) - 2;
+
+    if (dto.completed && !isAtVideoEnd) {
+      throw new BadRequestException(
+        'A video can only be completed after it reaches the end.',
+      );
+    }
+
     const watchProgress = await this.prismaService.watchProgress.upsert({
       where: { customerId_videoId: { customerId, videoId } },
       update: {
         secondsWatched: dto.secondsWatched,
-        completed: dto.completed ?? undefined,
+        completed: dto.completed && isAtVideoEnd ? true : undefined,
       },
       create: {
         customerId,
         videoId,
         secondsWatched: dto.secondsWatched,
-        completed: dto.completed ?? false,
+        completed: dto.completed === true && isAtVideoEnd,
       },
     });
 

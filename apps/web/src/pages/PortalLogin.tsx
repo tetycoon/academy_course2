@@ -1,7 +1,7 @@
-import { useEffect, useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import { Link, useLocation, useNavigate } from 'react-router-dom';
 import { AnimatePresence, motion } from 'framer-motion';
-import { OtpInput } from '@/components/ui/OtpInput';
+import { OtpInput, OTP_SUCCESS_HOLD_MS } from '@/components/ui/OtpInput';
 import { Seo } from '@/components/ui/Seo';
 import { useToast } from '@/components/ui/Toast';
 import { useSendOtp } from '@/hooks/use-auth';
@@ -10,6 +10,7 @@ import { useCustomerStore } from '@/store/customer-store';
 import { getApiError } from '@/lib/api-error';
 import { AuthShell } from '@/components/layout/AuthShell';
 import { Icon } from '@/components/ui/Icon';
+import { IconField } from '@/components/ui/IconField';
 import { useReducedMotion } from '@/hooks/use-reduced-motion';
 
 const RESEND_SECONDS = 30;
@@ -30,8 +31,15 @@ export default function PortalLogin() {
 
   const from = (location.state as { from?: { pathname?: string } } | null)?.from?.pathname;
 
+  /* This effect exists to bounce an already-authenticated visitor away from
+     the login page (e.g. they navigate back to /portal/login mid-session).
+     A fresh login on THIS page also makes `customer` truthy, which would
+     otherwise fire this same redirect immediately and cut off the OTP
+     success animation before it can play — `justLoggedInRef` lets the
+     deliberate, delayed navigate below own that transition instead. */
+  const justLoggedInRef = useRef(false);
   useEffect(() => {
-    if (isHydrated && customer) {
+    if (isHydrated && customer && !justLoggedInRef.current) {
       navigate('/portal', { replace: true });
     }
   }, [isHydrated, customer, navigate]);
@@ -82,8 +90,9 @@ export default function PortalLogin() {
       { email, otp },
       {
         onSuccess: () => {
+          justLoggedInRef.current = true;
           toast.success('Logged in successfully');
-          navigate(from ?? '/portal', { replace: true });
+          window.setTimeout(() => navigate(from ?? '/portal', { replace: true }), OTP_SUCCESS_HOLD_MS);
         },
         onError: (error) => {
           toast.error(getApiError(error) ?? 'Invalid or expired OTP. Please try again.');
@@ -101,8 +110,8 @@ export default function PortalLogin() {
   return (
     <>
       <Seo
-        title="Student Login — Antony Online Courses"
-        description="Sign in to your Antony Courses learning portal with a one-time password."
+        title="Student Login — Tech Tycoon Academy"
+        description="Sign in to your Tech Tycoon Academy learning portal with a one-time password."
       />
 
       <AuthShell
@@ -172,22 +181,18 @@ export default function PortalLogin() {
               exit={reducedMotion ? undefined : { opacity: 0, x: 14 }}
               transition={stepTransition}
             >
-              <div>
-                <label htmlFor="portal-email" className="input-label">
-                  Email
-                </label>
-                <input
-                  id="portal-email"
-                  type="email"
-                  required
-                  value={email}
-                  onChange={(event) => setEmail(event.target.value)}
-                  placeholder="you@example.com"
-                  autoComplete="email"
-                  disabled={sendOtp.isPending}
-                  className="input-base py-3"
-                />
-              </div>
+              <IconField
+                id="portal-email"
+                label="Email"
+                icon="mail"
+                type="email"
+                required
+                value={email}
+                onChange={setEmail}
+                placeholder="you@example.com"
+                autoComplete="email"
+                disabled={sendOtp.isPending}
+              />
 
               <button
                 type="submit"
@@ -208,7 +213,13 @@ export default function PortalLogin() {
               exit={reducedMotion ? undefined : { opacity: 0, x: -14 }}
               transition={stepTransition}
             >
-              <OtpInput value={otp} onChange={setOtp} disabled={login.isPending} />
+              <OtpInput
+                value={otp}
+                onChange={setOtp}
+                disabled={login.isPending}
+                error={login.isError}
+                success={login.isSuccess}
+              />
 
               <button
                 type="submit"

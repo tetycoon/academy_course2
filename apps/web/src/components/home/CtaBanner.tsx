@@ -18,7 +18,12 @@ export function CtaBanner() {
             {/* Soft orb + light leaks */}
             <div className="pointer-events-none absolute -left-20 -top-24 h-72 w-72 rounded-full bg-white/20 blur-3xl" />
             <div className="pointer-events-none absolute -bottom-28 -right-16 h-80 w-80 rounded-full bg-cyan-200/25 blur-3xl" />
-            <div className="pointer-events-none absolute left-1/2 top-1/2 h-64 w-64 -translate-x-1/2 -translate-y-1/2 rounded-full bg-white/10 blur-2xl" />
+
+            {/* A quiet echo of the hero's Learning Core — the visual story
+                closing where it opened, not a literal shared 3D object. */}
+            <div className="pointer-events-none absolute left-1/2 top-1/2 h-64 w-64 -translate-x-1/2 -translate-y-1/2 animate-pulse rounded-full bg-white/10 blur-2xl" />
+            <div className="pointer-events-none absolute left-1/2 top-1/2 h-24 w-24 -translate-x-1/2 -translate-y-1/2 rounded-full border border-white/25" />
+            <div className="pointer-events-none absolute left-1/2 top-1/2 h-3 w-3 -translate-x-1/2 -translate-y-1/2 rounded-full bg-white shadow-[0_0_24px_10px_rgba(255,255,255,0.5)]" />
 
             {/* Floating learning objects */}
             <MouseParallax strength={10} className="pointer-events-none absolute inset-0">
@@ -47,7 +52,7 @@ export function CtaBanner() {
                   to="/courses"
                   className="btn w-full bg-white px-7 py-3.5 text-sm font-semibold text-brand-700 shadow-[0_14px_32px_rgba(15,23,42,0.22)] transition-transform hover:-translate-y-0.5 sm:w-auto"
                 >
-                  Browse Courses
+                  Explore Courses
                   <span aria-hidden="true">→</span>
                 </MagneticButton>
                 <MagneticButton

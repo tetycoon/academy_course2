@@ -11,4 +11,10 @@ export class SaveWatchProgressDto {
   @IsOptional()
   @IsBoolean()
   completed?: boolean;
+
+  @ApiPropertyOptional({ example: 2700, description: 'Actual media duration reported by the player in seconds' })
+  @IsOptional()
+  @IsInt()
+  @Min(1)
+  durationSeconds?: number;
 }

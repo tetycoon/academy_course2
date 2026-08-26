@@ -229,6 +229,9 @@ describe('RecordedVideosService', () => {
   describe('saveProgress', () => {
     it('should upsert watch progress for an enrolled customer', async () => {
       prisma.recordedVideo.findUnique.mockResolvedValue(mockVideo);
+      prisma.watchProgress.findUnique.mockResolvedValue({
+        customerId: 'customer-1', videoId: 'video-1', secondsWatched: 290, completed: false,
+      });
       prisma.watchProgress.upsert.mockResolvedValue({
         customerId: 'customer-1',
         videoId: 'video-1',

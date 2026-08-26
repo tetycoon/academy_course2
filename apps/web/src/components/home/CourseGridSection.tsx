@@ -74,7 +74,7 @@ export function CourseGridSection({
               step={0.065}
             >
               {courses.map((course) => (
-                <StaggerItem key={course.id} rotate={8} className="h-full">
+                <StaggerItem key={course.id} rotate={8} scaleFrom={0.92} className="h-full">
                   <CourseCard course={course} />
                 </StaggerItem>
               ))}

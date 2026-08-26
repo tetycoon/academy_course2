@@ -53,8 +53,8 @@ export default function CertificateVerify() {
   return (
     <>
       <Seo
-        title={`${title} — Antony Online Courses`}
-        description="Verify the authenticity of a certificate issued by Antony Online Courses."
+        title={`${title} — Tech Tycoon Academy`}
+        description="Verify the authenticity of a certificate issued by Tech Tycoon Academy."
       />
 
       <div className="relative isolate min-h-[calc(100vh-4rem)] overflow-hidden bg-hero-light">
@@ -103,8 +103,8 @@ export default function CertificateVerify() {
                       {...rise(0.78)}
                     >
                       {revoked
-                        ? 'This certificate has been revoked by Antony Courses and is no longer valid.'
-                        : 'This certificate was issued by Antony Courses and is genuine.'}
+                        ? 'This certificate has been revoked by Tech Tycoon Academy and is no longer valid.'
+                        : 'This certificate was issued by Tech Tycoon Academy and is genuine.'}
                     </motion.p>
 
                     <motion.dl

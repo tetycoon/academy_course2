@@ -13,6 +13,7 @@ import {
   useAdminMaterialMutations,
 } from '@/hooks/use-admin-materials';
 import { FileUploadInput } from '@/components/admin/FileUploadInput';
+import { resolveMediaUrl } from '@/lib/format';
 import type {
   AdminMaterial,
   AdminVideo,
@@ -153,7 +154,7 @@ export default function AdminMaterials() {
                           <td className="px-5 py-4">
                             <p className="font-medium text-slate-900">{video.title}</p>
                             <a
-                              href={video.videoUrl}
+                              href={resolveMediaUrl(video.videoUrl)}
                               target="_blank"
                               rel="noreferrer"
                               className="text-xs text-brand-600 hover:underline"
@@ -255,7 +256,7 @@ export default function AdminMaterials() {
                           <td className="px-5 py-4">
                             <p className="font-medium text-slate-900">{material.title}</p>
                             <a
-                              href={material.fileUrl}
+                              href={resolveMediaUrl(material.fileUrl)}
                               target="_blank"
                               rel="noreferrer"
                               className="text-xs text-brand-600 hover:underline"
@@ -465,10 +466,11 @@ function VideoFormModal({ courseId, video, onClose }: VideoFormModalProps) {
           />
         </div>
         <FileUploadInput
-          label="Video URL"
+          label="Video file or URL"
           value={form.videoUrl}
           onChange={(url) => setForm((prev) => ({ ...prev, videoUrl: url }))}
           accept="video/*"
+          kind="video"
         />
         <div className="grid gap-4 sm:grid-cols-2">
           <div>

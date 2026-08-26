@@ -28,7 +28,6 @@ interface OtpLoginInput {
 }
 
 export function useCustomerLogin() {
-  const navigate = useNavigate();
   const setSession = useCustomerStore((state) => state.setSession);
 
   return useMutation({
@@ -36,7 +35,6 @@ export function useCustomerLogin() {
       customerHttpPost<CustomerLoginResult>('/auth/verify-otp', input),
     onSuccess: (data) => {
       setSession(data.customer, data.accessToken, data.refreshToken);
-      navigate('/portal', { replace: true });
     },
   });
 }
@@ -153,7 +151,7 @@ export function useCourseMaterials(courseId: string | undefined) {
   return useQuery({
     queryKey: ['portal', 'materials', courseId],
     queryFn: () =>
-      customerHttpGet<Paginated<PortalMaterial>>(`/materials/course/${courseId}`),
+      customerHttpGet<PortalMaterial[]>(`/materials/course/${courseId}`),
     enabled: !!courseId,
   });
 }

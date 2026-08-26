@@ -7,7 +7,7 @@ export default function PaymentFailed() {
 
   return (
     <>
-      <Seo title="Payment Failed — Antony Online Courses" />
+      <Seo title="Payment Failed — Tech Tycoon Academy" />
 
       <PaymentResultShell
         tone="error"

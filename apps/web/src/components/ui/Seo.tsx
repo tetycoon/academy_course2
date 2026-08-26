@@ -8,7 +8,7 @@ interface SeoProps {
 export function Seo({ title, description }: SeoProps) {
   useEffect(() => {
     const previousTitle = document.title;
-    document.title = title ? `${title} | Antony Online Courses` : 'Antony Online Courses';
+    document.title = title ? `${title} | Tech Tycoon Academy` : 'Tech Tycoon Academy';
 
     let previousDescription: string | null = null;
     if (description) {

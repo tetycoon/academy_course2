@@ -5,7 +5,7 @@ import { Seo } from '@/components/ui/Seo';
 export default function PaymentCancelled() {
   return (
     <>
-      <Seo title="Payment Cancelled — Antony Online Courses" />
+      <Seo title="Payment Cancelled — Tech Tycoon Academy" />
 
       <PaymentResultShell
         tone="neutral"

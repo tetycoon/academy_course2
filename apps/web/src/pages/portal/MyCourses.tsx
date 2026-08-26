@@ -7,7 +7,7 @@ import { PortalPageHeader } from '@/components/portal/PortalPageHeader';
 import { StaggerGroup, StaggerItem } from '@/components/motion/Stagger';
 import { TiltCard } from '@/components/motion/TiltCard';
 import { useMyEnrollments } from '@/hooks/use-portal';
-import { formatDate } from '@/lib/format';
+import { formatDate, resolveMediaUrl } from '@/lib/format';
 import type { EnrollmentStatusType } from '@/types';
 
 const FILTERS: { value: 'ALL' | EnrollmentStatusType; label: string }[] = [
@@ -99,7 +99,7 @@ export default function MyCourses() {
                   <div className="relative h-40 overflow-hidden bg-gradient-brand depth-2">
                     {enrollment.course.banner ? (
                       <img
-                        src={enrollment.course.banner}
+                        src={resolveMediaUrl(enrollment.course.banner)}
                         alt=""
                         loading="lazy"
                         className="h-full w-full object-cover transition-transform duration-500 ease-emphasized group-hover:scale-[1.06]"

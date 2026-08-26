@@ -20,7 +20,7 @@ export default function PaymentSuccess() {
 
   return (
     <>
-      <Seo title="Payment Successful — Antony Online Courses" />
+      <Seo title="Payment Successful — Tech Tycoon Academy" />
 
       <PaymentResultShell
         tone="success"

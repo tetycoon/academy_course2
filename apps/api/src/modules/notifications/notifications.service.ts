@@ -27,7 +27,7 @@ import {
   WhatsappJobData,
 } from './queue/notification-job.types';
 
-const APP_NAME = 'Antony Online Courses';
+const APP_NAME = 'Tech Tycoon Academy';
 
 export type NotificationListQuery = {
   page?: number;

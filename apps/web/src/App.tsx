@@ -29,7 +29,6 @@ const PortalProfile = lazy(() => import('@/pages/portal/PortalProfile'));
 const PortalPayments = lazy(() => import('@/pages/portal/PortalPayments'));
 const Dashboard = lazy(() => import('@/pages/Dashboard'));
 const AdminCourses = lazy(() => import('@/pages/AdminCourses'));
-const AdminPlans = lazy(() => import('@/pages/AdminPlans'));
 const AdminTrainers = lazy(() => import('@/pages/AdminTrainers'));
 const AdminCustomers = lazy(() => import('@/pages/AdminCustomers'));
 const AdminEnrollments = lazy(() => import('@/pages/AdminEnrollments'));
@@ -70,7 +69,6 @@ const PORTAL_ROUTES = () => [
 const ADMIN_ROUTES = () => [
   import('@/pages/Dashboard'),
   import('@/pages/AdminCourses'),
-  import('@/pages/AdminPlans'),
   import('@/pages/AdminTrainers'),
   import('@/pages/AdminCustomers'),
   import('@/pages/AdminEnrollments'),
@@ -133,6 +131,7 @@ function App() {
 
   return (
     <Routes>
+      {/* Public site: the only branch that renders the global Header/Footer. */}
       <Route element={<RootLayout />}>
         <Route index element={<Home />} />
         <Route path="courses" element={<Courses />} />
@@ -144,58 +143,62 @@ function App() {
         <Route path="certificates/verify/:certId" element={<CertificateVerify />} />
         <Route path="login" element={<Login />} />
         <Route path="portal/login" element={<PortalLogin />} />
+      </Route>
 
-        <Route
-          path="portal"
-          element={
-            <CustomerRoute>
-              <PortalLayout />
-            </CustomerRoute>
-          }
-        >
-          <Route index element={<PortalDashboard />} />
-          <Route path="my-courses" element={<MyCourses />} />
-          <Route path="my-courses/:id" element={<CourseContent />} />
-          <Route path="available-courses" element={<AvailableCourses />} />
-          <Route path="payments" element={<PortalPayments />} />
-          <Route path="certificates" element={<PortalCertificates />} />
-          <Route path="notifications" element={<PortalNotifications />} />
-          <Route path="profile" element={<PortalProfile />} />
-        </Route>
+      {/* Portal + admin ship their own top nav (PortalLayout / DashboardLayout),
+          so they sit outside RootLayout — stacking the global Header on top
+          would double the branding and duplicate the Logout control. */}
+      <Route
+        path="portal"
+        element={
+          <CustomerRoute>
+            <PortalLayout />
+          </CustomerRoute>
+        }
+      >
+        <Route index element={<PortalDashboard />} />
+        <Route path="my-courses" element={<MyCourses />} />
+        <Route path="my-courses/:id" element={<CourseContent />} />
+        <Route path="available-courses" element={<AvailableCourses />} />
+        <Route path="payments" element={<PortalPayments />} />
+        <Route path="certificates" element={<PortalCertificates />} />
+        <Route path="notifications" element={<PortalNotifications />} />
+        <Route path="profile" element={<PortalProfile />} />
+      </Route>
 
-        <Route
-          path="dashboard"
-          element={
-            <ProtectedRoute>
-              <DashboardLayout />
-            </ProtectedRoute>
-          }
-        >
-          <Route index element={<Dashboard />} />
-        </Route>
+      <Route
+        path="dashboard"
+        element={
+          <ProtectedRoute>
+            <DashboardLayout />
+          </ProtectedRoute>
+        }
+      >
+        <Route index element={<Dashboard />} />
+      </Route>
 
-        <Route
-          path="admin/*"
-          element={
-            <AdminRoute>
-              <DashboardLayout />
-            </AdminRoute>
-          }
-        >
-          <Route index element={<Dashboard />} />
-          <Route path="courses" element={<AdminCourses />} />
-          <Route path="plans" element={<AdminPlans />} />
-          <Route path="trainers" element={<AdminTrainers />} />
-          <Route path="customers" element={<AdminCustomers />} />
-          <Route path="enrollments" element={<AdminEnrollments />} />
-          <Route path="batches" element={<AdminBatches />} />
-          <Route path="sessions" element={<AdminSessions />} />
-          <Route path="content" element={<AdminMaterials />} />
-          <Route path="certificates" element={<AdminCertificates />} />
-          <Route path="payments" element={<AdminPayments />} />
-          <Route path="notifications" element={<AdminNotifications />} />
-        </Route>
+      <Route
+        path="admin/*"
+        element={
+          <AdminRoute>
+            <DashboardLayout />
+          </AdminRoute>
+        }
+      >
+        <Route index element={<Dashboard />} />
+        <Route path="courses" element={<AdminCourses />} />
+        <Route path="trainers" element={<AdminTrainers />} />
+        <Route path="customers" element={<AdminCustomers />} />
+        <Route path="enrollments" element={<AdminEnrollments />} />
+        <Route path="batches" element={<AdminBatches />} />
+        <Route path="sessions" element={<AdminSessions />} />
+        <Route path="content" element={<AdminMaterials />} />
+        <Route path="certificates" element={<AdminCertificates />} />
+        <Route path="payments" element={<AdminPayments />} />
+        <Route path="notifications" element={<AdminNotifications />} />
+      </Route>
 
+      <Route element={<RootLayout />}>
         <Route path="*" element={<NotFound />} />
       </Route>
     </Routes>

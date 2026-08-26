@@ -1,3 +1,24 @@
+const API_ORIGIN = (import.meta.env.VITE_API_URL || 'http://localhost:4000/api').replace(
+  /\/api\/?$/,
+  '',
+);
+
+/**
+ * Uploaded files (course banners, recorded videos, materials, trainer photos)
+ * are returned by the API as origin-relative paths (`/uploads/videos/...`).
+ * The web app runs on a different origin/port than the API, so those paths
+ * must be resolved against the API origin rather than rendered as-is.
+ */
+export function resolveMediaUrl(url: string | null | undefined): string {
+  if (!url) {
+    return '';
+  }
+  if (/^(https?:)?\/\//i.test(url) || url.startsWith('data:') || url.startsWith('blob:')) {
+    return url;
+  }
+  return `${API_ORIGIN}${url.startsWith('/') ? url : `/${url}`}`;
+}
+
 export function formatINR(value: number | string): string {
   return new Intl.NumberFormat('en-IN', {
     style: 'currency',

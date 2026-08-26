@@ -523,6 +523,7 @@ export interface UpdateCustomerProfileInput {
 export interface WatchProgressInput {
   secondsWatched: number;
   completed?: boolean;
+  durationSeconds?: number;
 }
 
 export interface WatchProgressState {

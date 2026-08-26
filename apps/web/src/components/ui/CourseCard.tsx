@@ -3,6 +3,7 @@ import type { CourseCard as CourseCardType } from '@/types';
 import { TiltCard } from '@/components/motion/TiltCard';
 import { Icon } from '@/components/ui/Icon';
 import { Price } from './Price';
+import { resolveMediaUrl } from '@/lib/format';
 
 interface CourseCardProps {
   course: CourseCardType;
@@ -52,7 +53,7 @@ export function CourseCard({ course, compact = false }: CourseCardProps) {
         >
           {course.banner ? (
             <img
-              src={course.banner}
+              src={resolveMediaUrl(course.banner)}
               alt=""
               loading="lazy"
               className="h-full w-full object-cover transition-transform duration-500 ease-emphasized group-hover:scale-[1.06]"

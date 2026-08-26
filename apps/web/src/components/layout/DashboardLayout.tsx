@@ -1,5 +1,5 @@
 import { Suspense } from 'react';
-import { NavLink, Outlet, useLocation } from 'react-router-dom';
+import { Link, NavLink, Outlet, useLocation } from 'react-router-dom';
 import { useAdminStore } from '@/store/auth-store';
 import { useAdminLogout } from '@/hooks/use-auth';
 import { BrandMark } from '@/components/ui/BrandMark';
@@ -10,7 +10,6 @@ import { Icon, type IconName } from '@/components/ui/Icon';
 const ADMIN_LINKS: Array<{ to: string; label: string; icon: IconName; end?: boolean }> = [
   { to: '/admin', label: 'Dashboard', icon: 'chart', end: true },
   { to: '/admin/courses', label: 'Courses', icon: 'book' },
-  { to: '/admin/plans', label: 'Plans', icon: 'layers' },
   { to: '/admin/trainers', label: 'Trainers', icon: 'academic' },
   { to: '/admin/customers', label: 'Customers', icon: 'users' },
   { to: '/admin/enrollments', label: 'Enrollments', icon: 'check-circle' },
@@ -41,14 +40,14 @@ export function DashboardLayout() {
   const initials = admin?.name?.trim().charAt(0).toUpperCase() ?? 'A';
 
   return (
-    <div className="min-h-[calc(100vh-4rem)] bg-surface-muted">
+    <div className="min-h-screen bg-surface-muted">
       <section className="bg-gradient-to-r from-brand-700 via-brand-600 to-brand-700 text-white shadow-[0_8px_24px_rgba(37,99,235,0.18)]">
         <div className="container-page flex min-h-16 items-center justify-between gap-4 py-3">
           <div className="flex min-w-0 items-center gap-3">
-            <BrandMark className="h-9 w-9 rounded-card text-sm" />
+            <BrandMark className="h-14 w-14 rounded-card text-sm" />
             <div className="min-w-0">
               <p className="truncate text-sm font-bold tracking-tight sm:text-base">
-                Antony Admin
+                Tech Tycoon Admin
               </p>
               <p className="hidden truncate text-xs text-white/70 sm:block">
                 Course management console
@@ -57,6 +56,13 @@ export function DashboardLayout() {
           </div>
 
           <div className="flex shrink-0 items-center gap-2">
+            <Link
+              to="/"
+              className="btn rounded-soft border border-white/30 px-3 py-2 text-xs font-semibold text-white transition-colors hover:bg-white/15"
+            >
+              <Icon name="home" size={14} />
+              <span className="hidden sm:inline">Home</span>
+            </Link>
             <div className="flex min-w-0 items-center gap-2 rounded-soft bg-white/15 px-2.5 py-1.5">
               <span className="flex h-7 w-7 shrink-0 items-center justify-center rounded-full bg-white/25 text-xs font-bold">
                 {initials}

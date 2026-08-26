@@ -1,5 +1,34 @@
 # Project Progress
 
+> **Last Updated:** 26 August 2026
+> **Overall Progress:** 95%
+>
+> Session 21 fixed a real hero-scroll performance bug (the video-scrub and WebGL render loops never paused once
+> scrolled off-screen, stealing frame budget sitewide — now gated behind an `IntersectionObserver`), completely
+> replaced the login page's 3D visual panel with a bold static gradient showcase (no WebGL, per explicit
+> request), rebuilt the shared `OtpInput` with a full entrance/focus/digit-pop/backspace/paste/error-shake/
+> success-collapse animation set (framer-motion, existing brand colors only), and fixed a genuine bug that
+> surfaced from that work — the student portal login navigated away before the new OTP success animation could
+> ever render. No live browser was available all session (Chrome extension never connected); every change is
+> typecheck/lint/build-verified only, still not visually confirmed.
+
+> **Last Updated:** 25 August 2026
+> **Overall Progress:** 95%
+>
+> Session 20 fixed the purchased-course video-playback bug (relative `/uploads/...` paths resolved against the
+> wrong origin), converted the portal shell to the same Flipkart-style top nav as admin (removing a duplicate
+> Logout), merged CoursePlan admin UI into the Course module, and iterated heavily on the home hero and
+> "Why us" section 3D — ending with a neural-constellation WebGL animation as the hero's primary visual and a
+> second instance behind the "Why us" feature grid. No live browser was available all session; every change is
+> typecheck/lint/build-verified only, not visually confirmed.
+
+> **Last Updated:** 24 August 2026
+> **Overall Progress:** 95%
+>
+> Session 19 added course-form recorded-video upload, no-forward playback and server-side progress checks,
+> an all-recorded-video completion gate with automatic certificate issue/send, YouTube display embeds, and a
+> learner Materials response-shape fix. Full browser QA with a real uploaded video remains pending.
+
 > **Last Updated:** 22 August 2026
 > **Overall Progress:** 94% ███████████████████░
 >
@@ -151,6 +180,8 @@
 
 | Issue | Fix | Verified |
 |-------|-----|----------|
+| Student portal login: OTP success animation never rendered — the page navigated away in the same tick the OTP verified | Two things fired an immediate redirect ahead of the new success animation: `useCustomerLogin`'s own `onSuccess` navigated straight away, and `PortalLogin`'s own already-authenticated-visitor redirect effect also fired the instant `customer` became truthy in the store. Removed the hook's eager `navigate()` (single caller) and added a `justLoggedInRef` guard so that effect steps aside for a login that just happened on the same page, letting the deliberate ~480ms-delayed `navigate()` own the transition | ⚠️ Logic/build-verified only — no live browser this session |
+| Recorded video / course banner / trainer photo failed to load anywhere it was actually uploaded (played fine only for external URLs) | Root cause: the API returns uploads as relative paths (`/uploads/videos/...`); rendered directly as `src`, the browser resolved them against the **web** origin instead of the **API** origin. Added `resolveMediaUrl()` (`apps/web/src/lib/format.ts`) and applied it to every video/image/material `src`/`href` across the app (portal course content, course cards, course detail, checkout, trainers, admin materials) | ⚠️ Logic/build-verified only — no live browser this session to confirm the fix on-screen |
 | Payment: "Could not create the order" (placeholder Razorpay keys in `.env` → 500) | Dev/test payment mode in Razorpay service: mock orders/payments when keys are placeholders; `POST /payments/test-complete`; frontend Checkout renders `TestPaymentCard` when keyId is `rzp_test_dummy` | ✅ create-order → 200 `rzp_test_dummy`; test-complete → captured + enrollment |
 | OTP mail appeared to only work for free-enroll before login | Paid-checkout flow (`/auth/otp/send` → Mailhog → `/auth/otp/verify`) verified working for any email; combined with the payment + no-account fixes this is resolved | ✅ API verified |
 | PortalLogin: cannot change email at OTP step | `otpStep` state; "Change email" resets otp/countdown/step; real error messages via `lib/api-error.ts` | ✅ |

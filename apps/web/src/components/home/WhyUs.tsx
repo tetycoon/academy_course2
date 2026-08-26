@@ -1,8 +1,10 @@
+import { useRef } from 'react';
 import { SectionHeading } from '@/components/ui/SectionHeading';
 import { Scroll3D } from '@/components/motion/Scroll3D';
 import { StaggerGroup, StaggerItem } from '@/components/motion/Stagger';
 import { TiltCard } from '@/components/motion/TiltCard';
 import { Icon, type IconName } from '@/components/ui/Icon';
+import { WhyUsVideoBackground } from './WhyUsVideoBackground';
 
 interface Feature {
   icon: IconName;
@@ -59,8 +61,12 @@ const FEATURES: Feature[] = [
 ];
 
 export function WhyUs() {
+  const sectionRef = useRef<HTMLElement>(null);
+
   return (
-    <section className="section-pad">
+    <section ref={sectionRef} className="section-pad relative overflow-hidden">
+      <WhyUsVideoBackground sectionRef={sectionRef} />
+
       <div className="container-page">
         <SectionHeading
           eyebrow="Why us"
@@ -79,8 +85,9 @@ export function WhyUs() {
                   className="group h-full rounded-surface border border-slate-200/70 bg-white p-6 shadow-soft transition-shadow duration-300 hover:shadow-lift"
                 >
                   <span
-                    className={`flex h-12 w-12 items-center justify-center rounded-panel ${feature.tint} ${feature.iconTint} transition-transform duration-300 group-hover:[transform:translateZ(18px)]`}
+                    className={`relative flex h-12 w-12 items-center justify-center rounded-panel ${feature.tint} ${feature.iconTint} transition-transform duration-300 group-hover:[transform:translateZ(18px)]`}
                   >
+                    <span className="pointer-events-none absolute inset-0 rounded-panel opacity-0 shadow-glow-blue transition-opacity duration-300 group-hover:opacity-60" />
                     <Icon name={feature.icon} size={22} />
                   </span>
                   <h3 className="mt-5 text-base font-semibold text-slate-900">{feature.title}</h3>

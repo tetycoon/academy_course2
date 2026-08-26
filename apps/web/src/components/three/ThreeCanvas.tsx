@@ -8,8 +8,11 @@ interface ThreeCanvasProps extends PropsWithChildren {
   /** Camera distance from origin. */
   cameraZ?: number;
   fov?: number;
-  /** `demand` renders only when something invalidates — used by static showcases. */
-  frameloop?: 'always' | 'demand';
+  /** `demand` renders only when something invalidates — used by static showcases.
+   *  `never` fully halts the render loop (and every `useFrame` in the tree)
+   *  without unmounting or losing the WebGL context — used to pause scenes
+   *  that have scrolled far out of view. */
+  frameloop?: 'always' | 'demand' | 'never';
 }
 
 /**

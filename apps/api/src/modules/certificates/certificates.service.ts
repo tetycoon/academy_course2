@@ -16,7 +16,7 @@ import {
   RenderedCertificate,
 } from './certificate-render.service';
 
-const APP_NAME = 'Antony Online Courses';
+const APP_NAME = 'Tech Tycoon Academy';
 
 export type CertificateListQuery = {
   page?: number;
@@ -314,6 +314,37 @@ export class CertificatesService {
 
     this.logger.log(`Certificate sent: ${certificate.certificateId}`);
     return updated;
+  }
+
+  /** Issues the single certificate for a completed enrollment and dispatches it once. */
+  async issueAndSendForCompletedEnrollment(enrollmentId: string) {
+    const existing = await this.prismaService.certificate.findUnique({
+      where: { enrollmentId },
+    });
+
+    if (existing?.status === CertificateStatus.SENT) {
+      return existing;
+    }
+
+    const certificate = existing ?? await this.generateForEnrollment(enrollmentId);
+    return this.send(certificate.id);
+  }
+
+  private async generateForEnrollment(enrollmentId: string) {
+    const enrollment = await this.prismaService.enrollment.findUnique({
+      where: { id: enrollmentId },
+      select: { id: true, customerId: true, courseId: true, status: true },
+    });
+
+    if (!enrollment || enrollment.status !== EnrollmentStatus.COMPLETED) {
+      throw new BadRequestException('Certificate can only be generated for a completed enrollment');
+    }
+
+    return this.generate({
+      enrollmentId: enrollment.id,
+      customerId: enrollment.customerId,
+      courseId: enrollment.courseId,
+    });
   }
 
   private safeDispatch(task: () => Promise<unknown>) {

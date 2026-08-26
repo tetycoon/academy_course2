@@ -6,6 +6,8 @@ import { CategoriesSection } from '@/components/home/CategoriesSection';
 import { LearningJourney } from '@/components/home/LearningJourney';
 import { WhyUs } from '@/components/home/WhyUs';
 import { TrainersSection } from '@/components/home/TrainersSection';
+import { AchievementSection } from '@/components/home/AchievementSection';
+import { CertificateSection } from '@/components/home/CertificateSection';
 import { Testimonials } from '@/components/home/Testimonials';
 import { FaqSection } from '@/components/home/FaqSection';
 import { CtaBanner } from '@/components/home/CtaBanner';
@@ -19,7 +21,7 @@ export default function Home() {
   return (
     <>
       <Seo
-        title="Antony Online Courses — Learn Without Limits"
+        title="Tech Tycoon Academy — Learn Without Limits"
         description="Expert-led online courses, live batches and verified certificates. Build in-demand skills at your own pace."
       />
 
@@ -27,6 +29,8 @@ export default function Home() {
       <TrustStats />
       <WhyUs />
 
+      {/* Course Universe — the featured grid, entrance-tuned to feel like the
+          catalogue arriving out of depth rather than a plain list appearing. */}
       <CourseGridSection
         eyebrow="Handpicked"
         title="Featured courses"
@@ -63,6 +67,12 @@ export default function Home() {
         viewAllTo="/courses"
         tone="tinted"
       />
+
+      {/* Student Achievement — real platform outcomes, not fabricated per-user stats. */}
+      <AchievementSection />
+
+      {/* Certificate reveal — the emotional climax before the closing CTA. */}
+      <CertificateSection />
 
       <Testimonials />
       <FaqSection />

@@ -6,7 +6,7 @@ import { Reveal } from '@/components/motion/Reveal';
 export default function NotFound() {
   return (
     <>
-      <Seo title="Page not found — Antony Online Courses" />
+      <Seo title="Page not found — Tech Tycoon Academy" />
 
       <div className="relative isolate flex min-h-[calc(100vh-4rem)] flex-col items-center justify-center overflow-hidden bg-hero-light px-4 text-center">
         <div className="pointer-events-none absolute -left-20 top-20 h-72 w-72 rounded-full bg-brand-200/25 blur-3xl" />

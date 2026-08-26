@@ -1,6 +1,6 @@
 import { useEffect, useState } from 'react';
 import { Modal } from '@/components/ui/Modal';
-import { OtpInput } from '@/components/ui/OtpInput';
+import { OtpInput, OTP_SUCCESS_HOLD_MS } from '@/components/ui/OtpInput';
 import { useToast } from '@/components/ui/Toast';
 import { useSendOtp, useVerifyOtp } from '@/hooks/use-auth';
 import { useOtpStore } from '@/store/auth-store';
@@ -58,8 +58,8 @@ export function EnrollOtpModal({
       { email, otp },
       {
         onSuccess: () => {
-          setStep('done');
           toast.success('Email verified successfully!');
+          window.setTimeout(() => setStep('done'), OTP_SUCCESS_HOLD_MS);
         },
         onError: () => {
           toast.error('Invalid or expired OTP. Please try again.');
@@ -119,6 +119,8 @@ export function EnrollOtpModal({
               value={otp}
               onChange={setOtp}
               disabled={verifyOtp.isPending}
+              error={verifyOtp.isError}
+              success={verifyOtp.isSuccess}
             />
             <button
               type="submit"

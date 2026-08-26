@@ -23,8 +23,8 @@ export function Footer() {
       <div className="container-page grid gap-10 py-14 sm:grid-cols-2 lg:grid-cols-4">
         <div>
           <div className="flex items-center gap-2.5">
-            <BrandMark className="h-9 w-9 rounded-card text-sm" />
-            <span className="text-base font-bold text-slate-900">Antony Courses</span>
+            <BrandMark className="h-14 w-14 rounded-card text-sm" />
+            <span className="text-base font-bold text-slate-900">Tech Tycoon Academy</span>
           </div>
           <p className="mt-4 max-w-xs text-sm leading-6 text-slate-500">
             Expert-led online courses, live batches and verified certificates to take your career to
@@ -83,7 +83,7 @@ export function Footer() {
       <div className="border-t border-slate-200/80 bg-white/60 backdrop-blur">
         <div className="container-page flex flex-col items-center justify-between gap-2 py-5 text-xs text-slate-500 sm:flex-row">
           <p>
-            &copy; {new Date().getFullYear()} Antony Online Course Software. All rights reserved.
+            &copy; {new Date().getFullYear()} Tech Tycoon Academy. All rights reserved.
           </p>
           <p className="font-medium text-gradient-brand">Learn Without Limits</p>
         </div>

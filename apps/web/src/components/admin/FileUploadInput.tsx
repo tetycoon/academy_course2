@@ -6,7 +6,7 @@ interface FileUploadInputProps {
   value: string;
   onChange: (url: string) => void;
   accept?: string;
-  kind?: 'image' | 'file';
+  kind?: 'image' | 'file' | 'video';
 }
 
 export function FileUploadInput({

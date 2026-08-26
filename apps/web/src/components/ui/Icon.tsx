@@ -21,8 +21,13 @@ export type IconName =
   | 'cloud'
   | 'code'
   | 'download'
+  | 'eye'
+  | 'eye-off'
+  | 'home'
   | 'layers'
+  | 'lock'
   | 'lock-open'
+  | 'mail'
   | 'palette'
   | 'play'
   | 'search'
@@ -116,6 +121,26 @@ const PATHS: Record<IconName, ReactElement> = {
       <path d="M4.5 19.5h15" />
     </>
   ),
+  eye: (
+    <>
+      <path d="M2.5 12S6 5.5 12 5.5 21.5 12 21.5 12 18 18.5 12 18.5 2.5 12 2.5 12Z" />
+      <circle cx="12" cy="12" r="3" />
+    </>
+  ),
+  'eye-off': (
+    <>
+      <path d="M10.6 5.7A10.7 10.7 0 0 1 12 5.5c6 0 9.5 6.5 9.5 6.5a15.6 15.6 0 0 1-3.4 4.2" />
+      <path d="M6.6 6.6C4 8.3 2.5 12 2.5 12a15.4 15.4 0 0 0 4.6 5.2A10.6 10.6 0 0 0 12 18.5c1 0 1.9-.14 2.8-.4" />
+      <path d="M9.9 10a3 3 0 0 0 4.1 4.1" />
+      <path d="M3.5 3.5l17 17" />
+    </>
+  ),
+  home: (
+    <>
+      <path d="m3.5 10.5 8.5-7 8.5 7" />
+      <path d="M5.5 9v9.5a1 1 0 0 0 1 1H10v-5.5a1 1 0 0 1 1-1h2a1 1 0 0 1 1 1v5.5h3.5a1 1 0 0 0 1-1V9" />
+    </>
+  ),
   layers: (
     <>
       <path d="m12 3 8.5 4.5L12 12 3.5 7.5 12 3Z" />
@@ -123,10 +148,22 @@ const PATHS: Record<IconName, ReactElement> = {
       <path d="m4 16.4 8 4.3 8-4.3" />
     </>
   ),
+  lock: (
+    <>
+      <rect x="4.5" y="10.5" width="15" height="9.5" rx="2.5" />
+      <path d="M8 10.5V7.5a4 4 0 0 1 8 0v3" />
+    </>
+  ),
   'lock-open': (
     <>
       <rect x="4.5" y="10.5" width="15" height="9.5" rx="2.5" />
       <path d="M8.5 10.5v-3a3.5 3.5 0 0 1 6.9-.8" />
+    </>
+  ),
+  mail: (
+    <>
+      <rect x="3.5" y="5.5" width="17" height="13" rx="2.2" />
+      <path d="m4.5 6.5 7.5 6 7.5-6" />
     </>
   ),
   palette: (

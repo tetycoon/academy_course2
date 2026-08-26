@@ -2,6 +2,7 @@ import { Injectable, Logger } from '@nestjs/common';
 import { ConfigService } from '@nestjs/config';
 import * as nodemailer from 'nodemailer';
 import { NotificationAttachment } from '../queue/notification-job.types';
+import { GmailProvider } from './gmail.provider';
 
 export type SendEmailInput = {
   to: string;
@@ -14,10 +15,32 @@ export type SendEmailInput = {
 @Injectable()
 export class EmailService {
   private readonly logger = new Logger(EmailService.name);
-  private readonly transporter: nodemailer.Transporter;
+  private readonly transporter: nodemailer.Transporter | null;
+  private readonly gmailProvider: GmailProvider | null;
+  private readonly useGmail: boolean;
 
   constructor(private configService: ConfigService) {
-    this.transporter = nodemailer.createTransport({
+    this.useGmail = Boolean(this.configService.get<string>('GMAIL_CLIENT_ID'));
+
+    if (this.useGmail) {
+      try {
+        this.gmailProvider = new GmailProvider(configService);
+        this.transporter = null;
+        this.logger.log('Email provider: Gmail API (OAuth2)');
+      } catch (err) {
+        this.logger.error('Failed to initialize Gmail provider, falling back to SMTP', err);
+        this.gmailProvider = null;
+        this.transporter = this.createTransporter();
+      }
+    } else {
+      this.gmailProvider = null;
+      this.transporter = this.createTransporter();
+      this.logger.log('Email provider: SMTP');
+    }
+  }
+
+  private createTransporter(): nodemailer.Transporter {
+    return nodemailer.createTransport({
       host: this.configService.get<string>('SMTP_HOST', 'mailhog'),
       port: parseInt(this.configService.get<string>('SMTP_PORT', '1025'), 10),
       secure: this.configService.get<string>('SMTP_SECURE', 'false') === 'true',
@@ -31,12 +54,16 @@ export class EmailService {
   }
 
   async send(input: SendEmailInput) {
+    if (this.useGmail && this.gmailProvider) {
+      return this.gmailProvider.send(input);
+    }
+
     const from = this.configService.get<string>(
       'SMTP_FROM',
       'noreply@antonycourses.com',
     );
 
-    const info = await this.transporter.sendMail({
+    const info = await this.transporter!.sendMail({
       from,
       to: input.to,
       subject: input.subject,

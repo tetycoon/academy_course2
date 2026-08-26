@@ -1,5 +1,6 @@
 import { Suspense, useCallback, useMemo, useState, type ReactNode } from 'react';
 import { useDeviceCapabilities, type RenderTier } from '@/hooks/use-device-capabilities';
+import { ErrorBoundary } from '@/components/ui/ErrorBoundary';
 import { SceneReadyContext } from './scene-ready-context';
 
 interface Scene3DProps {
@@ -50,16 +51,21 @@ export function Scene3D({
       </div>
 
       {allowed && (
-        <SceneReadyContext.Provider value={contextValue}>
-          <Suspense fallback={null}>
-            <div
-              className="absolute inset-0 transition-opacity duration-700 ease-out"
-              style={{ opacity: ready ? 1 : 0 }}
-            >
-              {children}
-            </div>
-          </Suspense>
-        </SceneReadyContext.Provider>
+        // A WebGL exception here must never take the page down with it — on
+        // error this just leaves the static visual above (still opacity 1,
+        // since `ready` never flips) as the permanent experience.
+        <ErrorBoundary fallback={null}>
+          <SceneReadyContext.Provider value={contextValue}>
+            <Suspense fallback={null}>
+              <div
+                className="absolute inset-0 transition-opacity duration-700 ease-out"
+                style={{ opacity: ready ? 1 : 0 }}
+              >
+                {children}
+              </div>
+            </Suspense>
+          </SceneReadyContext.Provider>
+        </ErrorBoundary>
       )}
     </div>
   );

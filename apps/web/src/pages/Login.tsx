@@ -5,6 +5,7 @@ import { useToast } from '@/components/ui/Toast';
 import { Seo } from '@/components/ui/Seo';
 import { AuthShell } from '@/components/layout/AuthShell';
 import { Icon } from '@/components/ui/Icon';
+import { IconField } from '@/components/ui/IconField';
 
 export default function Login() {
   const navigate = useNavigate();
@@ -13,6 +14,7 @@ export default function Login() {
   const login = useAdminLogin();
   const [email, setEmail] = useState('');
   const [password, setPassword] = useState('');
+  const [showPassword, setShowPassword] = useState(false);
 
   const from = (location.state as { from?: { pathname?: string } } | null)?.from?.pathname;
 
@@ -35,8 +37,8 @@ export default function Login() {
   return (
     <>
       <Seo
-        title="Admin Login — Antony Online Courses"
-        description="Admin login for the Antony online course platform."
+        title="Admin Login — Tech Tycoon Academy"
+        description="Admin login for the Tech Tycoon Academy platform."
       />
 
       <AuthShell
@@ -58,39 +60,42 @@ export default function Login() {
         }
       >
         <form onSubmit={handleSubmit} className="space-y-5">
-          <div>
-            <label htmlFor="login-email" className="input-label">
-              Email
-            </label>
-            <input
-              id="login-email"
-              type="email"
-              required
-              value={email}
-              onChange={(event) => setEmail(event.target.value)}
-              placeholder="admin@example.com"
-              autoComplete="email"
-              disabled={login.isPending}
-              className="input-base py-3"
-            />
-          </div>
+          <IconField
+            id="login-email"
+            label="Email"
+            icon="mail"
+            type="email"
+            required
+            value={email}
+            onChange={setEmail}
+            placeholder="admin@example.com"
+            autoComplete="email"
+            disabled={login.isPending}
+          />
 
-          <div>
-            <label htmlFor="login-password" className="input-label">
-              Password
-            </label>
-            <input
-              id="login-password"
-              type="password"
-              required
-              value={password}
-              onChange={(event) => setPassword(event.target.value)}
-              placeholder="Enter your password"
-              autoComplete="current-password"
-              disabled={login.isPending}
-              className="input-base py-3"
-            />
-          </div>
+          <IconField
+            id="login-password"
+            label="Password"
+            icon="lock"
+            type={showPassword ? 'text' : 'password'}
+            required
+            value={password}
+            onChange={setPassword}
+            placeholder="Enter your password"
+            autoComplete="current-password"
+            disabled={login.isPending}
+            rightAction={
+              <button
+                type="button"
+                onClick={() => setShowPassword((value) => !value)}
+                className="rounded-full p-1.5 text-slate-400 transition-colors hover:text-brand-600"
+                aria-label={showPassword ? 'Hide password' : 'Show password'}
+                tabIndex={-1}
+              >
+                <Icon name={showPassword ? 'eye-off' : 'eye'} size={17} />
+              </button>
+            }
+          />
 
           <button type="submit" disabled={login.isPending} className="btn-primary w-full py-3">
             {login.isPending ? 'Signing in…' : 'Sign In'}

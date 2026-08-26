@@ -17,6 +17,7 @@ import { Role } from '@prisma/client';
 
 const MAX_IMAGE_SIZE = 5 * 1024 * 1024;
 const MAX_FILE_SIZE = 20 * 1024 * 1024;
+const MAX_VIDEO_SIZE = 2 * 1024 * 1024 * 1024;
 
 const IMAGE_MIMES = ['image/jpeg', 'image/png', 'image/webp', 'image/gif'];
 const FILE_MIMES = [
@@ -27,6 +28,7 @@ const FILE_MIMES = [
   'application/x-zip-compressed',
   'text/plain',
 ];
+const VIDEO_MIMES = ['video/mp4', 'video/webm', 'video/quicktime'];
 
 function makeStorage(directory: string, maxSize: number, allowedMimes: string[]) {
   return {
@@ -106,6 +108,23 @@ export class UploadsController {
     }
 
     return { url: `/uploads/files/${file.filename}`, ...this.describeFile(file) };
+  }
+
+  @Post('video')
+  @HttpCode(HttpStatus.CREATED)
+  @UseInterceptors(
+    FileInterceptor('file', makeStorage('videos', MAX_VIDEO_SIZE, VIDEO_MIMES)),
+  )
+  @ApiConsumes('multipart/form-data')
+  @ApiBody({ schema: { type: 'object', properties: { file: { type: 'string', format: 'binary' } } } })
+  @ApiOperation({ summary: '[Admin] Upload a recorded video (mp4/webm/mov)' })
+  @ApiResponse({ status: 201, description: 'Video uploaded' })
+  uploadVideo(@UploadedFile() file: Express.Multer.File) {
+    if (!file) {
+      throw new BadRequestException('No video file uploaded');
+    }
+
+    return { url: `/uploads/videos/${file.filename}`, ...this.describeFile(file) };
   }
 
   private describeFile(file: Express.Multer.File) {
