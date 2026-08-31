@@ -11,6 +11,7 @@ import type {
   ContinueWatchingItem,
   CustomerLoginResult,
   CustomerProfile,
+  EnrollFreeResult,
   MaterialDownload,
   Paginated,
   PortalEnrollment,
@@ -71,10 +72,22 @@ export function useUpdateCustomerProfile() {
   });
 }
 
-export function useMyEnrollments() {
+export function useMyEnrollments(enabled = true) {
   return useQuery({
     queryKey: ['portal', 'enrollments'],
     queryFn: () => customerHttpGet<Paginated<PortalEnrollment>>('/enrollments/my'),
+    enabled,
+  });
+}
+
+export function useEnrollFree() {
+  const queryClient = useQueryClient();
+  return useMutation({
+    mutationFn: (input: { courseId: string }) =>
+      customerHttpPost<EnrollFreeResult>('/enrollments/free', input),
+    onSuccess: () => {
+      void queryClient.invalidateQueries({ queryKey: ['portal', 'enrollments'] });
+    },
   });
 }
 

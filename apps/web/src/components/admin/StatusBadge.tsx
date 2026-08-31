@@ -32,6 +32,8 @@ const STATUS_STYLES: Record<string, string> = {
   email: 'bg-sky-50 text-sky-700 ring-sky-100',
   whatsapp: 'bg-emerald-50 text-emerald-700 ring-emerald-100',
   in_app: 'bg-violet-50 text-violet-700 ring-violet-100',
+  // course content
+  'free preview': 'bg-emerald-50 text-emerald-700 ring-emerald-100',
   // file types
   pdf: 'bg-rose-50 text-rose-700 ring-rose-100',
   doc: 'bg-blue-50 text-blue-700 ring-blue-100',

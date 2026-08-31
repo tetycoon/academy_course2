@@ -67,7 +67,7 @@ export default function PortalPayments() {
                   {payments.map((payment) => (
                     <tr key={payment.id} className="table-row">
                       <td className="px-5 py-4 font-medium text-slate-900">
-                        {payment.course.title}
+                        {payment.course?.title ?? payment.bundle?.name ?? '—'}
                       </td>
                       <td className="px-5 py-4 font-mono text-xs text-slate-500">
                         {payment.razorpayOrderId}
@@ -108,7 +108,7 @@ export default function PortalPayments() {
               <li key={payment.id} className="panel p-4">
                 <div className="flex items-start justify-between gap-3">
                   <p className="min-w-0 flex-1 font-medium text-slate-900">
-                    {payment.course.title}
+                    {payment.course?.title ?? payment.bundle?.name ?? '—'}
                   </p>
                   <span
                     className={`shrink-0 rounded-full px-2.5 py-1 text-xs font-semibold ${STATUS_STYLES[payment.status]}`}
@@ -178,7 +178,9 @@ function InvoiceModal({
 
           <div className="rounded-panel border border-slate-200/80 bg-slate-50/70 p-4">
             <div className="flex items-center justify-between gap-3">
-              <span className="min-w-0 truncate text-slate-700">{data.course.title}</span>
+              <span className="min-w-0 truncate text-slate-700">
+                {data.course?.title ?? data.bundle?.name ?? '—'}
+              </span>
               <span className="shrink-0 text-xs text-slate-500">
                 {data.plan?.planName ?? 'Course plan'}
               </span>

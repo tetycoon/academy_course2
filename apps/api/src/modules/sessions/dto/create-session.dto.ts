@@ -9,6 +9,7 @@ import {
   MinLength,
   MaxLength,
 } from 'class-validator';
+import { Transform } from 'class-transformer';
 import { ApiProperty, ApiPropertyOptional } from '@nestjs/swagger';
 import { SessionStatus } from '@prisma/client';
 
@@ -28,12 +29,14 @@ export class CreateSessionDto {
   batchId?: string;
 
   @ApiProperty({ example: 'Live Class: React Hooks Deep Dive' })
+  @Transform(({ value }) => (typeof value === 'string' ? value.trim() : value))
   @IsString()
   @MinLength(3)
   @MaxLength(200)
   title: string;
 
   @ApiProperty({ example: 'https://meet.example.com/live' })
+  @Transform(({ value }) => (typeof value === 'string' ? value.trim() : value))
   @IsUrl()
   meetingLink: string;
 

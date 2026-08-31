@@ -30,6 +30,15 @@ type CertificateWithRelations = Awaited<
   ReturnType<CertificatesService['findOne']>
 >;
 
+interface CertificateRenderInput {
+  customer: { name: string };
+  course: { title: string; videos: Array<{ duration: string | null }> };
+  certificateId: string;
+  issuedAt: Date;
+  status: CertificateStatus;
+  enrollment: { enrolledAt: Date; completedAt: Date | null } | null;
+}
+
 @Injectable()
 export class CertificatesService {
   private readonly logger = new Logger(CertificatesService.name);
@@ -197,8 +206,23 @@ export class CertificatesService {
       where: { id, ...(customerId ? { customerId } : {}) },
       include: {
         customer: { select: { id: true, name: true, email: true } },
-        course: { select: { id: true, title: true, slug: true } },
-        enrollment: { select: { id: true, progress: true, status: true } },
+        course: {
+          select: {
+            id: true,
+            title: true,
+            slug: true,
+            videos: { select: { duration: true } },
+          },
+        },
+        enrollment: {
+          select: {
+            id: true,
+            progress: true,
+            status: true,
+            enrolledAt: true,
+            completedAt: true,
+          },
+        },
       },
     });
 
@@ -245,7 +269,7 @@ export class CertificatesService {
   }
 
   private buildPdfVariables(
-    certificate: CertificateWithRelations,
+    certificate: CertificateRenderInput,
   ): CertificatePdfVariables {
     const webUrl = this.configService.get<string>(
       'WEB_URL',
@@ -259,16 +283,20 @@ export class CertificatesService {
       'CERTIFICATE_ISSUER_TITLE',
       'Course Director',
     );
+    const formatDate = (date: Date) =>
+      new Intl.DateTimeFormat('en-GB', {
+        day: 'numeric',
+        month: 'long',
+        year: 'numeric',
+      }).format(date);
+
+    const hasDateRange = Boolean(certificate.enrollment);
 
     return {
       studentName: certificate.customer.name,
       courseTitle: certificate.course.title,
       certificateId: certificate.certificateId,
-      issuedAt: new Intl.DateTimeFormat('en-GB', {
-        day: 'numeric',
-        month: 'long',
-        year: 'numeric',
-      }).format(certificate.issuedAt),
+      issuedAt: formatDate(certificate.issuedAt),
       issuerName,
       issuerTitle,
       authorizedBy: issuerName,
@@ -276,7 +304,35 @@ export class CertificatesService {
       appName: APP_NAME,
       year: certificate.issuedAt.getFullYear(),
       revoked: certificate.status === CertificateStatus.REVOKED,
+      mode: 'Online',
+      totalHours: this.computeTotalHours(certificate.course.videos),
+      hasDateRange,
+      startDate: certificate.enrollment
+        ? formatDate(certificate.enrollment.enrolledAt)
+        : undefined,
+      endDate: certificate.enrollment
+        ? formatDate(certificate.enrollment.completedAt ?? certificate.issuedAt)
+        : undefined,
     };
+  }
+
+  private computeTotalHours(
+    videos: Array<{ duration: string | null }> | undefined,
+  ): number {
+    const totalSeconds = (videos ?? []).reduce((sum, video) => {
+      if (!video.duration) {
+        return sum;
+      }
+      const parts = video.duration.split(':').map(Number);
+      if (parts.some((part) => Number.isNaN(part))) {
+        return sum;
+      }
+      const [hours, minutes, seconds] =
+        parts.length === 3 ? parts : [0, parts[0] ?? 0, parts[1] ?? 0];
+      return sum + hours * 3600 + minutes * 60 + seconds;
+    }, 0);
+
+    return Math.floor(totalSeconds / 3600);
   }
 
   async send(id: string) {
@@ -289,7 +345,14 @@ export class CertificatesService {
       data: { status: CertificateStatus.SENT },
       include: {
         customer: { select: { id: true, name: true, email: true, mobile: true } },
-        course: { select: { id: true, title: true } },
+        course: {
+          select: {
+            id: true,
+            title: true,
+            videos: { select: { duration: true } },
+          },
+        },
+        enrollment: { select: { enrolledAt: true, completedAt: true } },
       },
     });
 
@@ -298,6 +361,18 @@ export class CertificatesService {
         `Certificate already sent, skipping notification: ${certificate.certificateId}`,
       );
       return updated;
+    }
+
+    let certificatePdfBase64: string | undefined;
+    try {
+      const pdfBuffer = await this.renderService.renderPdf(
+        this.buildPdfVariables(updated),
+      );
+      certificatePdfBase64 = pdfBuffer.toString('base64');
+    } catch (error) {
+      this.logger.warn(
+        `Failed to render certificate PDF for attachment: ${(error as Error).message}`,
+      );
     }
 
     this.safeDispatch(() =>
@@ -309,6 +384,7 @@ export class CertificatesService {
         courseTitle: updated.course.title,
         certificateId: updated.certificateId,
         certificateUrl: updated.certificateUrl,
+        certificatePdfBase64,
       }),
     );
 

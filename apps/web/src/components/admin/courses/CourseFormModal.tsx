@@ -5,9 +5,7 @@ import { useToast } from '@/components/ui/Toast';
 import { useAdminCourseMutations } from '@/hooks/use-admin-courses';
 import { useAdminTrainers } from '@/hooks/use-admin-trainers';
 import { useCategories } from '@/hooks/use-categories';
-import { useAdminVideoMutations } from '@/hooks/use-admin-videos';
 import { useAdminPlans, useAdminPlanMutations } from '@/hooks/use-admin-plans';
-import { FileUploadInput } from '@/components/admin/FileUploadInput';
 import { Price } from '@/components/ui/Price';
 import type {
   AdminCourseListItem,
@@ -110,11 +108,9 @@ export function CourseFormModal({
   const mutations = useAdminCourseMutations();
   const trainers = useAdminTrainers();
   const categories = useCategories();
-  const videoMutations = useAdminVideoMutations();
   const plans = useAdminPlans(course?.id);
   const planMutations = useAdminPlanMutations();
   const [form, setForm] = useState<FormState>(() => toForm(course));
-  const [videoForm, setVideoForm] = useState({ title: '', videoUrl: '', duration: '', order: '' });
   const [editingPlan, setEditingPlan] = useState<CoursePlan | null>(null);
   const [planForm, setPlanForm] = useState<PlanFormState>(EMPTY_PLAN_FORM);
   const [deletePlanTarget, setDeletePlanTarget] = useState<CoursePlan | null>(null);
@@ -127,10 +123,7 @@ export function CourseFormModal({
     }
   }, [open, course]);
 
-  const isPending =
-    mutations.createCourse.isPending ||
-    mutations.updateCourse.isPending ||
-    videoMutations.createVideo.isPending;
+  const isPending = mutations.createCourse.isPending || mutations.updateCourse.isPending;
   const isPlanPending = planMutations.createPlan.isPending || planMutations.updatePlan.isPending;
 
   const update = <K extends keyof FormState>(key: K, value: FormState[K]) => {
@@ -177,30 +170,6 @@ export function CourseFormModal({
     } else {
       mutations.createCourse.mutate(input, { onSuccess, onError });
     }
-  };
-
-  const addRecordedVideo = () => {
-    if (!course) return;
-    if (!videoForm.title.trim() || !videoForm.videoUrl.trim()) {
-      toast.error('Enter both a lesson title and a video URL or upload a video file.');
-      return;
-    }
-    videoMutations.createVideo.mutate(
-      {
-        courseId: course.id,
-        title: videoForm.title,
-        videoUrl: videoForm.videoUrl,
-        duration: videoForm.duration || undefined,
-        order: videoForm.order ? Number(videoForm.order) : undefined,
-      },
-      {
-        onSuccess: () => {
-          toast.success('Recorded video uploaded to this course');
-          setVideoForm({ title: '', videoUrl: '', duration: '', order: '' });
-        },
-        onError: () => toast.error('Video upload failed. Please try again.'),
-      },
-    );
   };
 
   const updatePlanField = <K extends keyof PlanFormState>(key: K, value: PlanFormState[K]) => {
@@ -434,53 +403,6 @@ export function CourseFormModal({
             </label>
           </div>
         </div>
-
-        <section className="rounded-surface border border-brand-100 bg-brand-50/40 p-4">
-          <div className="mb-3">
-            <h3 className="font-semibold text-slate-900">Recorded course videos</h3>
-            <p className="mt-1 text-xs text-slate-600">
-              Uploaded lessons are completion-tracked. Students cannot skip forward and must finish every video before receiving a certificate.
-            </p>
-          </div>
-          {course ? (
-            <div className="space-y-3">
-              <input
-                value={videoForm.title}
-                onChange={(event) => setVideoForm((prev) => ({ ...prev, title: event.target.value }))}
-                placeholder="Lesson title (required)"
-                className="input-base"
-              />
-              <FileUploadInput
-                label="Video file or hosted URL"
-                value={videoForm.videoUrl}
-                onChange={(videoUrl) => setVideoForm((prev) => ({ ...prev, videoUrl }))}
-                accept="video/mp4,video/webm,video/quicktime"
-                kind="video"
-              />
-              <div className="grid gap-3 sm:grid-cols-2">
-                <input
-                  value={videoForm.duration}
-                  onChange={(event) => setVideoForm((prev) => ({ ...prev, duration: event.target.value }))}
-                  placeholder="Duration, e.g. 00:45:00"
-                  className="input-base"
-                />
-                <input
-                  type="number"
-                  min={0}
-                  value={videoForm.order}
-                  onChange={(event) => setVideoForm((prev) => ({ ...prev, order: event.target.value }))}
-                  placeholder="Lesson order"
-                  className="input-base"
-                />
-              </div>
-              <button type="button" onClick={addRecordedVideo} disabled={isPending || !videoForm.title || !videoForm.videoUrl} className="btn-secondary px-4 py-2 text-sm">
-                {videoMutations.createVideo.isPending ? 'Adding video…' : 'Upload / Add recorded video'}
-              </button>
-            </div>
-          ) : (
-            <p className="text-sm text-slate-600">Create the course first, then open Edit Course to upload its recorded lessons here.</p>
-          )}
-        </section>
 
         <section className="rounded-surface border border-brand-100 bg-brand-50/40 p-4">
           <div className="mb-3">

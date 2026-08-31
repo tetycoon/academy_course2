@@ -17,6 +17,7 @@ import { useAdminCourses } from '@/hooks/use-admin-courses';
 import { useAdminTrainers } from '@/hooks/use-admin-trainers';
 import { useAdminBatches } from '@/hooks/use-admin-batches';
 import { formatDateTime } from '@/lib/format';
+import { getApiError } from '@/lib/api-error';
 import type {
   AdminCourseListItem,
   BatchListItem,
@@ -341,7 +342,8 @@ function SessionFormModal({
       toast.success(session ? 'Session updated' : 'Session created');
       onClose();
     };
-    const onError = () => toast.error('Something went wrong. Please try again.');
+    const onError = (error: unknown) =>
+      toast.error(getApiError(error) ?? 'Something went wrong. Please try again.');
 
     if (session) {
       mutations.updateSession.mutate({ id: session.id, input }, { onSuccess, onError });

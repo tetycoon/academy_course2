@@ -21,6 +21,7 @@ export type IconName =
   | 'cloud'
   | 'code'
   | 'download'
+  | 'expand'
   | 'eye'
   | 'eye-off'
   | 'home'
@@ -28,6 +29,7 @@ export type IconName =
   | 'lock'
   | 'lock-open'
   | 'mail'
+  | 'minimize'
   | 'palette'
   | 'play'
   | 'search'
@@ -121,6 +123,14 @@ const PATHS: Record<IconName, ReactElement> = {
       <path d="M4.5 19.5h15" />
     </>
   ),
+  expand: (
+    <>
+      <path d="M9 4H4v5" />
+      <path d="M15 4h5v5" />
+      <path d="M9 20H4v-5" />
+      <path d="M15 20h5v-5" />
+    </>
+  ),
   eye: (
     <>
       <path d="M2.5 12S6 5.5 12 5.5 21.5 12 21.5 12 18 18.5 12 18.5 2.5 12 2.5 12Z" />
@@ -164,6 +174,14 @@ const PATHS: Record<IconName, ReactElement> = {
     <>
       <rect x="3.5" y="5.5" width="17" height="13" rx="2.2" />
       <path d="m4.5 6.5 7.5 6 7.5-6" />
+    </>
+  ),
+  minimize: (
+    <>
+      <path d="M4 9h5V4" />
+      <path d="M20 9h-5V4" />
+      <path d="M4 15h5v5" />
+      <path d="M20 15h-5v5" />
     </>
   ),
   palette: (

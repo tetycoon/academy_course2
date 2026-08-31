@@ -520,6 +520,7 @@ export class NotificationsService {
     courseTitle: string;
     certificateId: string;
     certificateUrl?: string | null;
+    certificatePdfBase64?: string;
   }) {
     const verifyUrl = `${this.configService.get<string>(
       'WEB_URL',
@@ -544,6 +545,15 @@ export class NotificationsService {
       message: `Certificate ${input.certificateId} for "${input.courseTitle}" has been issued.`,
       template: 'certificate',
       variables,
+      attachments: input.certificatePdfBase64
+        ? [
+            {
+              filename: `${input.certificateId}.pdf`,
+              content: input.certificatePdfBase64,
+              contentType: 'application/pdf',
+            },
+          ]
+        : undefined,
     });
   }
 

@@ -1,14 +1,18 @@
 import { useEffect, useState } from 'react';
+import { useNavigate } from 'react-router-dom';
 import { Modal } from '@/components/ui/Modal';
 import { OtpInput, OTP_SUCCESS_HOLD_MS } from '@/components/ui/OtpInput';
 import { useToast } from '@/components/ui/Toast';
-import { useSendOtp, useVerifyOtp } from '@/hooks/use-auth';
+import { useSendOtp } from '@/hooks/use-auth';
+import { useCustomerLogin, useEnrollFree } from '@/hooks/use-portal';
 import { useOtpStore } from '@/store/auth-store';
+import { getApiError } from '@/lib/api-error';
 
 interface EnrollOtpModalProps {
   open: boolean;
   onClose: () => void;
   courseTitle: string;
+  courseId: string;
 }
 
 type Step = 'email' | 'otp' | 'done';
@@ -17,22 +21,34 @@ export function EnrollOtpModal({
   open,
   onClose,
   courseTitle,
+  courseId,
 }: EnrollOtpModalProps) {
   const toast = useToast();
+  const navigate = useNavigate();
   const { start, reset } = useOtpStore();
   const [step, setStep] = useState<Step>('email');
   const [email, setEmail] = useState('');
   const [otp, setOtp] = useState('');
+  const [enrollmentId, setEnrollmentId] = useState<string | null>(null);
   const sendOtp = useSendOtp();
-  const verifyOtp = useVerifyOtp();
+  const customerLogin = useCustomerLogin();
+  const enrollFree = useEnrollFree();
+
+  const isVerifying = customerLogin.isPending || enrollFree.isPending;
+  const isVerifyError = customerLogin.isError || enrollFree.isError;
+  const isVerifySuccess = enrollFree.isSuccess;
 
   useEffect(() => {
     if (open) {
       setStep('email');
       setEmail('');
       setOtp('');
+      setEnrollmentId(null);
+      customerLogin.reset();
+      enrollFree.reset();
       reset();
     }
+    // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [open, reset]);
 
   const handleSendOtp = async (event: React.FormEvent) => {
@@ -54,26 +70,45 @@ export function EnrollOtpModal({
 
   const handleVerifyOtp = async (event: React.FormEvent) => {
     event.preventDefault();
-    verifyOtp.mutate(
+    customerLogin.mutate(
       { email, otp },
       {
         onSuccess: () => {
-          toast.success('Email verified successfully!');
-          window.setTimeout(() => setStep('done'), OTP_SUCCESS_HOLD_MS);
+          enrollFree.mutate(
+            { courseId },
+            {
+              onSuccess: (enrollment) => {
+                setEnrollmentId(enrollment.id);
+                toast.success('You are enrolled!');
+                window.setTimeout(() => setStep('done'), OTP_SUCCESS_HOLD_MS);
+              },
+              onError: (error) => {
+                toast.error(getApiError(error) ?? 'Could not complete enrollment. Please try again.');
+              },
+            },
+          );
         },
-        onError: () => {
-          toast.error('Invalid or expired OTP. Please try again.');
+        onError: (error) => {
+          toast.error(getApiError(error) ?? 'Invalid or expired OTP. Please try again.');
         },
       },
     );
   };
 
   const handleClose = () => {
-    if (verifyOtp.isPending) {
+    if (isVerifying) {
       return;
     }
     reset();
     onClose();
+  };
+
+  const handleStartLearning = () => {
+    reset();
+    onClose();
+    if (enrollmentId) {
+      navigate(`/portal/my-courses/${enrollmentId}`);
+    }
   };
 
   return (
@@ -84,8 +119,7 @@ export function EnrollOtpModal({
             `Enter your email to enroll in "${courseTitle}". We will send you a one-time password (OTP) to verify.`}
           {step === 'otp' &&
             `Enter the 6-digit OTP sent to ${email}. It expires shortly.`}
-          {step === 'done' &&
-            'Your email has been verified. Our team will contact you shortly with enrollment and payment details.'}
+          {step === 'done' && `You're enrolled in "${courseTitle}". Let's get started.`}
         </p>
 
         {step === 'email' && (
@@ -118,16 +152,16 @@ export function EnrollOtpModal({
             <OtpInput
               value={otp}
               onChange={setOtp}
-              disabled={verifyOtp.isPending}
-              error={verifyOtp.isError}
-              success={verifyOtp.isSuccess}
+              disabled={isVerifying}
+              error={isVerifyError}
+              success={isVerifySuccess}
             />
             <button
               type="submit"
-              disabled={verifyOtp.isPending || otp.length !== 6}
+              disabled={isVerifying || otp.length !== 6}
               className="btn-primary w-full py-3"
             >
-              {verifyOtp.isPending ? 'Verifying...' : 'Verify OTP'}
+              {isVerifying ? 'Verifying...' : 'Verify OTP'}
             </button>
             <div className="flex items-center justify-between text-sm">
               <button
@@ -155,10 +189,10 @@ export function EnrollOtpModal({
         {step === 'done' && (
           <button
             type="button"
-            onClick={handleClose}
+            onClick={handleStartLearning}
             className="btn-primary w-full py-3"
           >
-            Done
+            Start learning
           </button>
         )}
       </div>

@@ -85,7 +85,7 @@ export class GmailProvider {
       lines.push(input.html);
 
       for (const attachment of input.attachments) {
-        const contentBase64 = attachment.content.toString('base64');
+        const contentBase64 = attachment.content;
         lines.push('');
         lines.push(`--${boundary}`);
         lines.push(

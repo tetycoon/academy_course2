@@ -11,6 +11,7 @@ import { BrandMark } from '@/components/ui/BrandMark';
 const NAV_LINKS = [
   { to: '/', label: 'Home', end: true },
   { to: '/courses', label: 'Courses', end: false },
+  { to: '/bundles', label: 'Bundles', end: false },
 ];
 
 // Real homepage sections, not routes — plain anchors so they work from any

@@ -324,6 +324,7 @@ describe('PaymentsService', () => {
       expect(result).toEqual({
         success: true,
         enrollmentId: 'enrollment-1',
+        bundleId: null,
         customer: {
           id: 'customer-1',
           name: 'John Doe',
@@ -570,7 +571,7 @@ describe('PaymentsService', () => {
         city: 'Mumbai',
         state: 'MH',
       });
-      expect(result.course.title).toBe('Complete Web Dev Bootcamp');
+      expect(result.course?.title).toBe('Complete Web Dev Bootcamp');
       expect(result.amount).toBe(4999);
     });
 

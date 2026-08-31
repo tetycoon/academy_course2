@@ -36,9 +36,12 @@ export class PaymentsController {
   @Public()
   @Post('create-order')
   @HttpCode(HttpStatus.OK)
-  @ApiOperation({ summary: 'Create a Razorpay order for a course plan' })
+  @ApiOperation({
+    summary:
+      'Create a Razorpay order for a course plan OR a course bundle',
+  })
   @ApiResponse({ status: 200, description: 'Order created' })
-  @ApiResponse({ status: 404, description: 'Course not found or not published' })
+  @ApiResponse({ status: 404, description: 'Course/Bundle not found or not published' })
   @ApiResponse({ status: 400, description: 'Plan not found for this course' })
   createOrder(@Body() dto: CreateOrderDto) {
     return this.paymentsService.createOrder(dto);

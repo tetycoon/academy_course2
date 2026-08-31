@@ -192,6 +192,66 @@ export class EnrollmentsService {
     return { data, meta: { total: data.length } };
   }
 
+  async enrollFree(customerId: string, courseId: string) {
+    const course = await this.prismaService.course.findFirst({
+      where: { id: courseId, deletedAt: null },
+      select: { id: true, title: true, isFree: true },
+    });
+
+    if (!course) {
+      throw new NotFoundException('Course not found');
+    }
+
+    if (!course.isFree) {
+      throw new BadRequestException('This course is not free to enroll');
+    }
+
+    const existing = await this.prismaService.enrollment.findFirst({
+      where: { customerId, courseId },
+      include: {
+        course: { select: { id: true, slug: true, title: true } },
+      },
+    });
+
+    if (existing) {
+      return existing;
+    }
+
+    const customer = await this.prismaService.customer.findFirst({
+      where: { id: customerId, deletedAt: null },
+      select: { id: true, name: true, email: true, mobile: true },
+    });
+
+    if (!customer) {
+      throw new NotFoundException('Customer not found');
+    }
+
+    const enrollment = await this.prismaService.enrollment.create({
+      data: {
+        customerId,
+        courseId,
+        status: EnrollmentStatus.ACTIVE,
+      },
+      include: {
+        course: { select: { id: true, slug: true, title: true } },
+      },
+    });
+
+    this.safeDispatch(() =>
+      this.notificationsService.sendEnrollmentConfirmation({
+        customerId: customer.id,
+        email: customer.email,
+        mobile: customer.mobile,
+        customerName: customer.name,
+        courseTitle: course.title,
+        planName: 'Free',
+      }),
+    );
+
+    this.logger.log(`Free enrollment created: ${enrollment.id}`);
+    return enrollment;
+  }
+
   async assignTrainer(id: string, trainerId: string) {
     await this.ensureExists(id);
 

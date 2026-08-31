@@ -72,8 +72,10 @@ export default function CourseContent() {
   const [tab, setTab] = useState<Tab>('videos');
   const [selectedVideoId, setSelectedVideoId] = useState<string | null>(null);
   const videoRef = useRef<HTMLVideoElement | null>(null);
+  const videoFrameRef = useRef<HTMLDivElement | null>(null);
   const lastAllowedTimeRef = useRef(0);
   const lastSavedTimeRef = useRef(0);
+  const [isFullscreen, setIsFullscreen] = useState(false);
 
   const videoList = useMemo(() => videos.data?.data ?? [], [videos.data]);
   const selectedVideo = useMemo(
@@ -153,6 +155,22 @@ export default function CourseContent() {
   const pastSessions = (sessions.data?.data ?? []).filter(
     (session) => session.status === 'COMPLETED' || session.status === 'CANCELLED',
   );
+
+  useEffect(() => {
+    const handleFullscreenChange = () => {
+      setIsFullscreen(document.fullscreenElement === videoFrameRef.current);
+    };
+    document.addEventListener('fullscreenchange', handleFullscreenChange);
+    return () => document.removeEventListener('fullscreenchange', handleFullscreenChange);
+  }, []);
+
+  const toggleFullscreen = () => {
+    if (document.fullscreenElement) {
+      void document.exitFullscreen();
+    } else {
+      void videoFrameRef.current?.requestFullscreen();
+    }
+  };
 
   const handleDownload = (materialId: string) => {
     download.mutate(materialId, {
@@ -312,7 +330,10 @@ export default function CourseContent() {
             ) : selectedVideo ? (
               <div className="space-y-4">
                 {/* Glass frame around a completely standard HTML5 player */}
-                <div className="overflow-hidden rounded-surface border border-slate-900/10 bg-slate-950 p-1.5 shadow-depth">
+                <div
+                  ref={videoFrameRef}
+                  className="overflow-hidden rounded-surface border border-slate-900/10 bg-slate-950 p-1.5 shadow-depth [&:fullscreen]:flex [&:fullscreen]:items-center [&:fullscreen]:rounded-none [&:fullscreen]:border-0 [&:fullscreen]:p-0"
+                >
                   {selectedYoutubeEmbed ? (
                     <iframe
                       src={selectedYoutubeEmbed}
@@ -367,35 +388,46 @@ export default function CourseContent() {
                       )}
                     </p>
                   </div>
-                  {selectedYoutubeEmbed ? (
-                    <p className="text-xs text-amber-700">YouTube videos can be viewed here, but must be uploaded as course video files for verified, no-skip certificate completion.</p>
-                  ) : (
-                  <div className="flex gap-2">
+                  <div className="flex items-center gap-2">
+                    {selectedYoutubeEmbed ? (
+                      <p className="text-xs text-amber-700">YouTube videos can be viewed here, but must be uploaded as course video files for verified, no-skip certificate completion.</p>
+                    ) : (
+                      <>
+                        <button
+                          type="button"
+                          onClick={() => {
+                            if (videoRef.current) {
+                              videoRef.current.currentTime = Math.max(0, videoRef.current.currentTime - 10);
+                            }
+                          }}
+                          className="btn-secondary px-4 py-2 text-xs"
+                        >
+                          Back 10s
+                        </button>
+                        <button
+                          type="button"
+                          onClick={() => {
+                            if (videoRef.current) {
+                              videoRef.current.currentTime = 0;
+                              void videoRef.current.play();
+                            }
+                          }}
+                          className="btn-secondary px-4 py-2 text-xs"
+                        >
+                          Restart
+                        </button>
+                      </>
+                    )}
                     <button
                       type="button"
-                      onClick={() => {
-                        if (videoRef.current) {
-                          videoRef.current.currentTime = Math.max(0, videoRef.current.currentTime - 10);
-                        }
-                      }}
-                      className="btn-secondary px-4 py-2 text-xs"
+                      onClick={toggleFullscreen}
+                      className="btn-secondary flex items-center gap-1.5 px-4 py-2 text-xs"
+                      aria-label={isFullscreen ? 'Exit fullscreen' : 'Enter fullscreen'}
                     >
-                      Back 10s
-                    </button>
-                    <button
-                      type="button"
-                      onClick={() => {
-                        if (videoRef.current) {
-                          videoRef.current.currentTime = 0;
-                          void videoRef.current.play();
-                        }
-                      }}
-                      className="btn-secondary px-4 py-2 text-xs"
-                    >
-                      Restart
+                      <Icon name={isFullscreen ? 'minimize' : 'expand'} size={14} />
+                      {isFullscreen ? 'Exit fullscreen' : 'Fullscreen'}
                     </button>
                   </div>
-                  )}
                 </div>
               </div>
             ) : (

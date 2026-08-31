@@ -21,6 +21,11 @@ export interface CertificatePdfVariables {
   appName: string;
   year: number;
   revoked: boolean;
+  mode: string;
+  totalHours: number;
+  hasDateRange: boolean;
+  startDate?: string;
+  endDate?: string;
 }
 
 export interface RenderedCertificate {
@@ -35,6 +40,7 @@ export class CertificateRenderService {
   private readonly templateDir: string;
   private readonly template: Handlebars.TemplateDelegate;
   private readonly browserPath: string;
+  private readonly assetDataUris: Record<string, string>;
 
   constructor(private readonly configService: ConfigService) {
     this.templateDir = this.resolveTemplateDir();
@@ -44,10 +50,22 @@ export class CertificateRenderService {
     );
     this.template = Handlebars.compile(source);
     this.browserPath = this.resolveBrowserPath();
+    this.assetDataUris = {
+      medallionImg: this.readAssetAsDataUri('medallion.png'),
+      logoImg: this.readAssetAsDataUri('logo.png'),
+      signatureImg: this.readAssetAsDataUri('signature.png'),
+    };
   }
 
   renderHtml(variables: CertificatePdfVariables): string {
-    return this.template(variables);
+    return this.template({ ...variables, ...this.assetDataUris });
+  }
+
+  private readAssetAsDataUri(filename: string): string {
+    const buffer = fs.readFileSync(
+      path.join(this.templateDir, 'assets', filename),
+    );
+    return `data:image/png;base64,${buffer.toString('base64')}`;
   }
 
   async renderPdf(variables: CertificatePdfVariables): Promise<Buffer> {

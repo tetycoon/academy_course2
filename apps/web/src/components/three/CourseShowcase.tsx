@@ -4,7 +4,7 @@ import { Float, RoundedBox } from '@react-three/drei';
 import type { Group } from 'three';
 import { useDeviceCapabilities } from '@/hooks/use-device-capabilities';
 import { useReducedMotion } from '@/hooks/use-reduced-motion';
-import { FloatingObject } from './FloatingObject';
+import { FloatingObject, type FloatingShape } from './FloatingObject';
 import { GlowOrb } from './GlowOrb';
 import { Pedestal } from './Pedestal';
 
@@ -13,7 +13,68 @@ interface CourseShowcaseProps {
   progressRef?: MutableRefObject<number>;
   /** Category accent so each course reads slightly differently. */
   accent?: string;
+  /** Course category topic — picks which artefacts orbit the screen. */
+  topic?: string;
 }
+
+type OrbitIcon = { shape: FloatingShape; color: string; emissive: string };
+
+/** Four orbit slots, cycled through per topic — the first always picks up the page accent color. */
+const ORBIT_SLOTS: Array<{
+  position: [number, number, number];
+  rotation?: [number, number, number];
+  scale: number;
+}> = [
+  { position: [-1.85, 0.75, 0.4], scale: 0.6 },
+  { position: [1.85, 0.6, 0.35], rotation: [0.5, 0.2, 0], scale: 0.72 },
+  { position: [1.55, -0.7, 0.6], scale: 0.62 },
+  { position: [-1.55, -0.75, 0.55], scale: 0.58 },
+];
+
+const TOPIC_ICON_SETS: Record<string, OrbitIcon[]> = {
+  cloud: [
+    { shape: 'cloud', color: '#ecfeff', emissive: '#06b6d4' },
+    { shape: 'server', color: '#eef2ff', emissive: '#2563eb' },
+    { shape: 'container', color: '#faf5ff', emissive: '#a855f7' },
+    { shape: 'network', color: '#ecfdf5', emissive: '#10b981' },
+  ],
+  web: [
+    { shape: 'brackets', color: '#eef2ff', emissive: '#2563eb' },
+    { shape: 'layers', color: '#fdf2f8', emissive: '#ec4899' },
+    { shape: 'ring', color: '#ecfeff', emissive: '#06b6d4' },
+    { shape: 'cube', color: '#fff7ed', emissive: '#f97316' },
+  ],
+  data: [
+    { shape: 'network', color: '#f5f3ff', emissive: '#7c3aed' },
+    { shape: 'gem', color: '#ecfeff', emissive: '#06b6d4' },
+    { shape: 'sphere', color: '#fdf2f8', emissive: '#ec4899' },
+    { shape: 'cube', color: '#eef2ff', emissive: '#6366f1' },
+  ],
+  security: [
+    { shape: 'shield', color: '#ecfdf5', emissive: '#10b981' },
+    { shape: 'ring', color: '#eef2ff', emissive: '#2563eb' },
+    { shape: 'cube', color: '#fef2f2', emissive: '#ef4444' },
+    { shape: 'network', color: '#f5f3ff', emissive: '#7c3aed' },
+  ],
+  design: [
+    { shape: 'layers', color: '#fdf2f8', emissive: '#ec4899' },
+    { shape: 'card', color: '#f5f3ff', emissive: '#7c3aed' },
+    { shape: 'ring', color: '#ecfeff', emissive: '#06b6d4' },
+    { shape: 'gem', color: '#fff7ed', emissive: '#f97316' },
+  ],
+  mobile: [
+    { shape: 'phone', color: '#eef2ff', emissive: '#2563eb' },
+    { shape: 'cube', color: '#fdf2f8', emissive: '#ec4899' },
+    { shape: 'ring', color: '#ecfeff', emissive: '#06b6d4' },
+    { shape: 'network', color: '#ecfdf5', emissive: '#10b981' },
+  ],
+  default: [
+    { shape: 'cube', color: '#eef2ff', emissive: '#2563eb' },
+    { shape: 'ring', color: '#fdf2f8', emissive: '#ec4899' },
+    { shape: 'gem', color: '#ecfeff', emissive: '#06b6d4' },
+    { shape: 'sphere', color: '#f5f3ff', emissive: '#7c3aed' },
+  ],
+};
 
 /**
  * The course-detail showcase — the same object language as the home hero,
@@ -23,13 +84,16 @@ interface CourseShowcaseProps {
  * Start frame: small, angled, right of centre, soft shadow.
  * End frame:   larger, forward, gently rotated, stronger plinth glow.
  */
-export function CourseShowcase({ progressRef, accent = '#2563eb' }: CourseShowcaseProps) {
+export function CourseShowcase({ progressRef, accent = '#2563eb', topic = 'default' }: CourseShowcaseProps) {
   const groupRef = useRef<Group>(null);
   const orbitRef = useRef<Group>(null);
   const introRef = useRef(0);
   const reducedMotion = useReducedMotion();
   const { tier } = useDeviceCapabilities();
   const { pointer } = useThree();
+
+  const icons = TOPIC_ICON_SETS[topic] ?? TOPIC_ICON_SETS.default;
+  const visibleSlots = tier === 'high' ? ORBIT_SLOTS : ORBIT_SLOTS.slice(0, 3);
 
   useFrame((_, delta) => {
     const group = groupRef.current;
@@ -116,31 +180,21 @@ export function CourseShowcase({ progressRef, accent = '#2563eb' }: CourseShowca
       <GlowOrb position={[0, 1.42, -0.5]} radius={0.2} haloColor={accent} intensity={0.7} />
 
       <group ref={orbitRef}>
-        <FloatingObject
-          shape="cube"
-          position={[-1.85, 0.75, 0.4]}
-          scale={0.6}
-          color="#eef2ff"
-          emissive={accent}
-        />
-        <FloatingObject
-          shape="ring"
-          position={[1.85, 0.6, 0.35]}
-          rotation={[0.5, 0.2, 0]}
-          scale={0.72}
-          color="#fdf2f8"
-          emissive="#ec4899"
-          metalness={0.6}
-        />
-        {tier === 'high' && (
-          <FloatingObject
-            shape="gem"
-            position={[1.55, -0.7, 0.6]}
-            scale={0.62}
-            color="#ecfeff"
-            emissive="#06b6d4"
-          />
-        )}
+        {visibleSlots.map((slot, index) => {
+          const icon = icons[index] ?? icons[icons.length - 1];
+          return (
+            <FloatingObject
+              key={`${topic}-${icon.shape}-${index}`}
+              shape={icon.shape}
+              position={slot.position}
+              rotation={slot.rotation}
+              scale={slot.scale}
+              color={icon.color}
+              emissive={index === 0 ? accent : icon.emissive}
+              metalness={index === 1 ? 0.6 : 0.25}
+            />
+          );
+        })}
       </group>
     </group>
   );

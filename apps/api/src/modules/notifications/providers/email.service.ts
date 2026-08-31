@@ -72,6 +72,7 @@ export class EmailService {
       attachments: input.attachments?.map((attachment) => ({
         filename: attachment.filename,
         content: attachment.content,
+        encoding: 'base64' as const,
         contentType: attachment.contentType,
       })),
     });

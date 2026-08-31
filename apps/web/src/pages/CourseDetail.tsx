@@ -2,6 +2,9 @@ import { useRef, useState, type ReactNode } from 'react';
 import { useParams, useNavigate, Link } from 'react-router-dom';
 import { motion, useMotionValueEvent, useScroll, useTransform } from 'framer-motion';
 import { useCourseBySlug } from '@/hooks/use-courses';
+import { useMyEnrollments } from '@/hooks/use-portal';
+import { useCustomerStore } from '@/store/customer-store';
+import type { CourseModuleLevel, CourseSyllabusModule } from '@/types';
 import { Price } from '@/components/ui/Price';
 import { Seo } from '@/components/ui/Seo';
 import { Skeleton } from '@/components/ui/Skeleton';
@@ -15,19 +18,20 @@ import { MagneticButton } from '@/components/motion/MagneticButton';
 import { useReducedMotion } from '@/hooks/use-reduced-motion';
 import { resolveMediaUrl } from '@/lib/format';
 
-/** Category-driven accent so each course reads distinctly but stays on-brand. */
-const ACCENTS: Array<{ match: RegExp; hex: string; className: string }> = [
-  { match: /web|frontend|full.?stack/i, hex: '#2563eb', className: 'bg-brand-500' },
-  { match: /data|analytic|science|python/i, hex: '#7c3aed', className: 'bg-violet-500' },
-  { match: /\bai\b|machine|ml|deep/i, hex: '#6366f1', className: 'bg-indigo-500' },
-  { match: /cloud|devops/i, hex: '#06b6d4', className: 'bg-cyan-500' },
-  { match: /security|cyber/i, hex: '#10b981', className: 'bg-emerald-500' },
-  { match: /ui|ux|design/i, hex: '#ec4899', className: 'bg-pink-500' },
+/** Category-driven accent + 3D showcase topic so each course reads distinctly but stays on-brand. */
+const ACCENTS: Array<{ match: RegExp; hex: string; className: string; topic: string }> = [
+  { match: /web|frontend|full.?stack/i, hex: '#2563eb', className: 'bg-brand-500', topic: 'web' },
+  { match: /data|analytic|science|python/i, hex: '#7c3aed', className: 'bg-violet-500', topic: 'data' },
+  { match: /\bai\b|machine|ml|deep/i, hex: '#6366f1', className: 'bg-indigo-500', topic: 'data' },
+  { match: /cloud|devops/i, hex: '#06b6d4', className: 'bg-cyan-500', topic: 'cloud' },
+  { match: /security|cyber/i, hex: '#10b981', className: 'bg-emerald-500', topic: 'security' },
+  { match: /ui|ux|design/i, hex: '#ec4899', className: 'bg-pink-500', topic: 'design' },
+  { match: /mobile|flutter|android|ios/i, hex: '#f97316', className: 'bg-orange-500', topic: 'mobile' },
 ];
 
 function accentFor(name?: string | null) {
   const found = name ? ACCENTS.find((accent) => accent.match.test(name)) : undefined;
-  return found ?? { hex: '#2563eb', className: 'bg-brand-500' };
+  return found ?? { hex: '#2563eb', className: 'bg-brand-500', topic: 'web' };
 }
 
 export default function CourseDetail() {
@@ -36,6 +40,11 @@ export default function CourseDetail() {
   const { data: course, isLoading, isError } = useCourseBySlug(slug);
   const [isEnrollOpen, setIsEnrollOpen] = useState(false);
   const reducedMotion = useReducedMotion();
+  const customer = useCustomerStore((state) => state.customer);
+  const myEnrollments = useMyEnrollments(!!customer);
+  const activeEnrollment = myEnrollments.data?.data.find(
+    (enrollment) => enrollment.course.id === course?.id,
+  );
 
   const heroRef = useRef<HTMLElement>(null);
   const sceneProgress = useRef(0);
@@ -52,6 +61,10 @@ export default function CourseDetail() {
 
   const handleEnroll = () => {
     if (!course) return;
+    if (activeEnrollment) {
+      navigate(`/portal/my-courses/${activeEnrollment.id}`);
+      return;
+    }
     if (course.isFree) {
       setIsEnrollOpen(true);
       return;
@@ -98,6 +111,7 @@ export default function CourseDetail() {
 
   const accent = accentFor(course.category?.name);
   const syllabusModules = getSyllabusModules(course.syllabus);
+  const syllabusLevels = groupModulesByLevel(syllabusModules);
   const students = course._count?.enrollments ?? 0;
   const lowestPrice = course.plans.length
     ? Math.min(...course.plans.map((plan) => Number(plan.price)))
@@ -175,7 +189,11 @@ export default function CourseDetail() {
                 onClick={handleEnroll}
                 className="btn-primary w-full px-7 py-3.5 sm:w-auto"
               >
-                {course.isFree ? 'Enroll Now' : 'Enroll Now — Pay Securely'}
+                {activeEnrollment
+                  ? 'Continue Learning'
+                  : course.isFree
+                    ? 'Enroll Now'
+                    : 'Enroll Now — Pay Securely'}
                 <Icon name="arrow-right" size={16} />
               </MagneticButton>
               {freePreviewVideo && (
@@ -196,7 +214,7 @@ export default function CourseDetail() {
               className="aspect-[4/3] w-full rounded-hero"
               fallback={<CourseStaticVisual accentClass={accent.className} />}
             >
-              <LazyCourseScene progressRef={sceneProgress} accent={accent.hex} />
+              <LazyCourseScene progressRef={sceneProgress} accent={accent.hex} topic={accent.topic} />
             </Scene3D>
           </motion.div>
         </div>
@@ -246,20 +264,54 @@ export default function CourseDetail() {
             {syllabusModules.length > 0 && (
               <Reveal>
                 <section className="card-surface p-6">
-                  <SectionTitle icon="layers" title="Course syllabus" />
-                  <ol className="mt-5 space-y-2.5">
-                    {syllabusModules.map((module, index) => (
-                      <li
-                        key={module}
-                        className="group flex items-center gap-4 rounded-panel border border-slate-200/80 bg-white px-5 py-3.5 text-sm text-slate-600 transition-all duration-300 hover:border-brand-200 hover:shadow-soft"
-                      >
-                        <span className="flex h-8 w-8 shrink-0 items-center justify-center rounded-full bg-brand-50 text-xs font-bold text-brand-700 transition-colors group-hover:bg-brand-600 group-hover:text-white">
-                          {index + 1}
+                  <SectionTitle
+                    icon="layers"
+                    title="Course syllabus"
+                    meta={`${syllabusModules.length} ${syllabusModules.length === 1 ? 'module' : 'modules'} · Beginner to advanced`}
+                  />
+                  <div className="mt-6 space-y-7">
+                    {syllabusLevels.map((group) => (
+                      <div key={group.level}>
+                        <span
+                          className={`inline-flex items-center rounded-full px-3 py-1 text-xs font-semibold ${LEVEL_STYLES[group.level]}`}
+                        >
+                          {group.level}
                         </span>
-                        {module}
-                      </li>
+                        <ol className="mt-3 space-y-2.5">
+                          {group.modules.map((module, index) => (
+                            <li
+                              key={module.title}
+                              className="group rounded-panel border border-slate-200/80 bg-white px-5 py-4 transition-all duration-300 hover:border-brand-200 hover:shadow-soft"
+                            >
+                              <div className="flex items-center gap-4">
+                                <span className="flex h-8 w-8 shrink-0 items-center justify-center rounded-full bg-brand-50 text-xs font-bold text-brand-700 transition-colors group-hover:bg-brand-600 group-hover:text-white">
+                                  {index + 1}
+                                </span>
+                                <p className="text-sm font-semibold text-slate-900">{module.title}</p>
+                              </div>
+                              {module.topics.length > 0 && (
+                                <ul className="ml-12 mt-2.5 space-y-1.5">
+                                  {module.topics.map((topic) => (
+                                    <li
+                                      key={topic}
+                                      className="flex items-start gap-2 text-sm text-slate-500"
+                                    >
+                                      <Icon
+                                        name="check"
+                                        size={13}
+                                        className="mt-1 shrink-0 text-slate-300"
+                                      />
+                                      {topic}
+                                    </li>
+                                  ))}
+                                </ul>
+                              )}
+                            </li>
+                          ))}
+                        </ol>
+                      </div>
                     ))}
-                  </ol>
+                  </div>
                 </section>
               </Reveal>
             )}
@@ -428,7 +480,11 @@ export default function CourseDetail() {
 
               <div className="p-6">
                 <button type="button" onClick={handleEnroll} className="btn-primary w-full py-3.5">
-                  {course.isFree ? 'Enroll Now' : 'Enroll Now — Pay Securely'}
+                  {activeEnrollment
+                    ? 'Continue Learning'
+                    : course.isFree
+                      ? 'Enroll Now'
+                      : 'Enroll Now — Pay Securely'}
                 </button>
 
                 <ul className="mt-6 space-y-3 text-sm text-slate-600">
@@ -505,7 +561,7 @@ export default function CourseDetail() {
             <Price value={lowestPrice} isFree={course.isFree} className="text-base" />
           </div>
           <button type="button" onClick={handleEnroll} className="btn-primary shrink-0 px-5 py-2.5">
-            Enroll Now
+            {activeEnrollment ? 'Continue' : 'Enroll Now'}
           </button>
         </div>
       </div>
@@ -514,6 +570,7 @@ export default function CourseDetail() {
         open={isEnrollOpen}
         onClose={() => setIsEnrollOpen(false)}
         courseTitle={course.title}
+        courseId={course.id}
       />
     </>
   );
@@ -556,16 +613,38 @@ function formatFileSize(bytes: number): string {
   return `${(bytes / (1024 * 1024)).toFixed(1)} MB`;
 }
 
-function getSyllabusModules(syllabus: unknown): string[] {
+const LEVEL_ORDER: CourseModuleLevel[] = ['Beginner', 'Intermediate', 'Advanced'];
+
+const LEVEL_STYLES: Record<CourseModuleLevel, string> = {
+  Beginner: 'bg-emerald-50 text-emerald-700',
+  Intermediate: 'bg-amber-50 text-amber-700',
+  Advanced: 'bg-violet-50 text-violet-700',
+};
+
+function getSyllabusModules(syllabus: unknown): CourseSyllabusModule[] {
   if (
-    typeof syllabus === 'object' &&
-    syllabus !== null &&
-    'modules' in syllabus &&
-    Array.isArray((syllabus as Record<string, unknown>).modules)
+    typeof syllabus !== 'object' ||
+    syllabus === null ||
+    !('modules' in syllabus) ||
+    !Array.isArray((syllabus as Record<string, unknown>).modules)
   ) {
-    return ((syllabus as Record<string, unknown>).modules as unknown[]).filter(
-      (module): module is string => typeof module === 'string',
-    );
+    return [];
   }
-  return [];
+
+  return ((syllabus as Record<string, unknown>).modules as unknown[]).filter(
+    (module): module is CourseSyllabusModule =>
+      typeof module === 'object' &&
+      module !== null &&
+      typeof (module as CourseSyllabusModule).title === 'string' &&
+      LEVEL_ORDER.includes((module as CourseSyllabusModule).level),
+  );
+}
+
+function groupModulesByLevel(
+  modules: CourseSyllabusModule[],
+): Array<{ level: CourseModuleLevel; modules: CourseSyllabusModule[] }> {
+  return LEVEL_ORDER.map((level) => ({
+    level,
+    modules: modules.filter((module) => module.level === level),
+  })).filter((group) => group.modules.length > 0);
 }

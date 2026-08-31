@@ -2,6 +2,7 @@ import { Seo } from '@/components/ui/Seo';
 import { Hero } from '@/components/home/Hero';
 import { TrustStats } from '@/components/home/TrustStats';
 import { CourseGridSection } from '@/components/home/CourseGridSection';
+import { BundleGridSection } from '@/components/home/BundleGridSection';
 import { CategoriesSection } from '@/components/home/CategoriesSection';
 import { LearningJourney } from '@/components/home/LearningJourney';
 import { WhyUs } from '@/components/home/WhyUs';
@@ -12,11 +13,13 @@ import { Testimonials } from '@/components/home/Testimonials';
 import { FaqSection } from '@/components/home/FaqSection';
 import { CtaBanner } from '@/components/home/CtaBanner';
 import { useFeaturedCourses, useNewCourses, usePopularCourses } from '@/hooks/use-courses';
+import { useBundles } from '@/hooks/use-bundles';
 
 export default function Home() {
   const featured = useFeaturedCourses();
   const newCourses = useNewCourses();
   const popular = usePopularCourses();
+  const bundles = useBundles();
 
   return (
     <>
@@ -44,6 +47,17 @@ export default function Home() {
 
       <CategoriesSection />
       <LearningJourney />
+
+      <BundleGridSection
+        eyebrow="Save more"
+        title="Bundle deals"
+        subtitle="Related skills, one offer price. Unlock a set of courses in a single purchase."
+        bundles={bundles.data}
+        isLoading={bundles.isLoading}
+        isError={bundles.isError}
+        viewAllTo="/bundles"
+        tone="plain"
+      />
 
       <CourseGridSection
         eyebrow="Fresh"

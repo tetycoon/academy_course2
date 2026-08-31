@@ -1,7 +1,8 @@
 import { useMemo, useState, type ReactNode } from 'react';
-import { Link, useNavigate, useParams } from 'react-router-dom';
+import { Link, useLocation, useNavigate, useParams } from 'react-router-dom';
 import { AnimatePresence, motion } from 'framer-motion';
 import { useCourseBySlug } from '@/hooks/use-courses';
+import { useBundleBySlug } from '@/hooks/use-bundles';
 import { useSendOtp } from '@/hooks/use-auth';
 import {
   useCheckoutOtpVerify,
@@ -19,19 +20,38 @@ import { Icon } from '@/components/ui/Icon';
 import { useReducedMotion } from '@/hooks/use-reduced-motion';
 import { loadRazorpayScript, openRazorpay } from '@/lib/razorpay';
 import { getApiError } from '@/lib/api-error';
-import type { CourseDetail, CreateOrderResult } from '@/types';
+import type { CourseBundle, CourseDetail, CreateOrderResult } from '@/types';
 
 type Step = 'email' | 'otp' | 'details' | 'payment';
+
+type Purchase =
+  | { kind: 'course'; course: CourseDetail }
+  | { kind: 'bundle'; bundle: CourseBundle };
 
 const TEST_KEY_ID = 'rzp_test_dummy';
 
 export default function Checkout() {
   const { slug } = useParams<{ slug: string }>();
+  const location = useLocation();
   const navigate = useNavigate();
   const profile = useCustomerStore((state) => state.customer);
   const reducedMotion = useReducedMotion();
 
-  const { data: course, isLoading, isError } = useCourseBySlug(slug);
+  const isBundlePath = location.pathname.startsWith('/enroll-bundle');
+
+  const {
+    data: course,
+    isLoading: courseLoading,
+    isError: courseError,
+  } = useCourseBySlug(isBundlePath ? undefined : slug);
+  const {
+    data: bundle,
+    isLoading: bundleLoading,
+    isError: bundleError,
+  } = useBundleBySlug(isBundlePath ? slug : undefined);
+
+  const isLoading = isBundlePath ? bundleLoading : courseLoading;
+  const isError = isBundlePath ? bundleError : courseError;
 
   const [step, setStep] = useState<Step>(profile ? 'details' : 'email');
   const [email, setEmail] = useState(profile?.email ?? '');
@@ -73,26 +93,43 @@ export default function Checkout() {
     );
   }
 
-  if (isError || !course) {
+  if (isError || (isBundlePath ? !bundle : !course)) {
+    const backPath = isBundlePath ? '/bundles' : '/courses';
+    const backLabel = isBundlePath ? 'Browse Bundles' : 'Browse Courses';
     return (
       <div className="container-page py-24 text-center">
-        <h1 className="text-2xl font-bold text-slate-900">Course not found</h1>
+        <h1 className="text-2xl font-bold text-slate-900">
+          {isBundlePath ? 'Bundle not found' : 'Course not found'}
+        </h1>
         <p className="mt-2 text-slate-500">
-          The course you are looking for does not exist or has been removed.
+          The {isBundlePath ? 'bundle' : 'course'} you are looking for does not exist or has been removed.
         </p>
-        <Link to="/courses" className="btn-primary mt-8 px-6 py-3">
-          Browse Courses
+        <Link to={backPath} className="btn-primary mt-8 px-6 py-3">
+          {backLabel}
         </Link>
       </div>
     );
   }
 
-  if (course.isFree) {
+  const purchase: Purchase = isBundlePath
+    ? { kind: 'bundle', bundle: bundle as CourseBundle }
+    : { kind: 'course', course: course as CourseDetail };
+
+  const purchaseTitle =
+    purchase.kind === 'course' ? purchase.course.title : purchase.bundle.name;
+  const purchaseDescription =
+    purchase.kind === 'course' ? purchase.course.description : purchase.bundle.description;
+  const backLink =
+    purchase.kind === 'course'
+      ? `/courses/${purchase.course.slug}`
+      : `/bundles/${purchase.bundle.slug}`;
+
+  if (purchase.kind === 'course' && purchase.course.isFree) {
     return (
       <div className="container-page py-24 text-center">
         <h1 className="text-2xl font-bold text-slate-900">This course is free</h1>
         <p className="mt-2 text-slate-500">You can enroll in this course without payment.</p>
-        <Link to={`/courses/${course.slug}`} className="btn-primary mt-8 px-6 py-3">
+        <Link to={`/courses/${purchase.course.slug}`} className="btn-primary mt-8 px-6 py-3">
           Back to Course
         </Link>
       </div>
@@ -149,16 +186,92 @@ export default function Checkout() {
   };
 
   const handlePayNow = () => {
-    if (!selectedPlanId) {
-      setOrderError('Please select a plan to continue.');
+    setOrderError(null);
+
+    if (purchase.kind === 'course') {
+      if (!selectedPlanId) {
+        setOrderError('Please select a plan to continue.');
+        return;
+      }
+
+      createOrder.mutate(
+        {
+          courseId: purchase.course.id,
+          planId: selectedPlanId,
+          customerData,
+        },
+        {
+          onSuccess: async (order) => {
+            if (order.keyId === TEST_KEY_ID) {
+              setTestOrder(order);
+              return;
+            }
+
+            try {
+              await loadRazorpayScript();
+            } catch {
+              setOrderError('Could not load the payment gateway. Please try again.');
+              return;
+            }
+
+            const instance = openRazorpay({
+              key: order.keyId,
+              amount: order.amount,
+              currency: order.currency,
+              name: 'Tech Tycoon Academy',
+              description: purchase.course.title,
+              order_id: order.orderId,
+              prefill: {
+                name: customerData.name,
+                email: customerData.email,
+                contact: customerData.mobile ?? '',
+              },
+              theme: { color: '#2563eb' },
+              modal: {
+                ondismiss: () => navigate('/payment/cancelled'),
+              },
+              handler: async (response) => {
+                setIsProcessing(true);
+                try {
+                  const result = await verifyPayment.mutateAsync({
+                    razorpayOrderId: response.razorpay_order_id,
+                    razorpayPaymentId: response.razorpay_payment_id,
+                    razorpaySignature: response.razorpay_signature,
+                  });
+                  navigate(
+                    `/payment/success?enrollmentId=${result.enrollmentId ?? ''}${
+                      result.bundleId ? `&bundleId=${result.bundleId}` : ''
+                    }`,
+                    {
+                      state: {
+                        courseTitle: purchase.course.title,
+                        amount: order.amount,
+                        orderId: order.orderId,
+                      },
+                    },
+                  );
+                } catch {
+                  navigate('/payment/failed');
+                }
+              },
+            });
+
+            if (!instance) {
+              setOrderError('Payment gateway is not available. Please try again.');
+            }
+          },
+          onError: (error) =>
+            setOrderError(
+              getApiError(error) ?? 'Could not create the order. Please try again.',
+            ),
+        },
+      );
       return;
     }
 
-    setOrderError(null);
     createOrder.mutate(
       {
-        courseId: course.id,
-        planId: selectedPlanId,
+        bundleId: purchase.bundle.id,
         customerData,
       },
       {
@@ -180,7 +293,7 @@ export default function Checkout() {
             amount: order.amount,
             currency: order.currency,
             name: 'Tech Tycoon Academy',
-            description: course.title,
+            description: purchase.bundle.name,
             order_id: order.orderId,
             prefill: {
               name: customerData.name,
@@ -199,13 +312,18 @@ export default function Checkout() {
                   razorpayPaymentId: response.razorpay_payment_id,
                   razorpaySignature: response.razorpay_signature,
                 });
-                navigate(`/payment/success?enrollmentId=${result.enrollmentId ?? ''}`, {
-                  state: {
-                    courseTitle: course.title,
-                    amount: order.amount,
-                    orderId: order.orderId,
+                navigate(
+                  `/payment/success?enrollmentId=${result.enrollmentId ?? ''}&bundleId=${
+                    result.bundleId ?? ''
+                  }`,
+                  {
+                    state: {
+                      courseTitle: purchase.bundle.name,
+                      amount: order.amount,
+                      orderId: order.orderId,
+                    },
                   },
-                });
+                );
               } catch {
                 navigate('/payment/failed');
               }
@@ -217,7 +335,9 @@ export default function Checkout() {
           }
         },
         onError: (error) =>
-          setOrderError(getApiError(error) ?? 'Could not create the order. Please try again.'),
+          setOrderError(
+            getApiError(error) ?? 'Could not create the order. Please try again.',
+          ),
       },
     );
   };
@@ -232,13 +352,18 @@ export default function Checkout() {
       { razorpayOrderId: testOrder.orderId },
       {
         onSuccess: (result) => {
-          navigate(`/payment/success?enrollmentId=${result.enrollmentId ?? ''}`, {
-            state: {
-              courseTitle: course.title,
-              amount: testOrder.amount,
-              orderId: testOrder.orderId,
+          navigate(
+            `/payment/success?enrollmentId=${result.enrollmentId ?? ''}&bundleId=${
+              result.bundleId ?? ''
+            }`,
+            {
+              state: {
+                courseTitle: purchaseTitle,
+                amount: testOrder.amount,
+                orderId: testOrder.orderId,
+              },
             },
-          });
+          );
         },
         onError: () => {
           setIsProcessing(false);
@@ -261,7 +386,10 @@ export default function Checkout() {
 
   return (
     <>
-      <Seo title={`Checkout — ${course.title}`} description={course.description ?? undefined} />
+      <Seo
+        title={`Checkout — ${purchaseTitle}`}
+        description={purchaseDescription ?? undefined}
+      />
 
       {/* ---------------- Header ---------------- */}
       <section className="relative isolate overflow-hidden border-b border-slate-200/70 bg-hero-light">
@@ -271,11 +399,11 @@ export default function Checkout() {
 
         <div className="container-page relative py-9">
           <Link
-            to={`/courses/${course.slug}`}
+            to={backLink}
             className="inline-flex items-center gap-1.5 text-sm font-medium text-slate-500 transition-colors hover:text-brand-700"
           >
             <Icon name="arrow-right" size={15} className="rotate-180" />
-            Back to course
+            {purchase.kind === 'course' ? 'Back to course' : 'Back to bundle'}
           </Link>
           <h1 className="mt-3 text-2xl font-bold tracking-tight text-slate-900 sm:text-3xl">
             Secure checkout
@@ -488,14 +616,23 @@ export default function Checkout() {
 
               {step === 'payment' && !testOrder && (
                 <motion.div key="payment" {...stepMotion}>
-                  <PlanSelector
-                    course={course}
-                    selectedPlanId={selectedPlanId}
-                    onSelect={setSelectedPlanId}
-                    onPay={handlePayNow}
-                    isCreating={createOrder.isPending}
-                    disabled={isProcessing}
-                  />
+                  {purchase.kind === 'course' ? (
+                    <PlanSelector
+                      course={purchase.course}
+                      selectedPlanId={selectedPlanId}
+                      onSelect={setSelectedPlanId}
+                      onPay={handlePayNow}
+                      isCreating={createOrder.isPending}
+                      disabled={isProcessing}
+                    />
+                  ) : (
+                    <BundlePaymentCard
+                      bundle={purchase.bundle}
+                      onPay={handlePayNow}
+                      isCreating={createOrder.isPending}
+                      disabled={isProcessing}
+                    />
+                  )}
                 </motion.div>
               )}
 
@@ -513,7 +650,15 @@ export default function Checkout() {
           </div>
 
           <aside>
-            <OrderSummary course={course} plan={selectedPlan} isProcessing={isProcessing} />
+            {purchase.kind === 'course' ? (
+              <OrderSummary
+                course={purchase.course}
+                plan={selectedPlan}
+                isProcessing={isProcessing}
+              />
+            ) : (
+              <BundleOrderSummary bundle={purchase.bundle} isProcessing={isProcessing} />
+            )}
           </aside>
         </div>
       </div>
@@ -746,6 +891,142 @@ function TestPaymentCard({
         Order reference: <span className="font-mono text-slate-700">{order.orderId}</span>
       </p>
     </CheckoutCard>
+  );
+}
+
+function BundlePaymentCard({
+  bundle,
+  onPay,
+  isCreating,
+  disabled,
+}: {
+  bundle: CourseBundle;
+  onPay: () => void;
+  isCreating: boolean;
+  disabled: boolean;
+}) {
+  const savings = Number(bundle.originalPrice) - Number(bundle.offerPrice);
+
+  return (
+    <CheckoutCard
+      icon="layers"
+      title={`${bundle.name} — bundle offer`}
+      description="One payment unlocks plan-level access to every course in this bundle."
+    >
+      <ul className="space-y-2.5">
+        {bundle.items.map((item) => (
+          <li
+            key={item.id}
+            className="flex items-center gap-2.5 rounded-soft border border-slate-200/70 bg-slate-50/50 px-3.5 py-2.5 text-sm text-slate-700"
+          >
+            <Icon name="check-circle" size={15} className="shrink-0 text-emerald-500" />
+            <span className="min-w-0 flex-1 truncate">{item.course.title}</span>
+            <span className="shrink-0 text-xs text-slate-400">{item.plan.planName}</span>
+          </li>
+        ))}
+      </ul>
+
+      <div className="mt-5 flex flex-wrap items-baseline gap-3 rounded-panel border border-slate-200/70 px-4 py-3.5">
+        <span className="text-sm text-slate-500">Offer price</span>
+        <Price value={bundle.offerPrice} className="text-2xl font-extrabold text-brand-700" />
+        <Price value={bundle.originalPrice} className="text-sm text-slate-400 line-through" />
+        {savings > 0 && (
+          <span className="ml-auto inline-flex items-center gap-1 rounded-full bg-emerald-50 px-2.5 py-1 text-xs font-bold text-emerald-700">
+            You save <Price value={savings} />
+          </span>
+        )}
+      </div>
+
+      <button
+        type="button"
+        onClick={onPay}
+        disabled={disabled || isCreating}
+        className="btn-primary mt-6 w-full py-3.5 text-base"
+      >
+        {isCreating ? (
+          'Creating order…'
+        ) : (
+          <>
+            Pay <Price value={bundle.offerPrice} className="!text-white" />
+          </>
+        )}
+      </button>
+
+      <p className="mt-4 flex items-center justify-center gap-2 text-xs text-slate-400">
+        <Icon name="shield" size={13} />
+        256-bit encrypted · You will be redirected to Razorpay
+      </p>
+    </CheckoutCard>
+  );
+}
+
+function BundleOrderSummary({
+  bundle,
+  isProcessing,
+}: {
+  bundle: CourseBundle;
+  isProcessing: boolean;
+}) {
+  return (
+    <div className="card-glass sticky top-24 overflow-hidden">
+      {bundle.banner ? (
+        <img src={resolveMediaUrl(bundle.banner)} alt="" className="h-32 w-full object-cover" />
+      ) : (
+        <div className="h-24 w-full bg-gradient-brand" />
+      )}
+
+      <div className="p-6">
+        <h3 className="text-sm font-semibold uppercase tracking-wider text-slate-400">
+          Order summary
+        </h3>
+        <p className="mt-3 font-semibold leading-6 text-slate-900">{bundle.name}</p>
+        <p className="mt-1 text-sm text-slate-500">
+          {bundle.items.length} {bundle.items.length === 1 ? 'course' : 'courses'} included
+        </p>
+
+        <dl className="mt-5 space-y-2.5 border-t border-slate-200/70 pt-4 text-sm">
+          <div className="flex items-center justify-between">
+            <dt className="text-slate-500">Combined value</dt>
+            <dd className="font-medium text-slate-900">
+              <Price value={bundle.originalPrice} />
+            </dd>
+          </div>
+          <div className="flex items-center justify-between">
+            <dt className="text-slate-500">Offer price</dt>
+            <dd className="font-medium text-brand-700">
+              <Price value={bundle.offerPrice} />
+            </dd>
+          </div>
+          <div className="flex items-center justify-between">
+            <dt className="text-slate-500">Tax</dt>
+            <dd className="text-slate-500">Included</dd>
+          </div>
+          <div className="mt-2 flex items-center justify-between border-t border-slate-200/70 pt-3">
+            <dt className="font-semibold text-slate-900">Total</dt>
+            <dd className="text-xl font-bold text-slate-900">
+              <Price value={bundle.offerPrice} className="text-xl" />
+            </dd>
+          </div>
+        </dl>
+
+        <ul className="mt-5 space-y-2 border-t border-slate-200/70 pt-4 text-xs text-slate-500">
+          <li className="flex items-center gap-2">
+            <Icon name="check-circle" size={14} className="text-emerald-500" />
+            Instant access to all courses after payment
+          </li>
+          <li className="flex items-center gap-2">
+            <Icon name="check-circle" size={14} className="text-emerald-500" />
+            Invoice emailed to you
+          </li>
+        </ul>
+
+        {isProcessing && (
+          <p className="mt-5 rounded-soft bg-amber-50 px-4 py-2.5 text-center text-xs text-amber-800">
+            Do not close this page while the payment is being verified.
+          </p>
+        )}
+      </div>
+    </div>
   );
 }
 

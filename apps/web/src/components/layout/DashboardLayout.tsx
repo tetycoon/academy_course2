@@ -10,6 +10,7 @@ import { Icon, type IconName } from '@/components/ui/Icon';
 const ADMIN_LINKS: Array<{ to: string; label: string; icon: IconName; end?: boolean }> = [
   { to: '/admin', label: 'Dashboard', icon: 'chart', end: true },
   { to: '/admin/courses', label: 'Courses', icon: 'book' },
+  { to: '/admin/bundles', label: 'Bundles', icon: 'layers' },
   { to: '/admin/trainers', label: 'Trainers', icon: 'academic' },
   { to: '/admin/customers', label: 'Customers', icon: 'users' },
   { to: '/admin/enrollments', label: 'Enrollments', icon: 'check-circle' },
