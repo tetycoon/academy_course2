@@ -1,8 +1,11 @@
 import { useState } from 'react';
-import { useLocation, useNavigate } from 'react-router-dom';
+import { Link, useLocation, useNavigate } from 'react-router-dom';
 import { useAdminLogin } from '@/hooks/use-auth';
 import { useToast } from '@/components/ui/Toast';
 import { Seo } from '@/components/ui/Seo';
+import { AuthShell } from '@/components/layout/AuthShell';
+import { Icon } from '@/components/ui/Icon';
+import { IconField } from '@/components/ui/IconField';
 
 export default function Login() {
   const navigate = useNavigate();
@@ -11,9 +14,9 @@ export default function Login() {
   const login = useAdminLogin();
   const [email, setEmail] = useState('');
   const [password, setPassword] = useState('');
+  const [showPassword, setShowPassword] = useState(false);
 
-  const from = (location.state as { from?: { pathname?: string } } | null)
-    ?.from?.pathname;
+  const from = (location.state as { from?: { pathname?: string } } | null)?.from?.pathname;
 
   const handleSubmit = async (event: React.FormEvent) => {
     event.preventDefault();
@@ -34,63 +37,72 @@ export default function Login() {
   return (
     <>
       <Seo
-        title="Admin Login — Antony Online Courses"
-        description="Admin login for the Antony online course platform."
+        title="Admin Login — Tech Tycoon Academy"
+        description="Admin login for the Tech Tycoon Academy platform."
       />
-      <div className="flex min-h-[calc(100vh-4rem)] items-center justify-center px-4 py-12">
-        <div className="w-full max-w-md">
-          <div className="rounded-2xl border border-slate-200 bg-white p-8 shadow-card">
-            <h1 className="text-2xl font-bold text-slate-900">Admin Login</h1>
-            <p className="mt-1 text-sm text-slate-500">
-              Sign in to manage your courses.
-            </p>
 
-            <form onSubmit={handleSubmit} className="mt-6 space-y-4">
-              <div>
-                <label htmlFor="login-email" className="input-label">
-                  Email
-                </label>
-                <input
-                  id="login-email"
-                  type="email"
-                  required
-                  value={email}
-                  onChange={(event) => setEmail(event.target.value)}
-                  placeholder="admin@example.com"
-                  autoComplete="email"
-                  disabled={login.isPending}
-                  className="input-base"
-                />
-              </div>
+      <AuthShell
+        badge="Administrator"
+        title="Admin login"
+        subtitle="Sign in to manage courses, learners, batches and payments."
+        highlights={[
+          { icon: 'chart', text: 'Live revenue and enrolment analytics' },
+          { icon: 'users', text: 'Learner, trainer and batch management' },
+          { icon: 'award', text: 'Certificate issuing and verification' },
+        ]}
+        footer={
+          <>
+            Are you a student?{' '}
+            <Link to="/portal/login" className="font-medium text-brand-600 hover:underline">
+              Student login
+            </Link>
+          </>
+        }
+      >
+        <form onSubmit={handleSubmit} className="space-y-5">
+          <IconField
+            id="login-email"
+            label="Email"
+            icon="mail"
+            type="email"
+            required
+            value={email}
+            onChange={setEmail}
+            placeholder="admin@example.com"
+            autoComplete="email"
+            disabled={login.isPending}
+          />
 
-              <div>
-                <label htmlFor="login-password" className="input-label">
-                  Password
-                </label>
-                <input
-                  id="login-password"
-                  type="password"
-                  required
-                  value={password}
-                  onChange={(event) => setPassword(event.target.value)}
-                  placeholder="Enter your password"
-                  autoComplete="current-password"
-                  disabled={login.isPending}
-                  className="input-base"
-                />
-              </div>
-
+          <IconField
+            id="login-password"
+            label="Password"
+            icon="lock"
+            type={showPassword ? 'text' : 'password'}
+            required
+            value={password}
+            onChange={setPassword}
+            placeholder="Enter your password"
+            autoComplete="current-password"
+            disabled={login.isPending}
+            rightAction={
               <button
-                type="submit"
-                disabled={login.isPending}
-                className="btn w-full bg-brand-600 py-2.5 text-sm font-semibold text-white transition-colors hover:bg-brand-700 disabled:opacity-50"
+                type="button"
+                onClick={() => setShowPassword((value) => !value)}
+                className="rounded-full p-1.5 text-slate-400 transition-colors hover:text-brand-600"
+                aria-label={showPassword ? 'Hide password' : 'Show password'}
+                tabIndex={-1}
               >
-                {login.isPending ? 'Signing in...' : 'Sign In'}
+                <Icon name={showPassword ? 'eye-off' : 'eye'} size={17} />
               </button>
-            </form>
-          </div>
-        </div>
-      </div>
+            }
+          />
+
+          <button type="submit" disabled={login.isPending} className="btn-primary w-full py-3">
+            {login.isPending ? 'Signing in…' : 'Sign In'}
+            {!login.isPending && <Icon name="arrow-right" size={16} />}
+          </button>
+        </form>
+      </AuthShell>
     </>
   );
 }

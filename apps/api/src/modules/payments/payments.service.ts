@@ -14,7 +14,7 @@ import {
   Prisma,
 } from '@prisma/client';
 import { PrismaService } from '../../prisma/prisma.service';
-import { RazorpayService } from './razorpay.service';
+import { RazorpayService, TEST_KEY_SECRET } from './razorpay.service';
 import { NotificationsService } from '../notifications/notifications.service';
 import { CreateOrderDto } from './dto/create-order.dto';
 import { VerifyPaymentDto } from './dto/verify-payment.dto';
@@ -43,38 +43,79 @@ export class PaymentsService {
   ) {}
 
   async createOrder(dto: CreateOrderDto) {
-    const course = await this.prismaService.course.findFirst({
-      where: { id: dto.courseId, status: CourseStatus.PUBLISHED, deletedAt: null },
-    });
+    let courseId: string | null = null;
+    let planId: string | null = null;
+    let bundleId: string | null = null;
+    let amount: Prisma.Decimal;
 
-    if (!course) {
-      throw new NotFoundException('Course not found or not published');
+    if (dto.bundleId) {
+      const bundle = await this.prismaService.courseBundle.findFirst({
+        where: {
+          id: dto.bundleId,
+          status: CourseStatus.PUBLISHED,
+          deletedAt: null,
+        },
+      });
+
+      if (!bundle) {
+        throw new NotFoundException('Bundle not found or not published');
+      }
+
+      bundleId = bundle.id;
+      amount = bundle.offerPrice;
+    } else {
+      const course = await this.prismaService.course.findFirst({
+        where: {
+          id: dto.courseId,
+          status: CourseStatus.PUBLISHED,
+          deletedAt: null,
+        },
+      });
+
+      if (!course) {
+        throw new NotFoundException('Course not found or not published');
+      }
+
+      const plan = await this.prismaService.coursePlan.findUnique({
+        where: { id: dto.planId },
+      });
+
+      if (!plan || plan.courseId !== dto.courseId) {
+        throw new BadRequestException('Plan not found for this course');
+      }
+
+      courseId = dto.courseId ?? null;
+      planId = dto.planId ?? null;
+      amount = plan.price;
     }
 
-    const plan = await this.prismaService.coursePlan.findUnique({
-      where: { id: dto.planId },
-    });
+    const amountInPaise = Math.round(Number(amount) * 100);
 
-    if (!plan || plan.courseId !== dto.courseId) {
-      throw new BadRequestException('Plan not found for this course');
+    let razorpayOrder: { id: string };
+    try {
+      razorpayOrder = await this.razorpayService.createOrder({
+        amount: amountInPaise,
+        currency: 'INR',
+        receipt: `rcpt_${Date.now()}`,
+      });
+    } catch (error) {
+      this.logger.error(
+        `Failed to create Razorpay order: ${(error as Error).message}`,
+      );
+      throw new BadRequestException(
+        `Could not create the order: ${(error as Error).message}`,
+      );
     }
-
-    const amountInPaise = Math.round(Number(plan.price) * 100);
-
-    const razorpayOrder = await this.razorpayService.createOrder({
-      amount: amountInPaise,
-      currency: 'INR',
-      receipt: `rcpt_${Date.now()}`,
-    });
 
     await this.prismaService.payment.create({
       data: {
         razorpayOrderId: razorpayOrder.id,
-        amount: plan.price,
+        amount,
         currency: 'INR',
         status: PaymentStatus.CREATED,
-        courseId: dto.courseId,
-        planId: dto.planId,
+        courseId,
+        planId,
+        bundleId,
         customerName: dto.customerData.name,
         customerEmail: dto.customerData.email.toLowerCase().trim(),
         customerMobile: dto.customerData.mobile,
@@ -119,6 +160,41 @@ export class PaymentsService {
       throw new BadRequestException('Invalid payment signature');
     }
 
+    const result = await this.capturePayment(payment, dto.razorpayPaymentId);
+
+    return result;
+  }
+
+  async completeTestPayment(dto: { razorpayOrderId: string }) {
+    if (!this.razorpayService.isTestMode()) {
+      throw new UnauthorizedException('Test payment endpoint is disabled');
+    }
+
+    const payment = await this.prismaService.payment.findUnique({
+      where: { razorpayOrderId: dto.razorpayOrderId },
+    });
+
+    if (!payment) {
+      throw new NotFoundException('Order not found');
+    }
+
+    this.logger.log(
+      `[TEST MODE] Completing simulated payment for order ${dto.razorpayOrderId}`,
+    );
+
+    return this.capturePayment(payment, `pay_test_${Date.now()}`);
+  }
+
+  private async capturePayment(
+    payment: {
+      id: string;
+      status: PaymentStatus;
+      customerName: string;
+      customerEmail: string;
+      customerMobile?: string | null;
+    },
+    razorpayPaymentId: string,
+  ) {
     const result = await this.prismaService.$transaction(async (tx) => {
       const fresh = await tx.payment.findUnique({ where: { id: payment.id } });
 
@@ -134,15 +210,19 @@ export class PaymentsService {
         throw new BadRequestException('Payment was already marked as failed');
       }
 
-      return this.captureAndEnroll(tx, fresh, dto.razorpayPaymentId);
+      return this.captureAndEnroll(tx, fresh, razorpayPaymentId);
     });
 
-    if (result.customer && result.enrollmentId) {
-      this.notifyPurchaseSuccess(
-        result.customer.id,
-        result.enrollmentId,
-        payment,
-      );
+    if (result.customer) {
+      if (result.bundleId) {
+        this.notifyBundlePurchaseSuccess(result.customer.id, result.bundleId);
+      } else if (result.enrollmentId) {
+        this.notifyPurchaseSuccess(
+          result.customer.id,
+          result.enrollmentId,
+          payment,
+        );
+      }
     }
 
     return result;
@@ -275,6 +355,7 @@ export class PaymentsService {
           customer: { select: { id: true, name: true, email: true } },
           course: { select: { id: true, title: true, slug: true } },
           plan: { select: { id: true, planName: true } },
+          bundle: { select: { id: true, name: true, slug: true } },
           enrollment: {
             select: {
               id: true,
@@ -306,6 +387,22 @@ export class PaymentsService {
         customer: true,
         course: { select: { id: true, title: true, slug: true } },
         plan: true,
+        bundle: {
+          select: {
+            id: true,
+            name: true,
+            slug: true,
+            offerPrice: true,
+            items: {
+              orderBy: { order: 'asc' },
+              select: {
+                course: { select: { id: true, title: true, slug: true } },
+                plan: { select: { id: true, planName: true } },
+              },
+            },
+          },
+        },
+        bundleEnrollments: { select: { enrollmentId: true } },
         enrollment: {
           include: {
             course: { select: { id: true, title: true, slug: true } },
@@ -328,6 +425,7 @@ export class PaymentsService {
       include: {
         course: { select: { id: true, title: true, slug: true } },
         plan: { select: { id: true, planName: true } },
+        bundle: { select: { id: true, name: true, slug: true } },
         enrollment: {
           select: { id: true, status: true },
         },
@@ -345,6 +443,7 @@ export class PaymentsService {
         customer: true,
         course: { select: { id: true, title: true, slug: true } },
         plan: { select: { id: true, planName: true, price: true } },
+        bundle: { select: { id: true, name: true, slug: true } },
       },
     });
 
@@ -367,9 +466,18 @@ export class PaymentsService {
         city: payment.customer?.city ?? payment.customerCity,
         state: payment.customer?.state ?? payment.customerState,
       },
-      course: { id: payment.course.id, title: payment.course.title },
+      course: payment.course
+        ? { id: payment.course.id, title: payment.course.title }
+        : null,
       plan: payment.plan
         ? { id: payment.plan.id, planName: payment.plan.planName }
+        : null,
+      bundle: payment.bundle
+        ? {
+            id: payment.bundle.id,
+            name: payment.bundle.name,
+            bundleType: 'BUNDLE',
+          }
         : null,
       paidAt: payment.paidAt,
       refundedAt: payment.refundedAt,
@@ -417,7 +525,19 @@ export class PaymentsService {
         data: { status: PaymentStatus.REFUNDED, refundedAt: new Date() },
       });
 
-      if (payment.enrollmentId) {
+      if (payment.bundleId) {
+        const bundleEnrollments = await tx.bundlePaymentEnrollment.findMany({
+          where: { paymentId: id },
+        });
+
+        await tx.enrollment.updateMany({
+          where: {
+            id: { in: bundleEnrollments.map((item) => item.enrollmentId) },
+            status: EnrollmentStatus.ACTIVE,
+          },
+          data: { status: EnrollmentStatus.CANCELLED },
+        });
+      } else if (payment.enrollmentId) {
         await tx.enrollment.update({
           where: { id: payment.enrollmentId },
           data: { status: EnrollmentStatus.CANCELLED },
@@ -495,7 +615,19 @@ export class PaymentsService {
         data: { status: PaymentStatus.REFUNDED, refundedAt: new Date() },
       });
 
-      if (payment.enrollmentId) {
+      if (payment.bundleId) {
+        const bundleEnrollments = await tx.bundlePaymentEnrollment.findMany({
+          where: { paymentId },
+        });
+
+        await tx.enrollment.updateMany({
+          where: {
+            id: { in: bundleEnrollments.map((item) => item.enrollmentId) },
+            status: EnrollmentStatus.ACTIVE,
+          },
+          data: { status: EnrollmentStatus.CANCELLED },
+        });
+      } else if (payment.enrollmentId) {
         await tx.enrollment.update({
           where: { id: payment.enrollmentId },
           data: { status: EnrollmentStatus.CANCELLED },
@@ -508,8 +640,9 @@ export class PaymentsService {
     tx: Tx,
     payment: {
       id: string;
-      courseId: string;
-      planId: string;
+      courseId?: string | null;
+      planId?: string | null;
+      bundleId?: string | null;
       customerName: string;
       customerEmail: string;
       customerMobile?: string | null;
@@ -518,6 +651,18 @@ export class PaymentsService {
     },
     razorpayPaymentId?: string,
   ) {
+    if (payment.bundleId) {
+      return this.captureAndEnrollBundle(
+        tx,
+        { ...payment, bundleId: payment.bundleId },
+        razorpayPaymentId,
+      );
+    }
+
+    if (!payment.courseId || !payment.planId) {
+      throw new BadRequestException('Order is missing course details');
+    }
+
     const email = payment.customerEmail.toLowerCase().trim();
 
     let customer = await tx.customer.findFirst({
@@ -572,13 +717,141 @@ export class PaymentsService {
         name: customer.name,
         email: customer.email,
       },
+      bundleId: null,
+    };
+  }
+
+  private async captureAndEnrollBundle(
+    tx: Tx,
+    payment: {
+      id: string;
+      bundleId: string;
+      customerName: string;
+      customerEmail: string;
+      customerMobile?: string | null;
+      customerCity?: string | null;
+      customerState?: string | null;
+    },
+    razorpayPaymentId?: string,
+  ) {
+    const email = payment.customerEmail.toLowerCase().trim();
+
+    let customer = await tx.customer.findFirst({
+      where: { email, deletedAt: null },
+    });
+
+    if (!customer) {
+      customer = await tx.customer.create({
+        data: {
+          name: payment.customerName,
+          email,
+          mobile: payment.customerMobile,
+          city: payment.customerCity,
+          state: payment.customerState,
+        },
+      });
+    }
+
+    const items = await tx.courseBundleItem.findMany({
+      where: { bundleId: payment.bundleId, course: { deletedAt: null } },
+      orderBy: { order: 'asc' },
+    });
+
+    if (!items.length) {
+      throw new BadRequestException('Bundle has no enrollable courses');
+    }
+
+    let firstEnrollmentId: string | null = null;
+
+    for (const item of items) {
+      let enrollment = await tx.enrollment.findFirst({
+        where: { customerId: customer.id, courseId: item.courseId },
+      });
+
+      if (!enrollment) {
+        enrollment = await tx.enrollment.create({
+          data: {
+            customerId: customer.id,
+            courseId: item.courseId,
+            planId: item.planId,
+            status: EnrollmentStatus.ACTIVE,
+          },
+        });
+      }
+
+      firstEnrollmentId = firstEnrollmentId ?? enrollment.id;
+
+      const linked = await tx.bundlePaymentEnrollment.findUnique({
+        where: {
+          paymentId_courseId: {
+            paymentId: payment.id,
+            courseId: item.courseId,
+          },
+        },
+      });
+
+      if (!linked) {
+        await tx.bundlePaymentEnrollment.create({
+          data: {
+            bundleId: payment.bundleId,
+            paymentId: payment.id,
+            customerId: customer.id,
+            courseId: item.courseId,
+            enrollmentId: enrollment.id,
+          },
+        });
+      }
+    }
+
+    await tx.payment.update({
+      where: { id: payment.id },
+      data: {
+        razorpayPaymentId,
+        customerId: customer.id,
+        status: PaymentStatus.CAPTURED,
+        paidAt: new Date(),
+      },
+    });
+
+    this.logger.log(
+      `Payment captured: ${payment.id} (bundle ${payment.bundleId}, ${items.length} courses)`,
+    );
+
+    return {
+      success: true,
+      enrollmentId: firstEnrollmentId,
+      bundleId: payment.bundleId,
+      customer: {
+        id: customer.id,
+        name: customer.name,
+        email: customer.email,
+      },
     };
   }
 
   private async buildCapturedResult(
     tx: Tx,
-    payment: { enrollmentId?: string | null },
+    payment: { id: string; enrollmentId?: string | null; bundleId?: string | null },
   ) {
+    if (payment.bundleId) {
+      const enrollments = await tx.bundlePaymentEnrollment.findMany({
+        where: { paymentId: payment.id },
+        include: { customer: true },
+      });
+
+      return {
+        success: true,
+        enrollmentId: enrollments[0]?.enrollmentId ?? null,
+        bundleId: payment.bundleId,
+        customer: enrollments[0]?.customer
+          ? {
+              id: enrollments[0].customer.id,
+              name: enrollments[0].customer.name,
+              email: enrollments[0].customer.email,
+            }
+          : null,
+      };
+    }
     const enrollment = payment.enrollmentId
       ? await tx.enrollment.findUnique({
           where: { id: payment.enrollmentId },
@@ -589,6 +862,7 @@ export class PaymentsService {
     return {
       success: true,
       enrollmentId: enrollment?.id ?? null,
+      bundleId: null,
       customer: enrollment?.customer
         ? {
             id: enrollment.customer.id,
@@ -600,10 +874,12 @@ export class PaymentsService {
   }
 
   private buildSignature(orderId: string, paymentId: string): string {
-    const secret = this.configService.get<string>(
-      'RAZORPAY_KEY_SECRET',
-      'dev-razorpay-secret',
-    );
+    const secret = this.razorpayService.isTestMode()
+      ? TEST_KEY_SECRET
+      : this.configService.get<string>(
+          'RAZORPAY_KEY_SECRET',
+          'dev-razorpay-secret',
+        );
 
     return createHmac('sha256', secret)
       .update(`${orderId}|${paymentId}`)
@@ -666,6 +942,60 @@ export class PaymentsService {
       .catch((error) => {
         this.logger.warn(
           `Failed to queue purchase notifications for ${customerId}: ${(error as Error).message}`,
+        );
+      });
+  }
+
+  private notifyBundlePurchaseSuccess(customerId: string, bundleId: string) {
+    this.prismaService.courseBundle
+      .findUnique({
+        where: { id: bundleId },
+        include: { items: { select: { course: { select: { title: true } } } } },
+      })
+      .then((bundle) => {
+        if (!bundle) {
+          return;
+        }
+
+        const planName = `${bundle.items.length} course${
+          bundle.items.length === 1 ? '' : 's'
+        }`;
+        const amount = Number(bundle.offerPrice);
+
+        return this.prismaService.payment
+          .findFirst({
+            where: { customerId, bundleId },
+            orderBy: { createdAt: 'desc' },
+          })
+          .then((payment) => {
+            if (!payment) {
+              return;
+            }
+
+            return Promise.all([
+              this.notificationsService.sendPaymentConfirmation({
+                customerId,
+                email: payment.customerEmail,
+                mobile: payment.customerMobile,
+                customerName: payment.customerName,
+                courseTitle: bundle.name,
+                planName,
+                amount,
+              }),
+              this.notificationsService.sendEnrollmentConfirmation({
+                customerId,
+                email: payment.customerEmail,
+                mobile: payment.customerMobile,
+                customerName: payment.customerName,
+                courseTitle: bundle.name,
+                planName,
+              }),
+            ]);
+          });
+      })
+      .catch((error) => {
+        this.logger.warn(
+          `Failed to queue bundle purchase notifications for ${customerId}: ${(error as Error).message}`,
         );
       });
   }

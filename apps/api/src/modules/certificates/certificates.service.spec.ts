@@ -4,8 +4,10 @@ import {
   ConflictException,
   BadRequestException,
 } from '@nestjs/common';
+import { ConfigService } from '@nestjs/config';
 import { CertificateStatus } from '@prisma/client';
 import { CertificatesService } from './certificates.service';
+import { CertificateRenderService } from './certificate-render.service';
 import { PrismaService } from '../../prisma/prisma.service';
 import { NotificationsService } from '../notifications/notifications.service';
 
@@ -33,6 +35,20 @@ const mockNotificationsService = {
   sendCertificate: jest.fn(() => Promise.resolve()),
 };
 
+const mockRenderService = {
+  renderPdf: jest.fn(),
+  renderHtml: jest.fn(),
+};
+
+const mockConfigService = {
+  get: jest.fn((key: string, fallback?: string) => {
+    if (key === 'WEB_URL') return fallback ?? 'http://localhost:3000';
+    if (key === 'CERTIFICATE_ISSUER_NAME') return fallback ?? 'Antony Courses';
+    if (key === 'CERTIFICATE_ISSUER_TITLE') return fallback ?? 'Course Director';
+    return fallback;
+  }),
+};
+
 const mockCustomer = { id: 'customer-1', name: 'John', email: 'john@x.com', mobile: null };
 const mockCourse = { id: 'course-1', title: 'Web Dev' };
 
@@ -42,10 +58,25 @@ const mockGenerateDto = {
   certificateUrl: 'https://files.example.com/cert.pdf',
 };
 
+const mockCertificate = {
+  id: 'cert-1',
+  customerId: 'customer-1',
+  courseId: 'course-1',
+  enrollmentId: null,
+  certificateId: 'CERT-1',
+  certificateUrl: 'https://files.example.com/cert.pdf',
+  issuedAt: new Date('2026-01-15T00:00:00.000Z'),
+  status: CertificateStatus.SENT,
+  customer: { id: 'customer-1', name: 'John', email: 'john@x.com' },
+  course: { id: 'course-1', title: 'Web Dev', slug: 'web-dev' },
+  enrollment: null,
+};
+
 describe('CertificatesService', () => {
   let service: CertificatesService;
   let prisma: typeof mockPrismaService;
   let notifications: typeof mockNotificationsService;
+  let render: typeof mockRenderService;
 
   beforeEach(async () => {
     jest.clearAllMocks();
@@ -55,6 +86,8 @@ describe('CertificatesService', () => {
         CertificatesService,
         { provide: PrismaService, useValue: mockPrismaService },
         { provide: NotificationsService, useValue: mockNotificationsService },
+        { provide: CertificateRenderService, useValue: mockRenderService },
+        { provide: ConfigService, useValue: mockConfigService },
       ],
     }).compile();
 
@@ -65,6 +98,9 @@ describe('CertificatesService', () => {
     notifications = module.get<NotificationsService>(
       NotificationsService,
     ) as unknown as typeof mockNotificationsService;
+    render = module.get<CertificateRenderService>(
+      CertificateRenderService,
+    ) as unknown as typeof mockRenderService;
   });
 
   it('should be defined', () => {
@@ -72,7 +108,7 @@ describe('CertificatesService', () => {
   });
 
   describe('generate', () => {
-    it('should create a certificate with a generated id and dispatch notification', async () => {
+    it('should create a certificate with a generated id without dispatching a notification', async () => {
       prisma.customer.findFirst.mockResolvedValue(mockCustomer);
       prisma.course.findFirst.mockResolvedValue(mockCourse);
       prisma.certificate.create.mockResolvedValue({
@@ -100,9 +136,7 @@ describe('CertificatesService', () => {
         }),
       );
       expect(result.certificateId).toMatch(/^CERT-/);
-      expect(notifications.sendCertificate).toHaveBeenCalledWith(
-        expect.objectContaining({ certificateId: result.certificateId }),
-      );
+      expect(notifications.sendCertificate).not.toHaveBeenCalled();
     });
 
     it('should throw NotFoundException when the customer does not exist', async () => {
@@ -156,28 +190,6 @@ describe('CertificatesService', () => {
         service.generate({ ...mockGenerateDto, enrollmentId: 'enrollment-1' }),
       ).rejects.toThrow('Certificate can only be generated for a completed enrollment');
     });
-
-    it('should not fail when the notification dispatch rejects', async () => {
-      prisma.customer.findFirst.mockResolvedValue(mockCustomer);
-      prisma.course.findFirst.mockResolvedValue(mockCourse);
-      prisma.certificate.create.mockResolvedValue({
-        id: 'cert-1',
-        customerId: 'customer-1',
-        courseId: 'course-1',
-        certificateId: 'CERT-XXXX-XXXX-XXXX',
-        certificateUrl: null,
-        status: CertificateStatus.GENERATED,
-        customer: mockCustomer,
-        course: mockCourse,
-      });
-      notifications.sendCertificate.mockRejectedValue(
-        new Error('queue down'),
-      );
-
-      const result = await service.generate(mockGenerateDto);
-
-      expect(result.certificateId).toBe('CERT-XXXX-XXXX-XXXX');
-    });
   });
 
   describe('findAll', () => {
@@ -212,6 +224,64 @@ describe('CertificatesService', () => {
             OR: expect.any(Array),
           }),
         }),
+      );
+    });
+  });
+
+  describe('verify', () => {
+    it('should return public verification details for a valid certificate', async () => {
+      prisma.certificate.findUnique.mockResolvedValue({
+        id: 'cert-1',
+        certificateId: 'CERT-ABC-123-XYZ',
+        certificateUrl: 'https://files.example.com/cert.pdf',
+        status: CertificateStatus.SENT,
+        issuedAt: new Date('2026-01-01T00:00:00.000Z'),
+        customer: { name: 'John Doe' },
+        course: { title: 'Web Dev' },
+      });
+
+      const result = await service.verify('CERT-ABC-123-XYZ');
+
+      expect(prisma.certificate.findUnique).toHaveBeenCalledWith({
+        where: { certificateId: 'CERT-ABC-123-XYZ' },
+        include: {
+          customer: { select: { name: true } },
+          course: { select: { title: true } },
+        },
+      });
+      expect(result).toEqual({
+        valid: true,
+        certificateId: 'CERT-ABC-123-XYZ',
+        status: CertificateStatus.SENT,
+        issuedAt: new Date('2026-01-01T00:00:00.000Z'),
+        customerName: 'John Doe',
+        courseTitle: 'Web Dev',
+        certificateUrl: 'https://files.example.com/cert.pdf',
+      });
+    });
+
+    it('should mark a revoked certificate as invalid', async () => {
+      prisma.certificate.findUnique.mockResolvedValue({
+        id: 'cert-1',
+        certificateId: 'CERT-REVOKED-1',
+        certificateUrl: null,
+        status: CertificateStatus.REVOKED,
+        issuedAt: new Date('2026-01-01T00:00:00.000Z'),
+        customer: { name: 'John Doe' },
+        course: { title: 'Web Dev' },
+      });
+
+      const result = await service.verify('CERT-REVOKED-1');
+
+      expect(result.valid).toBe(false);
+      expect(result.status).toBe(CertificateStatus.REVOKED);
+    });
+
+    it('should throw NotFoundException when the certificate does not exist', async () => {
+      prisma.certificate.findUnique.mockResolvedValue(null);
+
+      await expect(service.verify('CERT-MISSING')).rejects.toThrow(
+        NotFoundException,
       );
     });
   });
@@ -275,11 +345,68 @@ describe('CertificatesService', () => {
     });
   });
 
+  describe('renderPdf', () => {
+    it('should render a pdf from the certificate template with certificate data', async () => {
+      prisma.certificate.findFirst.mockResolvedValue(mockCertificate);
+      render.renderPdf.mockResolvedValue(Buffer.from('%PDF-1.4'));
+
+      const result = await service.renderPdf('cert-1');
+
+      expect(render.renderPdf).toHaveBeenCalledWith(
+        expect.objectContaining({
+          studentName: 'John',
+          courseTitle: 'Web Dev',
+          certificateId: 'CERT-1',
+          issuedAt: '15 January 2026',
+          verifyUrl: 'http://localhost:3000/certificates/verify/CERT-1',
+          revoked: false,
+        }),
+      );
+      expect(result.filename).toBe('CERT-1.pdf');
+      expect(result.contentType).toBe('application/pdf');
+    });
+
+    it('should mark the certificate as revoked in the rendered pdf', async () => {
+      prisma.certificate.findFirst.mockResolvedValue({
+        ...mockCertificate,
+        status: CertificateStatus.REVOKED,
+      });
+      render.renderPdf.mockResolvedValue(Buffer.from('%PDF-1.4'));
+
+      await service.renderPdf('cert-1');
+
+      expect(render.renderPdf).toHaveBeenCalledWith(
+        expect.objectContaining({ revoked: true }),
+      );
+    });
+
+    it('should render html preview with customer data', async () => {
+      prisma.certificate.findFirst.mockResolvedValue(mockCertificate);
+      render.renderHtml.mockReturnValue('<html>preview</html>');
+
+      const result = await service.renderHtml('cert-1');
+
+      expect(result).toBe('<html>preview</html>');
+      expect(render.renderHtml).toHaveBeenCalledWith(
+        expect.objectContaining({ studentName: 'John' }),
+      );
+    });
+
+    it('should throw NotFoundException when the certificate does not exist', async () => {
+      prisma.certificate.findFirst.mockResolvedValue(null);
+
+      await expect(service.renderPdf('missing')).rejects.toThrow(
+        NotFoundException,
+      );
+    });
+  });
+
   describe('send', () => {
     it('should mark the certificate as sent and dispatch a notification', async () => {
       prisma.certificate.findUnique.mockResolvedValue({
         id: 'cert-1',
         certificateId: 'CERT-1',
+        status: CertificateStatus.GENERATED,
         course: { title: 'Web Dev' },
       });
       prisma.certificate.update.mockResolvedValue({
@@ -299,6 +426,33 @@ describe('CertificatesService', () => {
         }),
       );
       expect(notifications.sendCertificate).toHaveBeenCalled();
+      expect(result.status).toBe(CertificateStatus.SENT);
+    });
+
+    it('should not dispatch a notification when the certificate was already sent', async () => {
+      prisma.certificate.findUnique.mockResolvedValue({
+        id: 'cert-1',
+        certificateId: 'CERT-1',
+        status: CertificateStatus.SENT,
+        course: { title: 'Web Dev' },
+      });
+      prisma.certificate.update.mockResolvedValue({
+        id: 'cert-1',
+        certificateId: 'CERT-1',
+        status: CertificateStatus.SENT,
+        customer: mockCustomer,
+        course: mockCourse,
+      });
+
+      const result = await service.send('cert-1');
+
+      expect(prisma.certificate.update).toHaveBeenCalledWith(
+        expect.objectContaining({
+          where: { id: 'cert-1' },
+          data: { status: CertificateStatus.SENT },
+        }),
+      );
+      expect(notifications.sendCertificate).not.toHaveBeenCalled();
       expect(result.status).toBe(CertificateStatus.SENT);
     });
 

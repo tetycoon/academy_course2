@@ -8,6 +8,7 @@ import { StatusBadge } from '@/components/admin/StatusBadge';
 import { Modal } from '@/components/ui/Modal';
 import { Skeleton } from '@/components/ui/Skeleton';
 import { useToast } from '@/components/ui/Toast';
+import { api } from '@/lib/axios';
 import {
   useAdminCertificates,
   useAdminCertificateMutations,
@@ -18,6 +19,55 @@ import { formatDate } from '@/lib/format';
 import type { CertificateStatusType } from '@/types';
 
 const PAGE_SIZE = 10;
+
+function CertificatePreviewLink({ certificateId }: { certificateId: string }) {
+  const [objectUrl, setObjectUrl] = useState<string | null>(null);
+  const [pending, setPending] = useState(false);
+
+  useEffect(
+    () => () => {
+      if (objectUrl) {
+        URL.revokeObjectURL(objectUrl);
+      }
+    },
+    [objectUrl],
+  );
+
+  const openPreview = async () => {
+    if (objectUrl) {
+      window.open(objectUrl, '_blank');
+      return;
+    }
+    if (pending) {
+      return;
+    }
+    setPending(true);
+    try {
+      const data = (await api.get(`/certificates/${certificateId}/preview`, {
+        responseType: 'arraybuffer',
+      })) as unknown as ArrayBuffer;
+      const url = URL.createObjectURL(
+        new Blob([data], { type: 'application/pdf' }),
+      );
+      setObjectUrl(url);
+      window.open(url, '_blank');
+    } catch {
+      window.alert('Failed to load certificate preview');
+    } finally {
+      setPending(false);
+    }
+  };
+
+  return (
+    <button
+      type="button"
+      onClick={openPreview}
+      className="text-xs font-medium text-brand-600 hover:underline disabled:opacity-50"
+    >
+      {pending ? 'Preparing…' : 'Preview'}
+    </button>
+  );
+}
 
 const STATUS_OPTIONS: { value: '' | CertificateStatusType; label: string }[] = [
   { value: '', label: 'All statuses' },
@@ -73,7 +123,7 @@ export default function AdminCertificates() {
             <button
               type="button"
               onClick={() => setGenerateOpen(true)}
-              className="btn bg-brand-600 px-4 py-2 text-sm font-medium text-white hover:bg-brand-700"
+              className="btn-primary px-4 py-2"
             >
               Generate Certificate
             </button>
@@ -81,20 +131,20 @@ export default function AdminCertificates() {
         }
       />
 
-      <div className="overflow-hidden rounded-2xl border border-slate-200 bg-white shadow-card">
+      <div className="table-shell">
         <div className="overflow-x-auto">
           <table className="w-full text-left text-sm">
-            <thead className="border-b border-slate-200 bg-slate-50">
+            <thead className="table-head">
               <tr>
-                <th className="px-5 py-3 font-medium text-slate-600">Certificate</th>
-                <th className="px-5 py-3 font-medium text-slate-600">Customer</th>
-                <th className="px-5 py-3 font-medium text-slate-600">Course</th>
-                <th className="px-5 py-3 font-medium text-slate-600">Issued</th>
-                <th className="px-5 py-3 font-medium text-slate-600">Status</th>
+                <th className="px-5 py-3.5">Certificate</th>
+                <th className="px-5 py-3.5">Customer</th>
+                <th className="px-5 py-3.5">Course</th>
+                <th className="px-5 py-3.5">Issued</th>
+                <th className="px-5 py-3.5">Status</th>
                 <th className="px-5 py-3 text-right font-medium text-slate-600">Actions</th>
               </tr>
             </thead>
-            <tbody className="divide-y divide-slate-100">
+            <tbody>
               {certificates.isLoading &&
                 Array.from({ length: 5 }).map((_, index) => (
                   <tr key={index}>
@@ -121,21 +171,24 @@ export default function AdminCertificates() {
 
               {!certificates.isLoading &&
                 certificates.data?.data.map((certificate) => (
-                  <tr key={certificate.id} className="hover:bg-slate-50">
+                  <tr key={certificate.id} className="table-row">
                     <td className="px-5 py-4">
                       <p className="font-mono text-xs font-medium text-slate-900">
                         {certificate.certificateId}
                       </p>
-                      {certificate.certificateUrl && (
-                        <a
-                          href={certificate.certificateUrl}
-                          target="_blank"
-                          rel="noreferrer"
-                          className="text-xs text-brand-600 hover:underline"
-                        >
-                          Open
-                        </a>
-                      )}
+                      <div className="mt-1 flex items-center gap-3">
+                        <CertificatePreviewLink certificateId={certificate.id} />
+                        {certificate.certificateUrl && (
+                          <a
+                            href={certificate.certificateUrl}
+                            target="_blank"
+                            rel="noreferrer"
+                            className="text-xs text-brand-600 hover:underline"
+                          >
+                            Original
+                          </a>
+                        )}
+                      </div>
                     </td>
                     <td className="px-5 py-4">
                       <p className="font-medium text-slate-900">
@@ -295,14 +348,14 @@ function GenerateModal({ onClose }: { onClose: () => void }) {
             type="button"
             onClick={onClose}
             disabled={mutations.generateCertificate.isPending}
-            className="btn border border-slate-300 px-4 py-2 text-sm text-slate-700 hover:bg-slate-50 disabled:opacity-50"
+            className="btn-secondary px-4 py-2"
           >
             Cancel
           </button>
           <button
             type="submit"
             disabled={mutations.generateCertificate.isPending}
-            className="btn bg-brand-600 px-4 py-2 text-sm font-medium text-white hover:bg-brand-700 disabled:opacity-50"
+            className="btn-primary px-4 py-2"
           >
             {mutations.generateCertificate.isPending ? 'Generating…' : 'Generate'}
           </button>

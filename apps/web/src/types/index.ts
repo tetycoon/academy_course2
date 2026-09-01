@@ -100,8 +100,16 @@ export interface BatchSummary {
   startDate: string | null;
 }
 
+export type CourseModuleLevel = 'Beginner' | 'Intermediate' | 'Advanced';
+
+export interface CourseSyllabusModule {
+  level: CourseModuleLevel;
+  title: string;
+  topics: string[];
+}
+
 export interface CourseSyllabus {
-  modules: string[];
+  modules: CourseSyllabusModule[];
 }
 
 export interface CourseDetail extends CourseCard {
@@ -398,6 +406,16 @@ export interface GenerateCertificateInput {
   certificateUrl?: string;
 }
 
+export interface CertificateVerifyResult {
+  valid: boolean;
+  certificateId: string;
+  status: CertificateStatusType;
+  issuedAt: string;
+  customerName: string;
+  courseTitle: string;
+  certificateUrl: string | null;
+}
+
 export interface NotificationListItem {
   id: string;
   type: NotificationTypeType;
@@ -431,6 +449,7 @@ export interface PaymentListItem {
   refundedAt: string | null;
   createdAt: string;
   customer: { id: string; name: string; email: string } | null;
+  bundle: { id: string; name: string } | null;
   enrollment: {
     id: string;
     course: { id: string; title: string };
@@ -513,6 +532,7 @@ export interface UpdateCustomerProfileInput {
 export interface WatchProgressInput {
   secondsWatched: number;
   completed?: boolean;
+  durationSeconds?: number;
 }
 
 export interface WatchProgressState {
@@ -556,6 +576,17 @@ export interface PortalSession {
   course: { id: string; title: string; banner: string | null };
   trainer: { id: string; name: string } | null;
   batch: { id: string; name: string } | null;
+}
+
+export interface EnrollFreeResult {
+  id: string;
+  courseId: string;
+  status: EnrollmentStatusType;
+  course: {
+    id: string;
+    slug: string;
+    title: string;
+  };
 }
 
 export interface PortalEnrollment {
@@ -639,8 +670,9 @@ export interface CheckoutCustomerData {
 }
 
 export interface CreateOrderInput {
-  courseId: string;
-  planId: string;
+  courseId?: string;
+  planId?: string;
+  bundleId?: string;
   customerData: CheckoutCustomerData;
 }
 
@@ -662,6 +694,7 @@ export interface VerifyPaymentInput {
 export interface VerifyPaymentResult {
   success: boolean;
   enrollmentId: string | null;
+  bundleId: string | null;
   customer: { id: string; name: string; email: string } | null;
 }
 
@@ -680,8 +713,9 @@ export interface MyPaymentListItem {
   paidAt: string | null;
   refundedAt: string | null;
   createdAt: string;
-  course: { id: string; title: string; slug: string };
+  course: { id: string; title: string; slug: string } | null;
   plan: { id: string; planName: string } | null;
+  bundle: { id: string; name: string; slug: string } | null;
   enrollment: { id: string; status: EnrollmentStatusType } | null;
 }
 
@@ -700,10 +734,63 @@ export interface InvoiceData {
     city: string | null;
     state: string | null;
   };
-  course: { id: string; title: string };
+  course: { id: string; title: string } | null;
   plan: { id: string; planName: string } | null;
+  bundle: { id: string; name: string } | null;
   paidAt: string | null;
   refundedAt: string | null;
   issuedAt: string;
 }
+
+// ---- Course bundles (Phase 6) ----
+
+export interface CourseBundleItem {
+  id: string;
+  courseId: string;
+  planId: string;
+  order: number;
+  course: {
+    id: string;
+    title: string;
+    slug: string;
+    banner: string | null;
+    duration: string | null;
+    description: string | null;
+  };
+  plan: { id: string; planName: string; price: number | string; certAvailable: boolean };
+}
+
+export interface CourseBundle {
+  id: string;
+  name: string;
+  slug: string;
+  description: string | null;
+  banner: string | null;
+  originalPrice: number | string;
+  offerPrice: number | string;
+  currency: string;
+  status: CourseStatus;
+  validity: number | null;
+  features: string[] | null;
+  createdAt: string;
+  items: CourseBundleItem[];
+}
+
+export interface AdminBundleListItem extends CourseBundle {
+  _count: { payments: number };
+}
+
+export interface CreateBundleInput {
+  name: string;
+  slug?: string;
+  description?: string;
+  banner?: string;
+  offerPrice: number;
+  validity?: number;
+  features?: string[];
+  status?: CourseStatus;
+  items: { courseId: string; planId: string; order?: number }[];
+}
+
+export type UpdateBundleInput = Partial<CreateBundleInput>;
 

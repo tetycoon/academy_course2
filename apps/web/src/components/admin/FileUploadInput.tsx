@@ -6,7 +6,7 @@ interface FileUploadInputProps {
   value: string;
   onChange: (url: string) => void;
   accept?: string;
-  kind?: 'image' | 'file';
+  kind?: 'image' | 'file' | 'video';
 }
 
 export function FileUploadInput({
@@ -64,12 +64,12 @@ export function FileUploadInput({
           type="button"
           onClick={() => inputRef.current?.click()}
           disabled={uploading}
-          className="btn shrink-0 border border-slate-300 px-4 py-2 text-sm text-slate-700 hover:bg-slate-50 disabled:opacity-50"
+          className="btn-secondary shrink-0 px-4 py-2.5"
         >
           {uploading ? 'Uploading…' : 'Upload'}
         </button>
       </div>
-      {error && <p className="mt-1 text-sm text-red-600">{error}</p>}
+      {error && <p className="input-error">{error}</p>}
     </div>
   );
 }

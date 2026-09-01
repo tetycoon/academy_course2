@@ -125,11 +125,12 @@ model Customer {
   updatedAt   DateTime  @updatedAt
   deletedAt   DateTime?
 
-  enrollments  Enrollment[]
-  payments     Payment[]
-  certificates Certificate[]
-  notifications Notification[]
-  watchProgress WatchProgress[]
+  enrollments              Enrollment[]
+  payments                 Payment[]
+  certificates             Certificate[]
+  notifications            Notification[]
+  watchProgress            WatchProgress[]
+  bundlePaymentEnrollments BundlePaymentEnrollment[]
 
   @@index([email])
   @@index([mobile])
@@ -173,16 +174,18 @@ model Course {
   createdAt     DateTime     @default(now())
   updatedAt     DateTime     @updatedAt
 
-  category   Category?        @relation(fields: [categoryId], references: [id], onDelete: SetNull)
-  trainer    Trainer?         @relation(fields: [trainerId], references: [id], onDelete: SetNull)
-  plans      CoursePlan[]
-  enrollments Enrollment[]
-  sessions   Session[]
-  videos     RecordedVideo[]
-  materials  Material[]
-  certificates Certificate[]
-  batches    Batch[]
-  payments   Payment[]
+  category                 Category?                 @relation(fields: [categoryId], references: [id], onDelete: SetNull)
+  trainer                  Trainer?                  @relation(fields: [trainerId], references: [id], onDelete: SetNull)
+  plans                    CoursePlan[]
+  bundleItems              CourseBundleItem[]
+  enrollments              Enrollment[]
+  sessions                 Session[]
+  videos                   RecordedVideo[]
+  materials                Material[]
+  certificates             Certificate[]
+  batches                  Batch[]
+  payments                 Payment[]
+  bundlePaymentEnrollments BundlePaymentEnrollment[]
 
   @@index([status])
   @@index([slug])
@@ -193,23 +196,95 @@ model Course {
 }
 
 model CoursePlan {
-  id            String        @id @default(uuid())
+  id            String   @id @default(uuid())
   courseId      String
   planName      String
-  price         Decimal       @db.Decimal(10, 2)
+  price         Decimal  @db.Decimal(10, 2)
   duration      String?
   features      Json?
   validity      Int?
-  certAvailable Boolean       @default(true)
-  createdAt     DateTime      @default(now())
-  updatedAt     DateTime      @updatedAt
+  certAvailable Boolean  @default(true)
+  createdAt     DateTime @default(now())
+  updatedAt     DateTime @updatedAt
 
-  course      Course       @relation(fields: [courseId], references: [id], onDelete: Cascade)
+  course      Course             @relation(fields: [courseId], references: [id], onDelete: Cascade)
   enrollments Enrollment[]
   payments    Payment[]
+  bundleItems CourseBundleItem[]
 
   @@unique([courseId, planName])
   @@index([courseId])
+}
+
+// A bundle groups courses under a single discounted "offer" price. Each course
+// in a bundle is tied to an explicit CoursePlan (the plan the buyer receives).
+model CourseBundle {
+  id            String       @id @default(uuid())
+  name          String
+  slug          String       @unique
+  description   String?
+  banner        String?
+  // Sum of the included plans' prices — shown as the "normal value" anchor.
+  originalPrice Decimal      @default(0) @db.Decimal(10, 2)
+  // The discounted price the buyer actually pays.
+  offerPrice    Decimal      @db.Decimal(10, 2)
+  currency      String       @default("INR")
+  status        CourseStatus @default(DRAFT)
+  validity      Int?
+  features      Json?
+  deletedAt     DateTime?
+  createdAt     DateTime     @default(now())
+  updatedAt     DateTime     @updatedAt
+
+  items                   CourseBundleItem[]
+  payments                Payment[]
+  BundlePaymentEnrollment BundlePaymentEnrollment[]
+
+  @@index([status])
+  @@index([slug])
+  @@index([createdAt])
+}
+
+model CourseBundleItem {
+  id        String   @id @default(uuid())
+  bundleId  String
+  courseId  String
+  planId    String
+  order     Int      @default(0)
+  createdAt DateTime @default(now())
+
+  bundle CourseBundle @relation(fields: [bundleId], references: [id], onDelete: Cascade)
+  course Course       @relation(fields: [courseId], references: [id], onDelete: Restrict)
+  plan   CoursePlan   @relation(fields: [planId], references: [id], onDelete: Restrict)
+
+  @@unique([bundleId, courseId])
+  @@index([bundleId])
+  @@index([courseId])
+  @@index([planId])
+}
+
+// Links one bundle payment to the multiple enrollments it created, so refunds
+// and invoices can resolve every enrollment that belongs to a single purchase.
+model BundlePaymentEnrollment {
+  id           String   @id @default(uuid())
+  bundleId     String
+  paymentId    String
+  customerId   String
+  courseId     String
+  enrollmentId String
+  createdAt    DateTime @default(now())
+
+  bundle     CourseBundle @relation(fields: [bundleId], references: [id], onDelete: Restrict)
+  payment    Payment      @relation(fields: [paymentId], references: [id], onDelete: Cascade)
+  customer   Customer     @relation(fields: [customerId], references: [id], onDelete: Restrict)
+  course     Course       @relation(fields: [courseId], references: [id], onDelete: Restrict)
+  enrollment Enrollment   @relation(fields: [enrollmentId], references: [id], onDelete: Restrict)
+
+  @@unique([paymentId, courseId])
+  @@index([bundleId])
+  @@index([paymentId])
+  @@index([customerId])
+  @@index([enrollmentId])
 }
 
 model Trainer {
@@ -244,7 +319,7 @@ model RecordedVideo {
   createdAt  DateTime @default(now())
   updatedAt  DateTime @updatedAt
 
-  course Course @relation(fields: [courseId], references: [id], onDelete: Cascade)
+  course        Course          @relation(fields: [courseId], references: [id], onDelete: Cascade)
   watchProgress WatchProgress[]
 
   @@index([courseId])
@@ -252,15 +327,15 @@ model RecordedVideo {
 }
 
 model Material {
-  id        String       @id @default(uuid())
+  id        String        @id @default(uuid())
   courseId  String
   title     String
   fileUrl   String
   type      MaterialType?
   fileSize  Int?
-  order     Int          @default(0)
-  createdAt DateTime     @default(now())
-  updatedAt DateTime     @updatedAt
+  order     Int           @default(0)
+  createdAt DateTime      @default(now())
+  updatedAt DateTime      @updatedAt
 
   course Course @relation(fields: [courseId], references: [id], onDelete: Cascade)
 
@@ -294,17 +369,17 @@ model Batch {
 }
 
 model Session {
-  id           String        @id @default(uuid())
-  courseId     String
-  trainerId    String?
-  batchId      String?
-  title        String
-  meetingLink  String
-  scheduledAt  DateTime
-  duration     Int?
-  status       SessionStatus @default(SCHEDULED)
-  createdAt    DateTime      @default(now())
-  updatedAt    DateTime      @updatedAt
+  id          String        @id @default(uuid())
+  courseId    String
+  trainerId   String?
+  batchId     String?
+  title       String
+  meetingLink String
+  scheduledAt DateTime
+  duration    Int?
+  status      SessionStatus @default(SCHEDULED)
+  createdAt   DateTime      @default(now())
+  updatedAt   DateTime      @updatedAt
 
   course  Course   @relation(fields: [courseId], references: [id], onDelete: Cascade)
   trainer Trainer? @relation(fields: [trainerId], references: [id], onDelete: SetNull)
@@ -331,13 +406,14 @@ model Enrollment {
   createdAt   DateTime         @default(now())
   updatedAt   DateTime         @updatedAt
 
-  customer    Customer    @relation(fields: [customerId], references: [id], onDelete: Cascade)
-  course      Course      @relation(fields: [courseId], references: [id], onDelete: Restrict)
-  plan        CoursePlan? @relation(fields: [planId], references: [id], onDelete: SetNull)
-  trainer     Trainer?    @relation(fields: [trainerId], references: [id], onDelete: SetNull)
-  batch       Batch?      @relation(fields: [batchId], references: [id], onDelete: SetNull)
-  payment     Payment?
-  certificate Certificate?
+  customer                 Customer                  @relation(fields: [customerId], references: [id], onDelete: Cascade)
+  course                   Course                    @relation(fields: [courseId], references: [id], onDelete: Restrict)
+  plan                     CoursePlan?               @relation(fields: [planId], references: [id], onDelete: SetNull)
+  trainer                  Trainer?                  @relation(fields: [trainerId], references: [id], onDelete: SetNull)
+  batch                    Batch?                    @relation(fields: [batchId], references: [id], onDelete: SetNull)
+  payment                  Payment?
+  certificate              Certificate?
+  bundlePaymentEnrollments BundlePaymentEnrollment[]
 
   @@unique([customerId, courseId])
   @@index([customerId])
@@ -359,8 +435,11 @@ model Payment {
   id                String        @id @default(uuid())
   customerId        String?
   enrollmentId      String?       @unique
-  courseId          String
-  planId            String
+  // A payment is for exactly one purchase: either a single course+plan,
+  // or a whole course bundle. The pair (courseId/planId) or bundleId is set.
+  courseId          String?
+  planId            String?
+  bundleId          String?
   razorpayOrderId   String        @unique
   razorpayPaymentId String?       @unique
   amount            Decimal       @db.Decimal(10, 2)
@@ -376,14 +455,17 @@ model Payment {
   createdAt         DateTime      @default(now())
   updatedAt         DateTime      @updatedAt
 
-  customer   Customer?   @relation(fields: [customerId], references: [id], onDelete: SetNull)
-  enrollment Enrollment? @relation(fields: [enrollmentId], references: [id], onDelete: SetNull)
-  course     Course      @relation(fields: [courseId], references: [id], onDelete: Restrict)
-  plan       CoursePlan  @relation(fields: [planId], references: [id], onDelete: Restrict)
+  customer          Customer?                 @relation(fields: [customerId], references: [id], onDelete: SetNull)
+  enrollment        Enrollment?               @relation(fields: [enrollmentId], references: [id], onDelete: SetNull)
+  course            Course?                   @relation(fields: [courseId], references: [id], onDelete: SetNull)
+  plan              CoursePlan?               @relation(fields: [planId], references: [id], onDelete: SetNull)
+  bundle            CourseBundle?             @relation(fields: [bundleId], references: [id], onDelete: SetNull)
+  bundleEnrollments BundlePaymentEnrollment[]
 
   @@index([customerId])
   @@index([courseId])
   @@index([planId])
+  @@index([bundleId])
   @@index([status])
   @@index([paidAt])
 }
@@ -410,19 +492,19 @@ model Certificate {
 }
 
 model Notification {
-  id        String              @id @default(uuid())
+  id         String              @id @default(uuid())
   customerId String
-  type      NotificationType
-  channel   NotificationChannel
-  title     String
-  message   String?
-  status    NotificationStatus  @default(PENDING)
-  error     String?
-  metadata  Json?
-  sentAt    DateTime?
-  readAt    DateTime?
-  createdAt DateTime            @default(now())
-  updatedAt DateTime            @updatedAt
+  type       NotificationType
+  channel    NotificationChannel
+  title      String
+  message    String?
+  status     NotificationStatus  @default(PENDING)
+  error      String?
+  metadata   Json?
+  sentAt     DateTime?
+  readAt     DateTime?
+  createdAt  DateTime            @default(now())
+  updatedAt  DateTime            @updatedAt
 
   customer Customer @relation(fields: [customerId], references: [id], onDelete: Cascade)
 
@@ -443,8 +525,8 @@ model WatchProgress {
   lastWatchedAt  DateTime @updatedAt
   createdAt      DateTime @default(now())
 
-  customer Customer       @relation(fields: [customerId], references: [id], onDelete: Cascade)
-  video    RecordedVideo  @relation(fields: [videoId], references: [id], onDelete: Cascade)
+  customer Customer      @relation(fields: [customerId], references: [id], onDelete: Cascade)
+  video    RecordedVideo @relation(fields: [videoId], references: [id], onDelete: Cascade)
 
   @@unique([customerId, videoId])
   @@index([customerId])

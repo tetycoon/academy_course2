@@ -1,12 +1,12 @@
 import { useEffect, useRef, useState } from 'react';
 import { Link } from 'react-router-dom';
+import { AnimatePresence, motion } from 'framer-motion';
 import { StatusBadge } from '@/components/admin/StatusBadge';
 import { Skeleton } from '@/components/ui/Skeleton';
+import { Icon } from '@/components/ui/Icon';
 import { useToast } from '@/components/ui/Toast';
-import {
-  useMarkNotificationRead,
-  useMyNotifications,
-} from '@/hooks/use-portal';
+import { useMarkNotificationRead, useMyNotifications } from '@/hooks/use-portal';
+import { useReducedMotion } from '@/hooks/use-reduced-motion';
 import { formatDateTime } from '@/lib/format';
 
 export function NotificationDropdown() {
@@ -15,6 +15,7 @@ export function NotificationDropdown() {
   const containerRef = useRef<HTMLDivElement>(null);
   const notifications = useMyNotifications(5);
   const markRead = useMarkNotificationRead();
+  const reducedMotion = useReducedMotion();
 
   const list = notifications.data?.data ?? [];
   const unreadCount = list.filter((notification) => !notification.readAt).length;
@@ -33,8 +34,16 @@ export function NotificationDropdown() {
       }
     }
 
+    function handleEscape(event: KeyboardEvent) {
+      if (event.key === 'Escape') setOpen(false);
+    }
+
     document.addEventListener('mousedown', handleClickOutside);
-    return () => document.removeEventListener('mousedown', handleClickOutside);
+    document.addEventListener('keydown', handleEscape);
+    return () => {
+      document.removeEventListener('mousedown', handleClickOutside);
+      document.removeEventListener('keydown', handleEscape);
+    };
   }, [open]);
 
   const handleMarkRead = (id: string) => {
@@ -48,32 +57,30 @@ export function NotificationDropdown() {
       <button
         type="button"
         onClick={() => setOpen((current) => !current)}
-        className="relative flex h-9 w-9 items-center justify-center rounded-lg border border-slate-200 text-slate-600 hover:bg-slate-50"
-        aria-label="Notifications"
+        className="relative flex h-10 w-10 items-center justify-center rounded-soft border border-slate-200 bg-white text-slate-600 transition-colors hover:border-brand-200 hover:text-brand-700"
+        aria-label={
+          unreadCount > 0 ? `Notifications, ${unreadCount} unread` : 'Notifications'
+        }
         aria-expanded={open}
+        aria-haspopup="true"
       >
-        <svg
-          className="h-4 w-4"
-          fill="none"
-          stroke="currentColor"
-          strokeWidth="2"
-          viewBox="0 0 24 24"
-        >
-          <path
-            strokeLinecap="round"
-            strokeLinejoin="round"
-            d="M15 17h5l-1.405-1.405A2.032 2.032 0 0118 14.158V11a6.002 6.002 0 00-4-5.659V5a2 2 0 10-4 0v.341C7.67 6.165 6 8.388 6 11v3.159c0 .538-.214 1.055-.595 1.436L4 17h5m6 0v1a3 3 0 11-6 0v-1m6 0H9"
-          />
-        </svg>
+        <Icon name="bell" size={18} />
         {unreadCount > 0 && (
-          <span className="absolute -right-1 -top-1 flex h-4 min-w-4 items-center justify-center rounded-full bg-brand-600 px-1 text-[10px] font-semibold text-white">
+          <span className="absolute -right-1 -top-1 flex h-[1.125rem] min-w-[1.125rem] items-center justify-center rounded-full bg-brand-600 px-1 text-[10px] font-bold text-white ring-2 ring-white">
             {unreadCount}
           </span>
         )}
       </button>
 
-      {open && (
-        <div className="absolute right-0 z-50 mt-2 w-80 overflow-hidden rounded-2xl border border-slate-200 bg-white shadow-lg">
+      <AnimatePresence>
+        {open && (
+        <motion.div
+          initial={reducedMotion ? false : { opacity: 0, y: -8, scale: 0.98 }}
+          animate={{ opacity: 1, y: 0, scale: 1 }}
+          exit={reducedMotion ? undefined : { opacity: 0, y: -6, scale: 0.98 }}
+          transition={{ duration: 0.2, ease: [0.16, 1, 0.3, 1] }}
+          className="absolute right-0 z-50 mt-2 w-80 max-w-[calc(100vw-2rem)] overflow-hidden rounded-surface border border-slate-200/70 bg-white shadow-depth"
+        >
           <div className="flex items-center justify-between border-b border-slate-100 px-4 py-3">
             <p className="text-sm font-semibold text-slate-900">
               Notifications
@@ -90,8 +97,8 @@ export function NotificationDropdown() {
           <div className="max-h-80 overflow-y-auto">
             {notifications.isLoading ? (
               <div className="space-y-3 p-4">
-                <Skeleton className="h-12 w-full rounded-xl" />
-                <Skeleton className="h-12 w-full rounded-xl" />
+                <Skeleton className="h-12 w-full rounded-panel" variant="rectangular" />
+                <Skeleton className="h-12 w-full rounded-panel" variant="rectangular" />
               </div>
             ) : list.length > 0 ? (
               <ul className="divide-y divide-slate-100">
@@ -132,13 +139,14 @@ export function NotificationDropdown() {
                 ))}
               </ul>
             ) : (
-              <p className="px-4 py-8 text-center text-sm text-slate-500">
+              <p className="px-4 py-10 text-center text-sm text-slate-500">
                 No notifications yet.
               </p>
             )}
           </div>
-        </div>
-      )}
+        </motion.div>
+        )}
+      </AnimatePresence>
     </div>
   );
 }

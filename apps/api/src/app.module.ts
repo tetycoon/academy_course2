@@ -8,6 +8,7 @@ import { AuthModule } from './modules/auth/auth.module';
 import { CategoriesModule } from './modules/categories/categories.module';
 import { CoursesModule } from './modules/courses/courses.module';
 import { CoursePlansModule } from './modules/course-plans/course-plans.module';
+import { CourseBundlesModule } from './modules/course-bundles/course-bundles.module';
 import { TrainersModule } from './modules/trainers/trainers.module';
 import { RecordedVideosModule } from './modules/recorded-videos/recorded-videos.module';
 import { CustomersModule } from './modules/customers/customers.module';
@@ -59,6 +60,7 @@ function buildRedisUrl(configService: ConfigService): string {
     CategoriesModule,
     CoursesModule,
     CoursePlansModule,
+    CourseBundlesModule,
     TrainersModule,
     RecordedVideosModule,
     CustomersModule,

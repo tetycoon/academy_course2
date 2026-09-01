@@ -5,6 +5,7 @@ import {
   IsOptional,
   IsString,
   IsUUID,
+  ValidateIf,
   ValidateNested,
 } from 'class-validator';
 import { ApiProperty, ApiPropertyOptional } from '@nestjs/swagger';
@@ -36,13 +37,29 @@ export class CustomerDataDto {
 }
 
 export class CreateOrderDto {
-  @ApiProperty({ example: 'a1b2c3d4-...' })
+  @ApiPropertyOptional({
+    example: 'a1b2c3d4-...',
+    description: 'Required when buying a single course (with planId).',
+  })
+  @ValidateIf((dto: CreateOrderDto) => !dto.bundleId)
   @IsUUID()
-  courseId: string;
+  courseId?: string;
 
-  @ApiProperty({ example: 'e5f6a7b8-...' })
+  @ApiPropertyOptional({
+    example: 'e5f6a7b8-...',
+    description: 'Required when buying a single course (with courseId).',
+  })
+  @ValidateIf((dto: CreateOrderDto) => !dto.bundleId)
   @IsUUID()
-  planId: string;
+  planId?: string;
+
+  @ApiPropertyOptional({
+    example: 'c0d1e2f3-...',
+    description: 'Required when buying a course bundle.',
+  })
+  @ValidateIf((dto: CreateOrderDto) => !dto.courseId && !dto.planId)
+  @IsUUID()
+  bundleId?: string;
 
   @ApiProperty({
     description: 'Buyer details captured at checkout (name + email required)',

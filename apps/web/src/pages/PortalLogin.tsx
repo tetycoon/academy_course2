@@ -1,11 +1,17 @@
-import { useEffect, useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import { Link, useLocation, useNavigate } from 'react-router-dom';
-import { OtpInput } from '@/components/ui/OtpInput';
+import { AnimatePresence, motion } from 'framer-motion';
+import { OtpInput, OTP_SUCCESS_HOLD_MS } from '@/components/ui/OtpInput';
 import { Seo } from '@/components/ui/Seo';
 import { useToast } from '@/components/ui/Toast';
 import { useSendOtp } from '@/hooks/use-auth';
 import { useCustomerLogin } from '@/hooks/use-portal';
 import { useCustomerStore } from '@/store/customer-store';
+import { getApiError } from '@/lib/api-error';
+import { AuthShell } from '@/components/layout/AuthShell';
+import { Icon } from '@/components/ui/Icon';
+import { IconField } from '@/components/ui/IconField';
+import { useReducedMotion } from '@/hooks/use-reduced-motion';
 
 const RESEND_SECONDS = 30;
 
@@ -16,16 +22,24 @@ export default function PortalLogin() {
   const sendOtp = useSendOtp();
   const login = useCustomerLogin();
   const { isHydrated, customer } = useCustomerStore();
+  const reducedMotion = useReducedMotion();
 
   const [email, setEmail] = useState('');
   const [otp, setOtp] = useState('');
+  const [otpStep, setOtpStep] = useState(false);
   const [countdown, setCountdown] = useState(0);
 
-  const from = (location.state as { from?: { pathname?: string } } | null)
-    ?.from?.pathname;
+  const from = (location.state as { from?: { pathname?: string } } | null)?.from?.pathname;
 
+  /* This effect exists to bounce an already-authenticated visitor away from
+     the login page (e.g. they navigate back to /portal/login mid-session).
+     A fresh login on THIS page also makes `customer` truthy, which would
+     otherwise fire this same redirect immediately and cut off the OTP
+     success animation before it can play — `justLoggedInRef` lets the
+     deliberate, delayed navigate below own that transition instead. */
+  const justLoggedInRef = useRef(false);
   useEffect(() => {
-    if (isHydrated && customer) {
+    if (isHydrated && customer && !justLoggedInRef.current) {
       navigate('/portal', { replace: true });
     }
   }, [isHydrated, customer, navigate]);
@@ -54,11 +68,12 @@ export default function PortalLogin() {
       { email },
       {
         onSuccess: () => {
+          setOtpStep(true);
           setCountdown(RESEND_SECONDS);
           toast.success(`OTP sent to ${email}`);
         },
-        onError: () => {
-          toast.error('Failed to send OTP. Please try again.');
+        onError: (error) => {
+          toast.error(getApiError(error) ?? 'Failed to send OTP. Please try again.');
         },
       },
     );
@@ -75,115 +90,170 @@ export default function PortalLogin() {
       { email, otp },
       {
         onSuccess: () => {
+          justLoggedInRef.current = true;
           toast.success('Logged in successfully');
-          navigate(from ?? '/portal', { replace: true });
+          window.setTimeout(() => navigate(from ?? '/portal', { replace: true }), OTP_SUCCESS_HOLD_MS);
         },
-        onError: () => {
-          toast.error(
-            'Invalid or expired OTP, or no account found for this email.',
-          );
+        onError: (error) => {
+          toast.error(getApiError(error) ?? 'Invalid or expired OTP. Please try again.');
         },
       },
     );
   };
 
-  const hasOtp = sendOtp.isSuccess || countdown > 0;
+  const hasOtp = otpStep;
+  const stepTransition = {
+    duration: reducedMotion ? 0 : 0.32,
+    ease: [0.16, 1, 0.3, 1] as const,
+  };
 
   return (
     <>
       <Seo
-        title="Student Login — Antony Online Courses"
-        description="Sign in to your Antony Courses learning portal with a one-time password."
+        title="Student Login — Tech Tycoon Academy"
+        description="Sign in to your Tech Tycoon Academy learning portal with a one-time password."
       />
-      <div className="flex min-h-[calc(100vh-4rem)] items-center justify-center px-4 py-12">
-        <div className="w-full max-w-md">
-          <div className="rounded-2xl border border-slate-200 bg-white p-8 shadow-card">
-            <h1 className="text-2xl font-bold text-slate-900">Student Login</h1>
-            <p className="mt-1 text-sm text-slate-500">
-              {hasOtp
-                ? `Enter the 6-digit OTP sent to ${email}.`
-                : 'Enter your registered email to receive a one-time password.'}
-            </p>
 
-            {!hasOtp ? (
-              <form onSubmit={handleSendOtp} className="mt-6 space-y-4">
-                <div>
-                  <label htmlFor="portal-email" className="input-label">
-                    Email
-                  </label>
-                  <input
-                    id="portal-email"
-                    type="email"
-                    required
-                    value={email}
-                    onChange={(event) => setEmail(event.target.value)}
-                    placeholder="you@example.com"
-                    autoComplete="email"
-                    disabled={sendOtp.isPending}
-                    className="input-base"
+      <AuthShell
+        badge="Passwordless"
+        title={hasOtp ? 'Check your inbox' : 'Student login'}
+        subtitle={
+          hasOtp
+            ? `Enter the 6-digit code we sent to ${email}.`
+            : 'Enter your email and we will send you a one-time password — no password to remember.'
+        }
+        footer={
+          <>
+            New here?{' '}
+            <Link to="/courses" className="font-medium text-brand-600 hover:underline">
+              Browse courses
+            </Link>{' '}
+            ·{' '}
+            <Link to="/login" className="font-medium text-brand-600 hover:underline">
+              Admin login
+            </Link>
+          </>
+        }
+      >
+        {/* Two-step progress */}
+        <ol className="mb-7 flex items-center gap-3" aria-label="Login steps">
+          {['Email', 'Verify'].map((label, index) => {
+            const isDone = index === 0 && hasOtp;
+            const isCurrent = index === (hasOtp ? 1 : 0);
+            return (
+              <li key={label} className="flex flex-1 items-center gap-2">
+                <span
+                  className={`flex h-7 w-7 shrink-0 items-center justify-center rounded-full text-xs font-bold transition-colors ${
+                    isDone
+                      ? 'bg-emerald-500 text-white'
+                      : isCurrent
+                        ? 'bg-brand-600 text-white'
+                        : 'bg-slate-100 text-slate-400'
+                  }`}
+                >
+                  {isDone ? <Icon name="check" size={13} /> : index + 1}
+                </span>
+                <span
+                  className={`text-xs font-medium ${isCurrent ? 'text-slate-900' : 'text-slate-400'}`}
+                >
+                  {label}
+                </span>
+                {index === 0 && (
+                  <span
+                    className={`ml-1 h-px flex-1 transition-colors ${
+                      hasOtp ? 'bg-emerald-300' : 'bg-slate-200'
+                    }`}
                   />
-                </div>
+                )}
+              </li>
+            );
+          })}
+        </ol>
 
+        <AnimatePresence mode="wait" initial={false}>
+          {!hasOtp ? (
+            <motion.form
+              key="email-step"
+              onSubmit={handleSendOtp}
+              className="space-y-5"
+              initial={reducedMotion ? false : { opacity: 0, x: -14 }}
+              animate={{ opacity: 1, x: 0 }}
+              exit={reducedMotion ? undefined : { opacity: 0, x: 14 }}
+              transition={stepTransition}
+            >
+              <IconField
+                id="portal-email"
+                label="Email"
+                icon="mail"
+                type="email"
+                required
+                value={email}
+                onChange={setEmail}
+                placeholder="you@example.com"
+                autoComplete="email"
+                disabled={sendOtp.isPending}
+              />
+
+              <button
+                type="submit"
+                disabled={sendOtp.isPending}
+                className="btn-primary w-full py-3"
+              >
+                {sendOtp.isPending ? 'Sending…' : 'Send OTP'}
+                {!sendOtp.isPending && <Icon name="arrow-right" size={16} />}
+              </button>
+            </motion.form>
+          ) : (
+            <motion.form
+              key="otp-step"
+              onSubmit={handleVerifyOtp}
+              className="space-y-5"
+              initial={reducedMotion ? false : { opacity: 0, x: 14 }}
+              animate={{ opacity: 1, x: 0 }}
+              exit={reducedMotion ? undefined : { opacity: 0, x: -14 }}
+              transition={stepTransition}
+            >
+              <OtpInput
+                value={otp}
+                onChange={setOtp}
+                disabled={login.isPending}
+                error={login.isError}
+                success={login.isSuccess}
+              />
+
+              <button
+                type="submit"
+                disabled={login.isPending || otp.length !== 6}
+                className="btn-primary w-full py-3"
+              >
+                {login.isPending ? 'Verifying…' : 'Verify & Login'}
+              </button>
+
+              <div className="flex items-center justify-between text-sm">
                 <button
-                  type="submit"
-                  disabled={sendOtp.isPending}
-                  className="btn w-full bg-brand-600 py-2.5 text-sm font-semibold text-white transition-colors hover:bg-brand-700 disabled:opacity-50"
+                  type="button"
+                  onClick={() => {
+                    setOtp('');
+                    setOtpStep(false);
+                    setCountdown(0);
+                  }}
+                  className="font-medium text-brand-600 hover:underline"
                 >
-                  {sendOtp.isPending ? 'Sending…' : 'Send OTP'}
+                  Change email
                 </button>
-              </form>
-            ) : (
-              <form onSubmit={handleVerifyOtp} className="mt-6 space-y-4">
-                <OtpInput
-                  value={otp}
-                  onChange={setOtp}
-                  disabled={login.isPending}
-                />
-
                 <button
-                  type="submit"
-                  disabled={login.isPending || otp.length !== 6}
-                  className="btn w-full bg-brand-600 py-2.5 text-sm font-semibold text-white transition-colors hover:bg-brand-700 disabled:opacity-50"
+                  type="button"
+                  onClick={sendOtpForEmail}
+                  disabled={sendOtp.isPending || countdown > 0}
+                  className="font-medium text-brand-600 hover:underline disabled:opacity-50"
                 >
-                  {login.isPending ? 'Verifying…' : 'Verify & Login'}
+                  {countdown > 0 ? `Resend in ${countdown}s` : 'Resend OTP'}
                 </button>
-
-                <div className="flex items-center justify-between text-sm">
-                  <button
-                    type="button"
-                    onClick={() => {
-                      setOtp('');
-                      setCountdown(0);
-                    }}
-                    className="text-brand-600 hover:underline"
-                  >
-                    Change email
-                  </button>
-                  <button
-                    type="button"
-                    onClick={sendOtpForEmail}
-                    disabled={sendOtp.isPending || countdown > 0}
-                    className="text-brand-600 hover:underline disabled:opacity-50"
-                  >
-                    {countdown > 0 ? `Resend in ${countdown}s` : 'Resend OTP'}
-                  </button>
-                </div>
-              </form>
-            )}
-
-            <p className="mt-6 text-center text-sm text-slate-500">
-              New here?{' '}
-              <Link to="/courses" className="font-medium text-brand-600 hover:underline">
-                Browse courses
-              </Link>{' '}
-              ·{' '}
-              <Link to="/login" className="font-medium text-brand-600 hover:underline">
-                Admin login
-              </Link>
-            </p>
-          </div>
-        </div>
-      </div>
+              </div>
+            </motion.form>
+          )}
+        </AnimatePresence>
+      </AuthShell>
     </>
   );
 }

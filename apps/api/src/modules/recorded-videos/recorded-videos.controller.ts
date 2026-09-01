@@ -58,6 +58,27 @@ export class RecordedVideosController {
     return this.recordedVideosService.getContinueWatching(customerId);
   }
 
+  @Roles(Role.CUSTOMER, Role.ADMIN)
+  @Get('recorded-videos/:id')
+  @HttpCode(HttpStatus.OK)
+  @ApiBearerAuth('JWT-auth')
+  @ApiOperation({
+    summary: 'Get recorded video detail (enrolled customer or free preview)',
+  })
+  @ApiResponse({ status: 200, description: 'Video found' })
+  @ApiResponse({ status: 404, description: 'Video not found' })
+  @ApiResponse({ status: 403, description: 'Not enrolled in this course' })
+  findOne(
+    @Param('id') id: string,
+    @CurrentUser() user: { id: string; role: Role },
+  ) {
+    return this.recordedVideosService.findOne(
+      id,
+      user.id,
+      user.role === Role.ADMIN,
+    );
+  }
+
   @Roles(Role.CUSTOMER)
   @Post('recorded-videos/:id/progress')
   @HttpCode(HttpStatus.OK)

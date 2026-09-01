@@ -17,6 +17,7 @@ const mockPrismaService = {
   },
   watchProgress: {
     findMany: jest.fn(),
+    findUnique: jest.fn(),
     upsert: jest.fn(),
   },
 };
@@ -168,9 +169,69 @@ describe('RecordedVideosService', () => {
     });
   });
 
+  describe('findOne', () => {
+    it('should assert enrollment for a paid video and return progress', async () => {
+      prisma.recordedVideo.findUnique.mockResolvedValue({
+        ...mockVideo,
+        course: { id: 'course-1', title: 'Web Dev', slug: 'web-dev', banner: null },
+      });
+      prisma.watchProgress.findUnique.mockResolvedValue({
+        id: 'wp-1',
+        secondsWatched: 300,
+        completed: true,
+        lastWatchedAt: new Date('2026-01-01T00:00:00.000Z'),
+      });
+
+      const result = await service.findOne('video-1', 'customer-1');
+
+      expect(access.assertEnrolled).toHaveBeenCalledWith('customer-1', 'course-1');
+      expect(result.watchProgress).toEqual(
+        expect.objectContaining({ secondsWatched: 300, completed: true }),
+      );
+    });
+
+    it('should skip enrollment check for a free video', async () => {
+      prisma.recordedVideo.findUnique.mockResolvedValue({
+        ...mockVideo,
+        isFree: true,
+        course: { id: 'course-1', title: 'Web Dev', slug: 'web-dev', banner: null },
+      });
+      prisma.watchProgress.findUnique.mockResolvedValue(null);
+
+      const result = await service.findOne('video-1', 'customer-1');
+
+      expect(access.assertEnrolled).not.toHaveBeenCalled();
+      expect(result.watchProgress).toBeNull();
+    });
+
+    it('should skip enrollment and progress for admin', async () => {
+      prisma.recordedVideo.findUnique.mockResolvedValue({
+        ...mockVideo,
+        course: { id: 'course-1', title: 'Web Dev', slug: 'web-dev', banner: null },
+      });
+
+      const result = await service.findOne('video-1', 'admin-1', true);
+
+      expect(access.assertEnrolled).not.toHaveBeenCalled();
+      expect(prisma.watchProgress.findUnique).not.toHaveBeenCalled();
+      expect(result.watchProgress).toBeNull();
+    });
+
+    it('should throw NotFoundException when the video does not exist', async () => {
+      prisma.recordedVideo.findUnique.mockResolvedValue(null);
+
+      await expect(service.findOne('missing', 'customer-1')).rejects.toThrow(
+        NotFoundException,
+      );
+    });
+  });
+
   describe('saveProgress', () => {
     it('should upsert watch progress for an enrolled customer', async () => {
       prisma.recordedVideo.findUnique.mockResolvedValue(mockVideo);
+      prisma.watchProgress.findUnique.mockResolvedValue({
+        customerId: 'customer-1', videoId: 'video-1', secondsWatched: 290, completed: false,
+      });
       prisma.watchProgress.upsert.mockResolvedValue({
         customerId: 'customer-1',
         videoId: 'video-1',

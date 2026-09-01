@@ -1,72 +1,91 @@
 import { Link } from 'react-router-dom';
+import { BrandMark } from '@/components/ui/BrandMark';
+import { Icon } from '@/components/ui/Icon';
+
+const QUICK_LINKS = [
+  { to: '/', label: 'Home' },
+  { to: '/courses', label: 'All Courses' },
+  { to: '/portal/login', label: 'Student Login' },
+  { to: '/login', label: 'Admin Login' },
+];
+
+const TOPICS = ['Web Development', 'Data Science', 'Mobile Development', 'Cloud & DevOps'];
+
+const CONTACT = [
+  { icon: 'support' as const, text: 'support@antonycourses.com' },
+  { icon: 'users' as const, text: '+91 98765 43210' },
+  { icon: 'calendar' as const, text: 'Mon – Sat, 9 AM – 7 PM' },
+];
 
 export function Footer() {
   return (
-    <footer className="border-t border-slate-800 bg-slate-900 text-slate-400">
-      <div className="container-page grid gap-10 py-12 sm:grid-cols-2 lg:grid-cols-4">
+    <footer className="relative mt-auto border-t border-slate-200/80 bg-aurora">
+      <div className="container-page grid gap-10 py-14 sm:grid-cols-2 lg:grid-cols-4">
         <div>
-          <div className="flex items-center gap-2">
-            <span className="flex h-8 w-8 items-center justify-center rounded-lg bg-gradient-to-br from-brand-500 to-indigo-600 text-xs font-extrabold text-white">
-              A
-            </span>
-            <span className="text-base font-bold text-white">
-              Antony Courses
-            </span>
+          <div className="flex items-center gap-2.5">
+            <BrandMark className="h-14 w-14 rounded-card text-sm" />
+            <span className="text-base font-bold text-slate-900">Tech Tycoon Academy</span>
           </div>
-          <p className="mt-3 text-sm leading-relaxed">
-            Expert-led online courses, live batches and verified certificates to
-            take your career to the next level.
+          <p className="mt-4 max-w-xs text-sm leading-6 text-slate-500">
+            Expert-led online courses, live batches and verified certificates to take your career to
+            the next level.
+          </p>
+          <p className="mt-5 inline-flex items-center gap-2 rounded-full border border-emerald-100 bg-emerald-50 px-3 py-1.5 text-xs font-semibold text-emerald-700">
+            <Icon name="shield" size={14} />
+            Secure Razorpay checkout
           </p>
         </div>
 
         <div>
-          <h3 className="text-sm font-semibold text-white">Quick Links</h3>
-          <ul className="mt-3 space-y-2 text-sm">
-            <li>
-              <Link to="/" className="hover:text-white">
-                Home
-              </Link>
-            </li>
-            <li>
-              <Link to="/courses" className="hover:text-white">
-                All Courses
-              </Link>
-            </li>
-            <li>
-              <Link to="/login" className="hover:text-white">
-                Admin Login
-              </Link>
-            </li>
+          <h3 className="text-sm font-semibold text-slate-900">Quick Links</h3>
+          <ul className="mt-4 space-y-2.5 text-sm">
+            {QUICK_LINKS.map((link) => (
+              <li key={link.to}>
+                <Link
+                  to={link.to}
+                  className="inline-flex items-center gap-1.5 text-slate-500 transition-colors hover:text-brand-700"
+                >
+                  {link.label}
+                </Link>
+              </li>
+            ))}
           </ul>
         </div>
 
         <div>
-          <h3 className="text-sm font-semibold text-white">Popular Topics</h3>
-          <ul className="mt-3 space-y-2 text-sm">
-            <li>Web Development</li>
-            <li>Data Science</li>
-            <li>Mobile Development</li>
-            <li>Cloud & DevOps</li>
+          <h3 className="text-sm font-semibold text-slate-900">Popular Topics</h3>
+          <ul className="mt-4 space-y-2.5 text-sm text-slate-500">
+            {TOPICS.map((topic) => (
+              <li key={topic}>
+                <Link to="/courses" className="transition-colors hover:text-brand-700">
+                  {topic}
+                </Link>
+              </li>
+            ))}
           </ul>
         </div>
 
         <div>
-          <h3 className="text-sm font-semibold text-white">Contact</h3>
-          <ul className="mt-3 space-y-2 text-sm">
-            <li>support@antonycourses.com</li>
-            <li>+91 98765 43210</li>
-            <li>Mon – Sat, 9 AM – 7 PM</li>
+          <h3 className="text-sm font-semibold text-slate-900">Contact</h3>
+          <ul className="mt-4 space-y-3 text-sm text-slate-500">
+            {CONTACT.map((item) => (
+              <li key={item.text} className="flex items-center gap-2.5">
+                <span className="flex h-7 w-7 shrink-0 items-center justify-center rounded-soft bg-white text-brand-600 shadow-soft">
+                  <Icon name={item.icon} size={14} />
+                </span>
+                {item.text}
+              </li>
+            ))}
           </ul>
         </div>
       </div>
 
-      <div className="border-t border-slate-800">
-        <div className="container-page flex flex-col items-center justify-between gap-2 py-5 text-xs sm:flex-row">
+      <div className="border-t border-slate-200/80 bg-white/60 backdrop-blur">
+        <div className="container-page flex flex-col items-center justify-between gap-2 py-5 text-xs text-slate-500 sm:flex-row">
           <p>
-            &copy; {new Date().getFullYear()} Antony Online Course Software. All
-            rights reserved.
+            &copy; {new Date().getFullYear()} Tech Tycoon Academy. All rights reserved.
           </p>
-          <p>Learn Without Limits</p>
+          <p className="font-medium text-gradient-brand">Learn Without Limits</p>
         </div>
       </div>
     </footer>

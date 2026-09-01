@@ -2,7 +2,8 @@ import { NotificationTemplate } from '../templates/notification-templates';
 
 export type NotificationAttachment = {
   filename: string;
-  content: string | Buffer;
+  /** Base64-encoded content — Bull serializes job data to JSON, which would strip a Buffer's type. */
+  content: string;
   contentType?: string;
 };
 

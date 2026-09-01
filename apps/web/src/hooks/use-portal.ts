@@ -11,6 +11,7 @@ import type {
   ContinueWatchingItem,
   CustomerLoginResult,
   CustomerProfile,
+  EnrollFreeResult,
   MaterialDownload,
   Paginated,
   PortalEnrollment,
@@ -28,7 +29,6 @@ interface OtpLoginInput {
 }
 
 export function useCustomerLogin() {
-  const navigate = useNavigate();
   const setSession = useCustomerStore((state) => state.setSession);
 
   return useMutation({
@@ -36,7 +36,6 @@ export function useCustomerLogin() {
       customerHttpPost<CustomerLoginResult>('/auth/verify-otp', input),
     onSuccess: (data) => {
       setSession(data.customer, data.accessToken, data.refreshToken);
-      navigate('/portal', { replace: true });
     },
   });
 }
@@ -73,10 +72,22 @@ export function useUpdateCustomerProfile() {
   });
 }
 
-export function useMyEnrollments() {
+export function useMyEnrollments(enabled = true) {
   return useQuery({
     queryKey: ['portal', 'enrollments'],
     queryFn: () => customerHttpGet<Paginated<PortalEnrollment>>('/enrollments/my'),
+    enabled,
+  });
+}
+
+export function useEnrollFree() {
+  const queryClient = useQueryClient();
+  return useMutation({
+    mutationFn: (input: { courseId: string }) =>
+      customerHttpPost<EnrollFreeResult>('/enrollments/free', input),
+    onSuccess: () => {
+      void queryClient.invalidateQueries({ queryKey: ['portal', 'enrollments'] });
+    },
   });
 }
 
@@ -153,7 +164,7 @@ export function useCourseMaterials(courseId: string | undefined) {
   return useQuery({
     queryKey: ['portal', 'materials', courseId],
     queryFn: () =>
-      customerHttpGet<Paginated<PortalMaterial>>(`/materials/course/${courseId}`),
+      customerHttpGet<PortalMaterial[]>(`/materials/course/${courseId}`),
     enabled: !!courseId,
   });
 }

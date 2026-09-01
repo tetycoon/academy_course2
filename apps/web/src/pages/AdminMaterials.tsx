@@ -2,9 +2,11 @@ import { useEffect, useState } from 'react';
 import { AdminPageHeader } from '@/components/admin/AdminPageHeader';
 import { Select } from '@/components/admin/Select';
 import { StatusBadge } from '@/components/admin/StatusBadge';
+import { EmptyState } from '@/components/admin/EmptyState';
 import { Modal } from '@/components/ui/Modal';
 import { ConfirmDialog } from '@/components/admin/ConfirmDialog';
 import { Skeleton } from '@/components/ui/Skeleton';
+import { Icon, type IconName } from '@/components/ui/Icon';
 import { useToast } from '@/components/ui/Toast';
 import { useAdminCourses } from '@/hooks/use-admin-courses';
 import { useAdminCourseVideos, useAdminVideoMutations } from '@/hooks/use-admin-videos';
@@ -13,6 +15,7 @@ import {
   useAdminMaterialMutations,
 } from '@/hooks/use-admin-materials';
 import { FileUploadInput } from '@/components/admin/FileUploadInput';
+import { resolveMediaUrl } from '@/lib/format';
 import type {
   AdminMaterial,
   AdminVideo,
@@ -22,6 +25,11 @@ import type {
 } from '@/types';
 
 type Tab = 'videos' | 'materials';
+
+const TABS: { value: Tab; label: string; icon: IconName }[] = [
+  { value: 'videos', label: 'Recorded Videos', icon: 'video' },
+  { value: 'materials', label: 'Materials', icon: 'download' },
+];
 
 const MATERIAL_TYPE_OPTIONS: { value: '' | MaterialTypeType; label: string }[] = [
   { value: '', label: 'Auto-detect' },
@@ -51,6 +59,8 @@ export default function AdminMaterials() {
   const [deleteMaterialTarget, setDeleteMaterialTarget] = useState<AdminMaterial | null>(null);
 
   const selectedCourse = courses.data?.data.find((course) => course.id === courseId);
+  const videoCount = videos.data?.length ?? 0;
+  const materialCount = materials.data?.length ?? 0;
 
   return (
     <div>
@@ -58,74 +68,96 @@ export default function AdminMaterials() {
         title="Course Content"
         subtitle="Manage recorded videos and downloadable materials per course."
         actions={
-          <div className="flex items-center gap-3">
-            <Select value={courseId} onChange={(event) => setCourseId(event.target.value)}>
-              <option value="">Select a course…</option>
-              {courses.data?.data.map((course) => (
-                <option key={course.id} value={course.id}>
-                  {course.title}
-                </option>
-              ))}
-            </Select>
-            {courseId && (
-              <button
-                type="button"
-                onClick={() => {
-                  setEditingVideo(null);
-                  setVideoFormOpen(true);
-                }}
-                className="btn bg-brand-600 px-4 py-2 text-sm font-medium text-white hover:bg-brand-700"
-              >
-                Add Video
-              </button>
-            )}
-          </div>
+          <Select
+            value={courseId}
+            onChange={(event) => setCourseId(event.target.value)}
+            className="sm:w-72"
+          >
+            <option value="">Select a course…</option>
+            {courses.data?.data.map((course) => (
+              <option key={course.id} value={course.id}>
+                {course.title}
+              </option>
+            ))}
+          </Select>
         }
       />
 
       {!courseId ? (
-        <div className="rounded-2xl border border-slate-200 bg-white py-16 text-center shadow-card">
-          <p className="text-slate-500">Select a course to manage its content.</p>
+        <div className="card-surface flex flex-col items-center gap-3 py-20 text-center">
+          <span className="flex h-14 w-14 items-center justify-center rounded-panel bg-slate-50 text-slate-300">
+            <Icon name="video" size={26} />
+          </span>
+          <div>
+            <p className="text-lg font-semibold text-slate-900">Select a course to get started</p>
+            <p className="mx-auto mt-1.5 max-w-sm text-sm text-slate-500">
+              Choose a course above to manage its recorded lessons and downloadable materials.
+            </p>
+          </div>
         </div>
       ) : (
         <>
-          <div className="mb-6 flex gap-2">
-            {(
-              [
-                { value: 'videos', label: 'Recorded Videos' },
-                { value: 'materials', label: 'Materials' },
-              ] as { value: Tab; label: string }[]
-            ).map((item) => (
+          <div className="mb-6 flex flex-wrap items-center justify-between gap-4 rounded-panel border border-slate-200/70 bg-white px-5 py-4 shadow-soft">
+            <div className="min-w-0">
+              <p className="truncate font-semibold text-slate-900">{selectedCourse?.title}</p>
+              <p className="mt-0.5 text-xs text-slate-500">
+                {videoCount} {videoCount === 1 ? 'video' : 'videos'} · {materialCount}{' '}
+                {materialCount === 1 ? 'material' : 'materials'}
+              </p>
+            </div>
+
+            <div className="flex items-center gap-3">
+              <div className="inline-flex gap-1 rounded-full border border-slate-200 bg-slate-50 p-1">
+                {TABS.map((item) => (
+                  <button
+                    key={item.value}
+                    type="button"
+                    onClick={() => setTab(item.value)}
+                    className={`inline-flex items-center gap-1.5 rounded-full px-3.5 py-1.5 text-sm font-medium transition-colors ${
+                      tab === item.value
+                        ? 'bg-white text-brand-700 shadow-soft'
+                        : 'text-slate-500 hover:text-slate-700'
+                    }`}
+                  >
+                    <Icon name={item.icon} size={14} />
+                    {item.label}
+                  </button>
+                ))}
+              </div>
+
               <button
-                key={item.value}
                 type="button"
-                onClick={() => setTab(item.value)}
-                className={`btn rounded-lg px-4 py-2 text-sm font-medium ${
-                  tab === item.value
-                    ? 'bg-brand-600 text-white'
-                    : 'border border-slate-300 text-slate-700 hover:bg-slate-50'
-                }`}
+                onClick={() => {
+                  if (tab === 'videos') {
+                    setEditingVideo(null);
+                    setVideoFormOpen(true);
+                  } else {
+                    setEditingMaterial(null);
+                    setMaterialFormOpen(true);
+                  }
+                }}
+                className="btn-primary shrink-0 px-4 py-2"
               >
-                {item.label}
+                {tab === 'videos' ? 'Add Video' : 'Add Material'}
               </button>
-            ))}
+            </div>
           </div>
 
           {tab === 'videos' ? (
-            <div className="overflow-hidden rounded-2xl border border-slate-200 bg-white shadow-card">
+            <div className="table-shell">
               <div className="overflow-x-auto">
                 <table className="w-full text-left text-sm">
-                  <thead className="border-b border-slate-200 bg-slate-50">
+                  <thead className="table-head">
                     <tr>
-                      <th className="px-5 py-3 font-medium text-slate-600">Video</th>
-                      <th className="px-5 py-3 font-medium text-slate-600">Module</th>
-                      <th className="px-5 py-3 font-medium text-slate-600">Duration</th>
-                      <th className="px-5 py-3 font-medium text-slate-600">Order</th>
-                      <th className="px-5 py-3 font-medium text-slate-600">Free</th>
+                      <th className="px-5 py-3.5">Video</th>
+                      <th className="px-5 py-3.5">Module</th>
+                      <th className="px-5 py-3.5">Duration</th>
+                      <th className="px-5 py-3.5">Order</th>
+                      <th className="px-5 py-3.5">Access</th>
                       <th className="px-5 py-3 text-right font-medium text-slate-600">Actions</th>
                     </tr>
                   </thead>
-                  <tbody className="divide-y divide-slate-100">
+                  <tbody>
                     {videos.isLoading && (
                       <tr>
                         <td colSpan={6} className="px-5 py-4">
@@ -141,25 +173,33 @@ export default function AdminMaterials() {
                       </tr>
                     )}
                     {!videos.isLoading && !videos.isError && videos.data && videos.data.length === 0 && (
-                      <tr>
-                        <td colSpan={6} className="px-5 py-10 text-center text-slate-500">
-                          No videos yet for this course.
-                        </td>
-                      </tr>
+                      <EmptyState
+                        colSpan={6}
+                        icon="video"
+                        title="No lessons yet"
+                        message="Add the first recorded video for this course."
+                      />
                     )}
                     {!videos.isLoading &&
                       videos.data?.map((video) => (
-                        <tr key={video.id} className="hover:bg-slate-50">
+                        <tr key={video.id} className="table-row">
                           <td className="px-5 py-4">
-                            <p className="font-medium text-slate-900">{video.title}</p>
-                            <a
-                              href={video.videoUrl}
-                              target="_blank"
-                              rel="noreferrer"
-                              className="text-xs text-brand-600 hover:underline"
-                            >
-                              Open
-                            </a>
+                            <div className="flex items-center gap-3">
+                              <span className="flex h-8 w-8 shrink-0 items-center justify-center rounded-soft bg-brand-50 text-brand-600">
+                                <Icon name="video" size={14} />
+                              </span>
+                              <div className="min-w-0">
+                                <p className="truncate font-medium text-slate-900">{video.title}</p>
+                                <a
+                                  href={resolveMediaUrl(video.videoUrl)}
+                                  target="_blank"
+                                  rel="noreferrer"
+                                  className="text-xs text-brand-600 hover:underline"
+                                >
+                                  Open
+                                </a>
+                              </div>
+                            </div>
                           </td>
                           <td className="px-5 py-4 text-slate-600">
                             {video.moduleName ?? '—'}
@@ -167,7 +207,14 @@ export default function AdminMaterials() {
                           <td className="px-5 py-4 text-slate-600">{video.duration ?? '—'}</td>
                           <td className="px-5 py-4 text-slate-600">{video.order ?? '—'}</td>
                           <td className="px-5 py-4">
-                            <StatusBadge status={video.isFree ? 'Active' : 'Draft'} />
+                            {video.isFree ? (
+                              <StatusBadge status="Free preview" />
+                            ) : (
+                              <span className="inline-flex items-center gap-1.5 text-xs text-slate-400">
+                                <Icon name="lock" size={12} />
+                                Enrolled only
+                              </span>
+                            )}
                           </td>
                           <td className="px-5 py-4">
                             <div className="flex items-center justify-end gap-3">
@@ -197,34 +244,19 @@ export default function AdminMaterials() {
               </div>
             </div>
           ) : (
-            <div className="overflow-hidden rounded-2xl border border-slate-200 bg-white shadow-card">
-              <div className="flex items-center justify-between border-b border-slate-100 px-5 py-3">
-                <h2 className="font-semibold text-slate-900">
-                  Materials · {selectedCourse?.title}
-                </h2>
-                <button
-                  type="button"
-                  onClick={() => {
-                    setEditingMaterial(null);
-                    setMaterialFormOpen(true);
-                  }}
-                  className="btn bg-brand-600 px-4 py-2 text-sm font-medium text-white hover:bg-brand-700"
-                >
-                  Add Material
-                </button>
-              </div>
+            <div className="table-shell">
               <div className="overflow-x-auto">
                 <table className="w-full text-left text-sm">
-                  <thead className="border-b border-slate-200 bg-slate-50">
+                  <thead className="table-head">
                     <tr>
-                      <th className="px-5 py-3 font-medium text-slate-600">Material</th>
-                      <th className="px-5 py-3 font-medium text-slate-600">Type</th>
-                      <th className="px-5 py-3 font-medium text-slate-600">Size</th>
-                      <th className="px-5 py-3 font-medium text-slate-600">Order</th>
+                      <th className="px-5 py-3.5">Material</th>
+                      <th className="px-5 py-3.5">Type</th>
+                      <th className="px-5 py-3.5">Size</th>
+                      <th className="px-5 py-3.5">Order</th>
                       <th className="px-5 py-3 text-right font-medium text-slate-600">Actions</th>
                     </tr>
                   </thead>
-                  <tbody className="divide-y divide-slate-100">
+                  <tbody>
                     {materials.isLoading && (
                       <tr>
                         <td colSpan={5} className="px-5 py-4">
@@ -243,25 +275,33 @@ export default function AdminMaterials() {
                       !materials.isError &&
                       materials.data &&
                       materials.data.length === 0 && (
-                        <tr>
-                          <td colSpan={5} className="px-5 py-10 text-center text-slate-500">
-                            No materials yet for this course.
-                          </td>
-                        </tr>
+                        <EmptyState
+                          colSpan={5}
+                          icon="download"
+                          title="No materials yet"
+                          message="Add downloadable notes, slides, or resources for this course."
+                        />
                       )}
                     {!materials.isLoading &&
                       materials.data?.map((material) => (
-                        <tr key={material.id} className="hover:bg-slate-50">
+                        <tr key={material.id} className="table-row">
                           <td className="px-5 py-4">
-                            <p className="font-medium text-slate-900">{material.title}</p>
-                            <a
-                              href={material.fileUrl}
-                              target="_blank"
-                              rel="noreferrer"
-                              className="text-xs text-brand-600 hover:underline"
-                            >
-                              Open
-                            </a>
+                            <div className="flex items-center gap-3">
+                              <span className="flex h-8 w-8 shrink-0 items-center justify-center rounded-soft bg-brand-50 text-brand-600">
+                                <Icon name="download" size={14} />
+                              </span>
+                              <div className="min-w-0">
+                                <p className="truncate font-medium text-slate-900">{material.title}</p>
+                                <a
+                                  href={resolveMediaUrl(material.fileUrl)}
+                                  target="_blank"
+                                  rel="noreferrer"
+                                  className="text-xs text-brand-600 hover:underline"
+                                >
+                                  Open
+                                </a>
+                              </div>
+                            </div>
                           </td>
                           <td className="px-5 py-4">
                             {material.type ? (
@@ -465,10 +505,11 @@ function VideoFormModal({ courseId, video, onClose }: VideoFormModalProps) {
           />
         </div>
         <FileUploadInput
-          label="Video URL"
+          label="Video file or URL"
           value={form.videoUrl}
           onChange={(url) => setForm((prev) => ({ ...prev, videoUrl: url }))}
           accept="video/*"
+          kind="video"
         />
         <div className="grid gap-4 sm:grid-cols-2">
           <div>
@@ -511,14 +552,14 @@ function VideoFormModal({ courseId, video, onClose }: VideoFormModalProps) {
             type="button"
             onClick={onClose}
             disabled={isPending}
-            className="btn border border-slate-300 px-4 py-2 text-sm text-slate-700 hover:bg-slate-50 disabled:opacity-50"
+            className="btn-secondary px-4 py-2"
           >
             Cancel
           </button>
           <button
             type="submit"
             disabled={isPending}
-            className="btn bg-brand-600 px-4 py-2 text-sm font-medium text-white hover:bg-brand-700 disabled:opacity-50"
+            className="btn-primary px-4 py-2"
           >
             {isPending ? 'Saving…' : video ? 'Save Changes' : 'Add Video'}
           </button>
@@ -647,14 +688,14 @@ function MaterialFormModal({ courseId, material, onClose }: MaterialFormModalPro
             type="button"
             onClick={onClose}
             disabled={isPending}
-            className="btn border border-slate-300 px-4 py-2 text-sm text-slate-700 hover:bg-slate-50 disabled:opacity-50"
+            className="btn-secondary px-4 py-2"
           >
             Cancel
           </button>
           <button
             type="submit"
             disabled={isPending}
-            className="btn bg-brand-600 px-4 py-2 text-sm font-medium text-white hover:bg-brand-700 disabled:opacity-50"
+            className="btn-primary px-4 py-2"
           >
             {isPending ? 'Saving…' : material ? 'Save Changes' : 'Add Material'}
           </button>

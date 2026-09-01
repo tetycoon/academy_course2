@@ -1,7 +1,39 @@
 # Project Progress
 
-> **Last Updated:** 9 August 2026  
-> **Overall Progress:** 93% ██████████████████░░
+> **Last Updated:** 26 August 2026
+> **Overall Progress:** 95%
+>
+> Session 21 fixed a real hero-scroll performance bug (the video-scrub and WebGL render loops never paused once
+> scrolled off-screen, stealing frame budget sitewide — now gated behind an `IntersectionObserver`), completely
+> replaced the login page's 3D visual panel with a bold static gradient showcase (no WebGL, per explicit
+> request), rebuilt the shared `OtpInput` with a full entrance/focus/digit-pop/backspace/paste/error-shake/
+> success-collapse animation set (framer-motion, existing brand colors only), and fixed a genuine bug that
+> surfaced from that work — the student portal login navigated away before the new OTP success animation could
+> ever render. No live browser was available all session (Chrome extension never connected); every change is
+> typecheck/lint/build-verified only, still not visually confirmed.
+
+> **Last Updated:** 25 August 2026
+> **Overall Progress:** 95%
+>
+> Session 20 fixed the purchased-course video-playback bug (relative `/uploads/...` paths resolved against the
+> wrong origin), converted the portal shell to the same Flipkart-style top nav as admin (removing a duplicate
+> Logout), merged CoursePlan admin UI into the Course module, and iterated heavily on the home hero and
+> "Why us" section 3D — ending with a neural-constellation WebGL animation as the hero's primary visual and a
+> second instance behind the "Why us" feature grid. No live browser was available all session; every change is
+> typecheck/lint/build-verified only, not visually confirmed.
+
+> **Last Updated:** 24 August 2026
+> **Overall Progress:** 95%
+>
+> Session 19 added course-form recorded-video upload, no-forward playback and server-side progress checks,
+> an all-recorded-video completion gate with automatic certificate issue/send, YouTube display embeds, and a
+> learner Materials response-shape fix. Full browser QA with a real uploaded video remains pending.
+
+> **Last Updated:** 22 August 2026
+> **Overall Progress:** 94% ███████████████████░
+>
+> Session 17 delivered the complete **"Future Learning Universe"** frontend redesign on branch
+> `redesign/3d-learning-experience`. Backend, database, API contracts and business logic untouched.
 
 ---
 
@@ -125,7 +157,7 @@
 | Activity | Status | % |
 |----------|--------|---|
 | E2E Test Flows (Visitor → Certificate) | ✅ Completed — 4 e2e suites / 36 tests (auth, courses, payments, plans+customer data) | 100% |
-| Functional Testing (All Modules) | ✅ Completed — 16 suites / 234 unit tests; all 14 modules covered | 100% |
+| Functional Testing (All Modules) | ✅ Completed — 16 suites / 245 unit tests; all 14 modules covered; Session 14 CRUD audit 120/120 pass | 100% |
 | Security Testing (OWASP Top 10) | ✅ Completed — security-audit-report.md (A01–A10), OTP brute-force hardening (3 attempts / 5-min lock) | 100% |
 | Performance Testing (Load Test) | ✅ Completed — k6 scripts (course-list/detail, otp-send, soak) + performance-report.md | 100% |
 | Responsive Testing | 🔶 Partial — device matrix documented in UAT plan; manual pass pending | 50% |
@@ -144,6 +176,36 @@
 | 📋 Planned | Documented but not started |
 | ❌ Blocked | Waiting on dependency |
 
+## Known Issues & Fixes (15 Aug 2026)
+
+| Issue | Fix | Verified |
+|-------|-----|----------|
+| Student portal login: OTP success animation never rendered — the page navigated away in the same tick the OTP verified | Two things fired an immediate redirect ahead of the new success animation: `useCustomerLogin`'s own `onSuccess` navigated straight away, and `PortalLogin`'s own already-authenticated-visitor redirect effect also fired the instant `customer` became truthy in the store. Removed the hook's eager `navigate()` (single caller) and added a `justLoggedInRef` guard so that effect steps aside for a login that just happened on the same page, letting the deliberate ~480ms-delayed `navigate()` own the transition | ⚠️ Logic/build-verified only — no live browser this session |
+| Recorded video / course banner / trainer photo failed to load anywhere it was actually uploaded (played fine only for external URLs) | Root cause: the API returns uploads as relative paths (`/uploads/videos/...`); rendered directly as `src`, the browser resolved them against the **web** origin instead of the **API** origin. Added `resolveMediaUrl()` (`apps/web/src/lib/format.ts`) and applied it to every video/image/material `src`/`href` across the app (portal course content, course cards, course detail, checkout, trainers, admin materials) | ⚠️ Logic/build-verified only — no live browser this session to confirm the fix on-screen |
+| Payment: "Could not create the order" (placeholder Razorpay keys in `.env` → 500) | Dev/test payment mode in Razorpay service: mock orders/payments when keys are placeholders; `POST /payments/test-complete`; frontend Checkout renders `TestPaymentCard` when keyId is `rzp_test_dummy` | ✅ create-order → 200 `rzp_test_dummy`; test-complete → captured + enrollment |
+| OTP mail appeared to only work for free-enroll before login | Paid-checkout flow (`/auth/otp/send` → Mailhog → `/auth/otp/verify`) verified working for any email; combined with the payment + no-account fixes this is resolved | ✅ API verified |
+| PortalLogin: cannot change email at OTP step | `otpStep` state; "Change email" resets otp/countdown/step; real error messages via `lib/api-error.ts` | ✅ |
+| Every OTP login → "Invalid or expired OTP, or no account found for this email." | `verifyOtpAndLogin` now auto-creates the Customer on first successful OTP login (name from email) | ✅ fresh email login 200 |
+| Admin Add Course form hidden top & bottom | `ui/Modal.tsx` body now `max-h-[90vh] overflow-y-auto` | ✅ |
+| `antony_course_platform_test` DB was missing → e2e could not run | Created + `prisma migrate deploy` + seed; added `isTestMode` to Razorpay mocks | ✅ 237 unit + 36 e2e pass |
+| Public certificate verification missing — `/certificates/verify/:certId` page + `GET /api/certificates/verify/:certId` returned 404 (documented but never built) | New public `certificates-verify.controller.ts` (`@Public()`, separate controller to bypass class-level ADMIN role) + service `verify()`; new `CertificateVerify.tsx` page + route | ✅ 200 (valid:false for REVOKED) / 404 unknown |
+| Certificate email "Download" button linked to API base URL when no `certificateUrl` | `sendCertificate` builds `verifyUrl` (from `WEB_URL`); `certificate.html` renders verify button always, download only inside `{{#if certificateUrl}}`; WhatsApp template uses `{verifyUrl}` | ✅ Mailhog shows verify link, no broken download |
+| IN_APP notifications stuck PENDING forever | `createInApp` sets `status: SENT` + `sentAt` (EMAIL/WHATSAPP still PENDING until worker runs) | ✅ new refund notification = SENT |
+| `GET /api/recorded-videos/:id` documented but missing | Added controller route (`@Roles(CUSTOMER, ADMIN)` after `continue-watching`) + service `findOne()` with enrollment gate (admin/free skip) + watchProgress | ✅ enrolled 200 / paid 403 / free 200 / admin 200 / unknown 404 |
+| project.yml route doc mismatches (`/notifications/admin`, `/recorded-videos` admin paths, `/enroll/:courseId`) | Corrected docs to actual routes | ✅ |
+| "Your certificate is ready" notification repeated in portal | `generate()` no longer auto-dispatches the notification (admin "Send" is the single trigger); `send()` skips dispatch when already SENT; customer feed de-duplicates EMAIL+WHATSAPP same-event twins (`dedupeNotificationFeed`) | ✅ 6 rows → 2 in portal; re-send creates no new rows |
+| Full CRUD audit (Session 14) | 120-assertion live-API audit of every module (create/list/get/update/delete + publish/archive/assign/send/refund/generate/revoke/verify + guards/scoping/integrity). **No app bugs found — 120/120 PASS.** All early failures were test-script path/data errors; verified legitimate guards: plan delete blocked by enrollments (400) + payments (FK Restrict), category delete blocked with courses (409), course soft-delete hides from admin+public, cert re-send idempotent, refund-twice 400 | ✅ 120/120; dev DB seed restored + cert CERT-WULM-Z1DC-JRT6 recreated |
+| Certificates had no design (only manual external PDF URL upload) | Session 15: sample certificate design for all courses — A4-landscape HTML template (`templates/certificate/certificate.html`), `CertificateRenderService` (puppeteer-core + system Edge/Chrome), `GET /api/certificates/:id/preview` (inline PDF, `?download=1` attachment), revoked certs render a VOID stamp; portal cards show the real certificate preview + always-available Download; admin gets a Preview button. `puppeteer-core` v25 ESM-only → pinned to v22 (CJS) | ✅ 249 unit tests; live preview 200 valid A4-landscape PDF; customer own 200 / other 404 / anon 401 |
+
+## Git / Branching
+
+| Branch | Purpose | Latest |
+|--------|---------|--------|
+| `master` / `main` | Production baseline | — |
+| `dev/v1` | Development branch (all phase work) | `3a1af66` |
+| `bugs/v1` | Bug-fix branch — Sessions 12–15 work (payment test-mode, OTP fixes, cert verify, dup-notification fix, CRUD audit, certificate sample design) | `83842db` (pushed to origin, tracking upstream) |
+| `redesign/3d-learning-experience` | Session 17 — complete premium light-theme 3D frontend redesign (frontend only) | local, not yet pushed |
+
 ## Quick Stats
 
 | Metric | Value |
@@ -159,3 +221,47 @@
 | **Frontend Pages Specified** | ~25 |
 | **Email Templates Specified** | 9 |
 | **WhatsApp Templates Specified** | 8 |
+| **Unit Tests** | 249 |
+| **E2E Tests** | 36 |
+
+---
+
+## Session 17 — 22 August 2026 (Complete premium 3D redesign — "Future Learning Universe")
+
+### Completed
+
+| Area | Result | Verification |
+|------|--------|--------------|
+| Design system | tokens.css rebuilt on the mandated light palette (#2563EB/#7C3AED/#06B6D4/#EC4899), 10–32px radius scale, 3 elevation tiers + brand glows, glass and gradient systems; Tailwind brand ramp re-anchored so `brand-600 === #2563EB`; shared component layer in globals.css. | Build + lint green. |
+| 3D architecture | Tiered capability model (high / medium / low). `Scene3D` paints a CSS static visual first, loads WebGL lazily behind it, cross-fades in; low tier keeps the static permanently. Procedural download-free geometry only. Scenes code-split so three.js never enters the initial bundle. | Build shows three.js isolated in its own lazily-fetched 898 kB chunk. |
+| Public site | Header, Hero (3D learning universe with scroll recession), TrustStats, WhyUs, featured/new/popular grids, Categories, **new** LearningJourney path, Trainers, Testimonials, FAQ, CTA, light-theme Footer. | Typecheck, lint, build green. |
+| Courses + Course Detail | Glass filter bar, debounced search, category chips, animated filtering, premium pagination; two-column detail hero with a scroll-driven 3D showcase, sticky sidebar and a mobile sticky enrol bar. | All existing query params and hooks preserved. |
+| Auth + Checkout + Payments | Shared `AuthShell` with a calm 3D visual beside plain HTML forms; checkout kept 2D and trustworthy with an animated stepper and real totals on the pay button; payment results run the dot → circle → mark → particles sequence. | Razorpay wiring, OTP flow and redirects unchanged. |
+| Learner portal | Learning command center — progress ring, count-up KPIs, live sessions, continue watching, achievements derived from real data, lesson timeline, LIVE pulse, card layout for payments on phones. | All portal hooks untouched. |
+| Certificates | 3D reveal on a lit pedestal; Download / Verify / certificate ID all in HTML outside the canvas. Public verify page rebuilt on the same scene. | Existing PDF preview + `use-certificate-pdf` unchanged. |
+| Admin | Clean and WebGL-free: gradient icon nav, KPI tiles, charts restyled on the new tokens (status palette validated for colour-vision separation), `table-shell`/`table-head`/`table-row` swept across all 11 pages, portal-rendered animated modals. | Lint + build green. |
+| Performance | Route preloading made audience-scoped and idle-scheduled; Vite `manualChunks` split the vendors. **App code 486 kB → 47 kB.** | Build output verified. |
+| Backend regression | No backend file touched. | **API suite 249/249 pass.** |
+
+### Not verified this session
+
+Browser visual QA could not be run — the Chrome extension was not connected, so no page was inspected at desktop / tablet / mobile widths and neither the WebGL scenes nor the reduced-motion fallbacks were confirmed rendering in a real browser. E2E was also not re-run (unchanged since Session 16).
+
+---
+
+## Session 16 — 22 August 2026 (Frontend visual foundation and local development recovery)
+
+### Completed
+
+| Area | Result | Verification |
+|------|--------|--------------|
+| Premium 3D visual foundation | Added reusable light-theme design tokens, motion primitives, device-capability checks, reduced-motion support, 3D fallback support, scroll reveal, mouse parallax, card tilt, and a reusable Three.js/R3F canvas wrapper. | Web production build passed. |
+| Public visual refresh | Updated the Home hero, course cards/list/detail, login screens, and portal layout styling while keeping existing APIs, hooks, stores, authentication, enrolment, payment, and business logic unchanged. | Web production build passed. |
+| Hero media | Added the supplied laptop video as a desktop sticky, scroll-scrubbed hero visual; static CSS fallback is used for mobile and reduced-motion users. | Web production build passed. |
+| Admin navigation | Replaced the admin sidebar layout with a Flipkart-inspired blue top header and horizontal navigation, preserving all existing admin routes. | Web production build passed. |
+| First-navigation loading | Moved Suspense to the route outlet, enabled React Router transition support, and preloaded lazy route modules after app start so the persistent shell remains visible on first navigation. | Web production build passed. |
+| Local API database connectivity | Moved the project PostgreSQL host port to `5435` because another local PostgreSQL container owned `5432`; updated local env files and development Compose mapping. | PostgreSQL healthy on `5435`; Nest/Prisma connected; `/api/health` returned `ok`. |
+
+### Remaining redesign scope
+
+The shared foundation is complete, but the full page-by-page 3D redesign described in the master prompt is still pending for checkout, payment result screens, learner dashboard, certificates, recorded videos, live sessions, and deeper admin content screens. Functional behaviour remains unchanged.

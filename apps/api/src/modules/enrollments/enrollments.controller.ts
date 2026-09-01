@@ -1,6 +1,7 @@
 import {
   Controller,
   Get,
+  Post,
   Patch,
   Param,
   Query,
@@ -14,6 +15,7 @@ import { EnrollmentsService } from './enrollments.service';
 import { UpdateEnrollmentTrainerDto } from './dto/update-enrollment-trainer.dto';
 import { UpdateEnrollmentBatchDto } from './dto/update-enrollment-batch.dto';
 import { UpdateEnrollmentProgressDto } from './dto/update-enrollment-progress.dto';
+import { EnrollFreeDto } from './dto/enroll-free.dto';
 import { Roles } from '../../common/decorators/roles.decorator';
 import { CurrentUser } from '../../common/decorators/current-user.decorator';
 import { Role } from '@prisma/client';
@@ -62,6 +64,19 @@ export class EnrollmentsController {
   @ApiResponse({ status: 200, description: 'Enrollments retrieved' })
   findMy(@CurrentUser('id') customerId: string) {
     return this.enrollmentsService.findMy(customerId);
+  }
+
+  @Roles(Role.CUSTOMER)
+  @Post('free')
+  @HttpCode(HttpStatus.CREATED)
+  @ApiBearerAuth('JWT-auth')
+  @ApiOperation({ summary: '[Customer] Enroll in a free course' })
+  @ApiResponse({ status: 201, description: 'Enrolled' })
+  enrollFree(
+    @CurrentUser('id') customerId: string,
+    @Body() dto: EnrollFreeDto,
+  ) {
+    return this.enrollmentsService.enrollFree(customerId, dto.courseId);
   }
 
   @Roles(Role.ADMIN, Role.CUSTOMER)

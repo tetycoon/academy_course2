@@ -15,6 +15,10 @@ export class MockRazorpayService {
     return 'rzp_test_dummy';
   }
 
+  isTestMode(): boolean {
+    return false;
+  }
+
   async createOrder(params: {
     amount: number;
     currency?: string;

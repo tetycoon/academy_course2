@@ -99,7 +99,7 @@ async function bootstrap() {
     });
   });
 
-  const port = process.env.PORT || 4000;
+  const port = process.env.API_PORT || process.env.PORT || 4000;
   await app.listen(port);
 
   logger.log(`Application is running on: http://localhost:${port}`);

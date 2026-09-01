@@ -16,13 +16,15 @@ project:
     certificate delivery with public verification.
   version: "1.0.0"
   status: "In Development"
-  overall_progress_percent: 93
+  overall_progress_percent: 95
 
   business_rules:
-    - "Unpaid visitors are NEVER stored in the Customer table"
-    - "Customer record created ONLY after successful Razorpay payment"
+    - "Unpaid visitors are NOT stored in the Customer table by checkout"
+    - "Customer record auto-created on FIRST successful portal OTP login (verifyOtpAndLogin) if none exists — name derived from email (Session 11 change)"
+    - "Checkout (otp/verify) NEVER creates a Customer — only a successful payment capture does"
     - "Course access is locked until enrollment is confirmed post-payment"
-    - "Certificate issued only after course completion (admin-marked)"
+    - "For courses with recorded videos, every lesson must be completed before course completion is allowed; valid completion automatically issues and queues the certificate once"
+    - "YouTube links are portal-display embeds only; certificate-tracked lessons require uploaded or hosted media under the progress-gated player"
     - "Authentication is Email OTP only — no passwords"
     - "Existing customers buying new courses skip OTP verification"
     - "Trainers have no portal or login — managed by admin only"
@@ -545,11 +547,11 @@ api_endpoints:
     - "POST /api/sessions/:id/remind"     # Admin — send reminder
 
   recorded_videos:
-    - "POST /api/recorded-videos"         # Admin — create
+    - "POST /api/videos"                   # Admin — create
     - "GET /api/recorded-videos/course/:courseId" # Enrollment — list
-    - "GET /api/recorded-videos/:id"      # Enrollment — detail
-    - "PATCH /api/recorded-videos/:id"    # Admin — update
-    - "DELETE /api/recorded-videos/:id"   # Admin — delete
+    - "GET /api/recorded-videos/:id"      # JWT — detail (enrolled or free preview)
+    - "PATCH /api/videos/:id"             # Admin — update
+    - "DELETE /api/videos/:id"            # Admin — delete
     - "POST /api/recorded-videos/:id/progress" # JWT — save progress
     - "GET /api/recorded-videos/continue-watching" # JWT — resume data
 
@@ -571,8 +573,7 @@ api_endpoints:
 
   notifications:
     - "POST /api/notifications/send"      # Admin — manual send
-    - "GET /api/notifications"            # JWT — my notifications
-    - "GET /api/notifications/admin"      # Admin — all notifications
+    - "GET /api/notifications"            # JWT — my notifications / Admin — all (role-scoped, same route)
     - "PATCH /api/notifications/:id/read" # JWT — mark as read
 
   analytics:
@@ -593,7 +594,7 @@ frontend_pages:
     - "/courses/:slug"       # Course Detail — banner, syllabus, plans, trainer, enroll CTA
 
   enrollment:
-    - "/enroll/:courseId"    # Checkout — OTP → details → Razorpay payment
+    - "/enroll/:slug"        # Checkout — OTP → details → Razorpay payment
     - "/payment/success"     # Payment Success — confirmation, next steps
     - "/payment/failed"      # Payment Failed — error, retry
     - "/payment/cancelled"   # Payment Cancelled — return to course
@@ -759,7 +760,7 @@ environment:
     web_url: "http://localhost:3000"
     mailhog_ui: "http://localhost:8025"
     services:
-      postgres: "localhost:5432"
+      postgres: "localhost:5435"
       redis: "localhost:6379"
       mailhog_smtp: "localhost:1025"
     docker_compose: "docker compose -p antony -f infrastructure/compose/docker-compose.dev.yml up -d"
@@ -793,9 +794,312 @@ commands:
   prisma_studio: "pnpm --filter @antony/api prisma:studio"
 
 # =============================================================================
+# VERSION CONTROL
+# =============================================================================
+version_control:
+  remote: "git@github-dev20:Tamilarasan-coder/Antony-course-selling.git"
+  branches:
+    - name: "master"
+      purpose: "Production baseline"
+    - name: "main"
+      purpose: "Production baseline (alternate)"
+    - name: "dev/v1"
+      purpose: "Development branch — all phase work"
+      latest: "3a1af66"
+    - name: "bugs/v1"
+      purpose: "Bug-fix branch — Sessions 12–15 (payment test-mode, OTP fixes, cert verify, dup-notification fix, CRUD audit, certificate sample design)"
+      latest: "83842db (pushed to origin, tracking upstream)"
+    - name: "redesign/3d-learning-experience"
+      purpose: "Session 17 — complete premium light-theme 3D frontend redesign (frontend only; no backend/API/schema changes)"
+      latest: "local, not yet pushed"
+  current_branch: "redesign/3d-learning-experience"
+  note: "Session 17 branched from bugs/v1 @ 83842db. Frontend-only: git diff 83842db...HEAD outside apps/web shows only knowledge docs and pnpm-lock."
+
+# =============================================================================
 # SESSIONS LOG
 # =============================================================================
 sessions:
+  - session: 21
+    date: "2026-08-26"
+    description: >
+      Fixed a real hero-scroll performance bug, replaced the login page's 3D visual panel with a static
+      gradient showcase on explicit request, rebuilt the shared OtpInput with a full premium animation set
+      modeled on a user-supplied reference video (motion only — no colors/branding/fonts copied), and fixed
+      a genuine bug that surfaced from that work. (1) Hero: no IntersectionObserver existed anywhere in
+      apps/web, so the hero's WebGL render loop (7 real-time lights, frameloop="always") and BrainAnchor's
+      video-scrub rAF loop ran forever once mounted, even hundreds of vh after scrolling past — stealing
+      frame budget sitewide. Hero.tsx now tracks isInView via IntersectionObserver (600px rootMargin);
+      BrainAnchor's scrubbingEnabled and a new HeroScene `active` prop (threaded into a new
+      ThreeCanvas frameloop="never" option) both gate off it, halting both loops without unmounting the
+      canvas or losing the WebGL context. (2) Login page: first pass added mail/lock/eye/eye-off icons +
+      a shared IconField component (icon-adorned labelled input) used on both Login.tsx and PortalLogin.tsx,
+      a password show/hide toggle, and AuthShell polish (brand mark, gradient accent bar, richer background).
+      Second pass, on explicit follow-up rejecting the 3D visual side ("very bad... i dont want that UI
+      animation"), deleted it entirely — scenes/LoginScene.tsx, LazyLoginScene, LoginStaticVisual all removed
+      as dead code — replaced with a static (non-WebGL, non-looping) bold gradient showcase panel: brand
+      headline reusing the homepage hero copy, a stat strip using the SAME real numbers as the homepage
+      TrustStats (no invented figures), the existing per-page highlights as frosted checklist pills, and a
+      static tilted course-progress card mockup. (3) OTP animation: user supplied a reference .mp4; no
+      ffmpeg installed, so used Python's opencv-python (already present) to extract and tile sampled frames
+      into contact sheets for actual frame-by-frame inspection. Per instruction, only the motion language was
+      reproduced (entrance stagger, focus response, digit pop, completion beat) — not the video's colors or
+      its elaborate ~1.6s completion morph; the user's own written spec (300-600ms completion cap) took
+      precedence. Rebuilt components/ui/OtpInput.tsx (confirmed the single shared component behind
+      PortalLogin, Checkout, and EnrollOtpModal) with framer-motion (already a dependency, no new library):
+      staggered box entrance, CSS focus:scale on the input itself, a transparent-input-plus-animated-overlay-
+      span trick for a real digit pop-in without touching native input/paste/keyboard/screen-reader behavior,
+      backspace changed to clear-and-stay when filled vs move-back only when empty (matches the explicit
+      spec), a small extra stagger specifically for pasted fills, a one-shot [0,-5,5,-3,0] shake + existing
+      red-400/500 border flash on error, and a boxes-collapse-to-checkmark success confirmation reusing the
+      existing emerald-500 "done" color already used on this same page. All three consumers now pass
+      error/success from their mutation's isError/isSuccess (zero new parent state) and wrap their existing
+      success callback in a 480ms setTimeout (OTP_SUCCESS_HOLD_MS) so the success badge is actually visible
+      before navigating away. (4) Bug found from that last change: portal login's OTP success animation never
+      rendered because useCustomerLogin (hooks/use-portal.ts) navigated to /portal immediately in its own
+      onSuccess, AND PortalLogin.tsx had a second independent effect that also redirects the instant `customer`
+      becomes truthy in the store — both preempted the new 480ms delay in the same tick. Fixed by removing the
+      hook's eager navigate (single caller) and adding a justLoggedInRef guard so that effect steps aside for
+      a login that just happened on the same page. Checkout.tsx and EnrollOtpModal.tsx never had this problem.
+      tsc/eslint/vite build all green throughout. NO backend, API, auth logic, validation or route-guard
+      behavior changed — only when existing callbacks fire and how the OTP UI presents while pending. NOT
+      verified — the Chrome extension connection was retried multiple times this session and never completed;
+      browser visual QA (hero scroll checkpoints, the login redesign, the full OTP animation pass) is now
+      pending across three consecutive sessions (17, 20, 21).
+    files_created:
+      - "apps/web/src/components/ui/IconField.tsx"
+    files_modified:
+      - "apps/web/src/components/three/ThreeCanvas.tsx (frameloop gains a 'never' option)"
+      - "apps/web/src/scenes/HeroScene.tsx (+active prop)"
+      - "apps/web/src/components/home/Hero.tsx (IntersectionObserver visibility gating)"
+      - "apps/web/src/components/ui/Icon.tsx (+mail, lock, eye, eye-off)"
+      - "apps/web/src/pages/Login.tsx (IconField + password show/hide)"
+      - "apps/web/src/pages/PortalLogin.tsx (IconField; justLoggedInRef navigation-race fix; OtpInput error/success wiring)"
+      - "apps/web/src/components/layout/AuthShell.tsx (brand mark + accent bar, then full 3D-to-gradient-panel visual-side rewrite)"
+      - "apps/web/src/scenes/lazy-scenes.ts (-LazyLoginScene)"
+      - "apps/web/src/components/three/StaticVisuals.tsx (-LoginStaticVisual)"
+      - "apps/web/src/components/ui/OtpInput.tsx (full animation rewrite)"
+      - "apps/web/src/pages/Checkout.tsx (OtpInput error/success wiring + delayed step transition)"
+      - "apps/web/src/components/enroll/EnrollOtpModal.tsx (OtpInput error/success wiring + delayed step transition)"
+      - "apps/web/src/hooks/use-portal.ts (useCustomerLogin: removed eager navigate)"
+      - "Devlopment and operation/knowledge/{Progress.md,Session.md,project.yml}"
+    files_deleted:
+      - "apps/web/src/scenes/LoginScene.tsx"
+
+  - session: 20
+    date: "2026-08-25"
+    description: >
+      Grab-bag of small fixes plus a long, repeatedly-redirected iteration on the home hero's 3D centrepiece.
+      No Chrome extension connection all session — everything is typecheck/lint/build-verified only, nothing
+      visually confirmed in a browser. Small fixes: (1) portal had a duplicate Logout because /portal and
+      /admin were both nested under the public RootLayout, whose Header also shows Logout when signed in —
+      pulled both route trees out from under RootLayout in App.tsx and rebuilt PortalLayout on the same
+      Flipkart-style top-bar/horizontal-nav pattern as DashboardLayout (one Logout each now), with an added
+      Home link on both shells. (2) Purchased-course videos/images/materials failed to load anywhere they were
+      actually uploaded — uploads return relative /uploads/... paths, rendered directly as src they resolved
+      against the web origin instead of the API origin; added resolveMediaUrl() (lib/format.ts), applied across
+      every video/image/material reference sitewide. (3) Merged CoursePlan admin UI into the Course module
+      (inline add/edit/delete inside CourseFormModal, same pattern as its recorded-videos section); removed the
+      standalone /admin/plans page/nav/route, backend untouched. Hero 3D iteration, on explicit user direction
+      each time: literal low-poly graduate avatar (Avatar3D, deleted) -> LearnerConstellation (particle figure
+      that assembles/scatters on scroll) -> LearningCore (glass icosahedron + energy layers + orbital rings +
+      real-data course/category chips, built against a user-supplied ~3200-line 3D-homepage spec, planned via
+      EnterPlanMode; then visually corrected per detailed feedback: material/scale/layout/navbar fixes) -> full
+      remaining spec implemented on request (Course Universe entrance tuning, Featured-Course-to-laptop scene,
+      Achievement section with real platform value props not fake stats, Certificate-reveal section reusing
+      Certificate3D, enhanced closing CtaBanner) -> Featured-Course scene explicitly removed one message later
+      -> WorkspaceAvatar (seated figure typing at a laptop; first pass had real math-confirmed bugs — arms not
+      connected, hands off the desk/laptop, leg/knee gap, desk at seat height clipping the legs, chair floating
+      below the feet with no backrest — found via hand-worked coordinate math since no renderer was available,
+      then fixed; a follow-up pass enlarged the undersized hands) -> NeuralConstellation (ported the one real
+      3D animation out of a reference project stitch_antony_3d_course_platform — the rest of that reference was
+      flat 2D markup with AI-image "3D-style" photos — into this project's own Points/bufferGeometry/tier-gating
+      conventions; first mounted as a small accent behind WorkspaceAvatar, then made the hero's sole primary
+      visual after the avatar was dropped entirely). Finally reused NeuralConstellation a second, independent
+      time as a live WebGL background behind the "Why us" feature grid (scenes/WhyUsScene.tsx, high-tier only) —
+      an initial CSS-only echo was judged not the real thing; clarified via AskUserQuestion that the actual
+      WebGL animation was wanted twice, accepting the trade-off of two simultaneous live canvases while
+      scrolling between sections (no visibility-based pause exists in this codebase).
+    known_gaps:
+      - "No browser visual QA at all this session (Chrome extension never connected) — the single biggest gap before shipping any of this."
+      - "components/three/LearnerConstellation.tsx is unused but left in the repo (a working, distinct piece — could suit a future Achievement/Certificate moment)."
+      - "resolveMediaUrl() video fix is logic-verified only, not confirmed end-to-end with a real uploaded video."
+    files_created:
+      - "apps/web/src/lib/format.ts (resolveMediaUrl added)"
+      - "apps/web/src/components/three/LearnerConstellation.tsx (built, then superseded — now unused)"
+      - "apps/web/src/components/three/NeuralConstellation.tsx"
+      - "apps/web/src/scenes/HeroScene.tsx (renamed from AvatarScene.tsx)"
+      - "apps/web/src/scenes/WhyUsScene.tsx"
+      - "apps/web/src/components/home/AchievementSection.tsx"
+      - "apps/web/src/components/home/CertificateSection.tsx"
+    files_modified:
+      - "apps/web/src/App.tsx (portal/admin pulled out from under RootLayout)"
+      - "apps/web/src/components/layout/{PortalLayout,DashboardLayout,Header}.tsx"
+      - "apps/web/src/components/three/{Scene3D,StaticVisuals}.tsx"
+      - "apps/web/src/components/motion/Stagger.tsx (+scaleFrom prop)"
+      - "apps/web/src/components/home/{Hero,WhyUs,CtaBanner,TrainersSection,CourseGridSection}.tsx"
+      - "apps/web/src/components/admin/courses/CourseFormModal.tsx (+inline plan CRUD)"
+      - "apps/web/src/components/ui/{CourseCard,Icon}.tsx"
+      - "apps/web/src/pages/{CourseDetail,Checkout,portal/CourseContent,portal/MyCourses,AdminMaterials}.tsx"
+      - "apps/web/src/pages/Home.tsx"
+      - "apps/web/src/scenes/lazy-scenes.ts"
+      - "Devlopment and operation/knowledge/{Progress.md,Session.md,project.yml}"
+    files_deleted:
+      - "apps/web/src/pages/AdminPlans.tsx"
+      - "apps/web/src/components/three/{LearningCore,WorkspaceAvatar,CourseLaptop}.tsx"
+      - "apps/web/src/scenes/FeaturedCourseScene.tsx"
+      - "apps/web/src/components/home/FeaturedCourseSection.tsx"
+
+  - session: 17
+    date: "2026-08-22"
+    description: >
+      Complete "Future Learning Universe" frontend redesign on branch redesign/3d-learning-experience
+      (from bugs/v1 @ 83842db). Design system rebuilt on the mandated light palette
+      (#2563EB/#7C3AED/#06B6D4/#EC4899) with a 10-32px radius scale, three elevation tiers plus brand
+      glows, glass and gradient systems, a shared component layer and a global reduced-motion kill
+      switch; Tailwind brand ramp re-anchored so brand-600 === #2563EB. Progressive-enhancement 3D
+      layer: use-device-capabilities now reports a render tier (high/medium/low) and Scene3D paints a
+      CSS static visual first, loads WebGL lazily behind it and cross-fades in, with low-tier devices
+      keeping the static permanently. All geometry is procedural and download-free (LearningUniverse,
+      LaptopModel, CourseShowcase, Certificate3D, Pedestal, GlowOrb, FloatingObject, ParticleField)
+      and scenes are code-split so three.js never enters the initial bundle. Motion primitives
+      (Reveal, Stagger, Parallax, MagneticButton, CountUp, TiltCard, MouseParallax, PageTransition)
+      are all reduced-motion aware. Every surface rebuilt - Home (3D hero, TrustStats, new
+      LearningJourney path), Courses, Course Detail (scroll-driven showcase, mobile sticky enrol bar),
+      Login/PortalLogin (shared AuthShell), Checkout (deliberately 2D), payment results
+      (dot -> circle -> mark -> particles), learner portal (progress ring, count-up KPIs, achievements
+      derived from real data, lesson timeline), certificates (3D reveal with all actions in HTML), and
+      the admin console (clean, WebGL-free, tables swept onto the shared table classes). Performance:
+      route preloading made audience-scoped and idle-scheduled instead of eagerly importing all 30
+      route chunks, and Vite manualChunks split the vendors - app code 486 kB -> 47 kB. Key learning -
+      position:fixed resolves against the nearest transformed ancestor, so Modal now renders through
+      createPortal into <body>. NO backend, database, Prisma, migration, API-contract or
+      business-logic change; API suite still 249/249. NOT verified - browser visual QA (Chrome
+      extension not connected), so responsive/WebGL/reduced-motion rendering is unconfirmed; E2E not
+      re-run.
+    files_created:
+      - "apps/web/src/components/three/{Scene3D,ThreeCanvas,scene-ready-context,StaticVisuals,LearningUniverse,LaptopModel,CourseShowcase,Certificate3D,Pedestal,GlowOrb,FloatingObject,ParticleField}"
+      - "apps/web/src/components/motion/{Reveal,Stagger,Parallax,MagneticButton,CountUp}"
+      - "apps/web/src/components/portal/{ProgressRing,StatTile,PortalPageHeader,AchievementBadge}"
+      - "apps/web/src/components/payment/{PaymentResultShell,ResultBadge}"
+      - "apps/web/src/components/layout/AuthShell.tsx"
+      - "apps/web/src/components/home/{TrustStats,LearningJourney}.tsx"
+      - "apps/web/src/components/ui/{Icon,BrandMark,SectionHeading,CourseCardSkeleton}.tsx"
+      - "apps/web/src/scenes/{HeroScene,CourseScene,CertificateScene,LoginScene,lazy-scenes}"
+      - "apps/web/src/hooks/{use-mouse-parallax,use-scroll-progress}.ts"
+    files_modified:
+      - "apps/web/src/styles/{tokens.css,globals.css}"
+      - "apps/web/tailwind.config.cjs"
+      - "apps/web/vite.config.ts"
+      - "apps/web/.eslintrc.cjs"
+      - "apps/web/package.json (+@types/three dev dependency)"
+      - "apps/web/src/App.tsx"
+      - "apps/web/src/components/layout/{RootLayout,Header,Footer,PortalLayout,DashboardLayout}.tsx"
+      - "apps/web/src/components/home/*.tsx"
+      - "apps/web/src/components/ui/*.tsx"
+      - "apps/web/src/components/admin/**/*.tsx"
+      - "apps/web/src/components/notifications/NotificationDropdown.tsx"
+      - "apps/web/src/components/enroll/EnrollOtpModal.tsx"
+      - "apps/web/src/pages/**/*.tsx (all public, portal, payment and admin pages)"
+      - "apps/web/src/hooks/use-device-capabilities.ts"
+      - "Devlopment and operation/knowledge/{Progress.md,Session.md,project.yml}"
+  - session: 16
+    date: "2026-08-22"
+    description: "Frontend-only premium 3D visual foundation and local development recovery. Added reusable light-theme design tokens, reduced-motion and device-capability handling, Three.js/R3F fallback infrastructure, Framer Motion page/scroll/parallax/tilt primitives, a sticky scroll-scrubbed Home hero video with mobile/static fallback, visual updates to Home/course/login/portal surfaces, Flipkart-inspired sidebar-free admin navigation, and lazy-route preloading plus outlet-scoped Suspense to keep the application shell visible during first navigation. No backend/API/auth/payment/enrolment/CRUD business logic was changed. Local Prisma P1000 was caused by a conflicting PostgreSQL service on 5432; moved the project development mapping and local DATABASE_URL to 5435. Verified web production build, successful Prisma startup, and API health endpoint. Full page-by-page redesign remains pending for checkout, payment results, learner dashboard, certificates, recorded/live learning pages, and detailed admin views."
+    files_created:
+      - "apps/web/src/styles/tokens.css"
+      - "apps/web/src/hooks/use-reduced-motion.ts"
+      - "apps/web/src/hooks/use-device-capabilities.ts"
+      - "apps/web/src/components/motion/"
+      - "apps/web/src/components/three/"
+      - "apps/web/src/assets/videos/hero-laptop.mp4"
+    files_modified:
+      - "apps/web/src/App.tsx"
+      - "apps/web/src/main.tsx"
+      - "apps/web/src/components/home/Hero.tsx"
+      - "apps/web/src/components/layout/DashboardLayout.tsx"
+      - "apps/web/src/components/layout/PortalLayout.tsx"
+      - "apps/web/src/components/ui/CourseCard.tsx"
+      - "apps/web/src/pages/Courses.tsx"
+      - "apps/web/src/pages/CourseDetail.tsx"
+      - "apps/web/src/pages/Login.tsx"
+      - "apps/web/src/pages/PortalLogin.tsx"
+      - ".env"
+      - ".env.development"
+      - "infrastructure/compose/docker-compose.dev.yml"
+      - "Devlopment and operation/knowledge/Progress.md"
+      - "Devlopment and operation/knowledge/Session.md"
+      - "Devlopment and operation/knowledge/project.yml"
+  - session: 15
+    date: "2026-08-15"
+    description: "Sample certificate design for all courses — full integration (template + API + PDF). Previously certificates had no design (admin pasted an external PDF URL). Built A4-landscape HTML template templates/certificate/certificate.html (indigo/gold theme, double border + corner ornaments, emblem, CERTIFICATE OF COMPLETION, student name, flourish, course title, cert ID + date meta, two signature blocks, gold VERIFIED seal with public verify URL; revoked certs render a VOID stamp). New CertificateRenderService (puppeteer-core@^22.15.0 + auto-detected system Edge/Chrome or CERTIFICATE_PDF_BROWSER_PATH) with renderHtml/renderPdf. CertificatesService.renderPdf/renderHtml + buildPdfVariables (issuer from CERTIFICATE_ISSUER_NAME/TITLE, verify URL from WEB_URL). New GET /api/certificates/:id/preview (ADMIN/CUSTOMER scoped, inline application/pdf via @Res(), ?download=1 → attachment). Portal cards show the rendered cert in an iframe + always-available Download; admin gets a fetch-on-click Preview button. Key learning: puppeteer-core v25 is ESM-only and broke the CommonJS build + Jest → pinned v22; the axios interceptor unwraps blob responses to raw ArrayBuffer. Verified: builds + lint green, 249 unit tests (4 new), live preview 200 valid A4-landscape PDF, download=1 attachment, customer 200 / other 404 / anon 401"
+    files_created:
+      - "apps/api/templates/certificate/certificate.html"
+      - "apps/api/src/modules/certificates/certificate-render.service.ts"
+      - "apps/web/src/hooks/use-certificate-pdf.ts"
+    files_modified:
+      - "apps/api/src/modules/certificates/certificates.service.ts"
+      - "apps/api/src/modules/certificates/certificates.controller.ts"
+      - "apps/api/src/modules/certificates/certificates.module.ts"
+      - "apps/api/src/modules/certificates/certificates.service.spec.ts"
+      - "apps/api/package.json"
+      - "apps/web/src/pages/portal/PortalCertificates.tsx"
+      - "apps/web/src/pages/AdminCertificates.tsx"
+      - ".env.production.example"
+      - "Devlopment and operation/knowledge/Session.md"
+      - "Devlopment and operation/knowledge/Progress.md"
+  - session: 14
+    date: "2026-08-15"
+    description: "Full CRUD operation audit — 120-assertion live-API test script covering every module (categories, trainers, courses, plans, materials, recorded videos, batches, sessions, enrollments, certificates, notifications, payments, analytics, auth guards). Result 120/120 PASS — no app bugs found; all early failures were test-script issues (recorded-videos controller has no path prefix so routes are /videos + /recorded-videos/...; raw enrollment INSERT needed updatedAt + UUID; archived course before payment test). Verified legitimate data-integrity guards: plan delete blocked by enrollments (400) + payment FK (Restrict), category delete blocked with courses (409), course soft-delete hides from admin+public, cert re-send idempotent, refund twice 400, customer scoping + 401/403 guards. Test script at C:\\Users\\HAI\\AppData\\Local\\Temp\\opencode\\crud-test.ps1. Dev DB baseline restored via prisma/seed.ts (8 courses, 9 plans, 4 trainers, 6 categories, 2 customers, 1 cert CERT-WULM-Z1DC-JRT6 recreated) after an over-broad cleanup deleted seed data"
+    files_created:
+      - "C:\\Users\\HAI\\AppData\\Local\\Temp\\opencode\\crud-test.ps1"
+      - "C:\\Users\\HAI\\AppData\\Local\\Temp\\opencode\\crud-cleanup.sql"
+    files_modified:
+      - "Devlopment and operation/knowledge/Session.md"
+      - "Devlopment and operation/knowledge/Progress.md"
+  - session: 13
+    date: "2026-08-15"
+    description: "Duplicate certificate notification bugfix — 'Your certificate is ready' appearing repeatedly. Root cause: generate() auto-dispatched the notification AND the admin Send button dispatched again (2 sends → 4 notification rows), plus the customer feed listed one row per transport channel. Fixes: removed safeDispatch(sendCertificate) from generate(); send() skips dispatch when status is already SENT; NotificationsService.findAll customer view deduplicates EMAIL+WHATSAPP same-event twins via dedupeNotificationFeed (key = type+title+message+createdAt minute). Verified: Rohit portal feed 6 rows → 2; re-send on SENT cert creates no new rows; fresh generate creates no notification rows. 245 unit + 36 e2e pass"
+    files_modified:
+      - "apps/api/src/modules/certificates/certificates.service.ts"
+      - "apps/api/src/modules/certificates/certificates.service.spec.ts"
+      - "apps/api/src/modules/notifications/notifications.service.ts"
+      - "apps/api/src/modules/notifications/notifications.service.spec.ts"
+      - "Devlopment and operation/knowledge/Session.md"
+      - "Devlopment and operation/knowledge/Progress.md"
+  - session: 12
+    date: "2026-08-15"
+    description: "Full manual E2E QA pass — 5 issues found + fixed. (1) Public certificate verification missing → added GET /api/certificates/verify/:certId (@Public, separate certificates-verify.controller.ts to bypass class-level ADMIN role) + service verify() + frontend CertificateVerify.tsx page. (2) Certificate email download button linked to API base URL when certificateUrl null → sendCertificate builds verifyUrl from WEB_URL, certificate.html shows verify button always + conditional download. (3) IN_APP notifications stuck PENDING → createInApp sets status SENT + sentAt. (4) GET /api/recorded-videos/:id documented but missing → added controller route + service findOne (enrollment gate, admin/free skip, watchProgress). (5) project.yml route doc mismatches fixed. 244 unit + 36 e2e pass"
+    files_created:
+      - "apps/api/src/modules/certificates/certificates-verify.controller.ts"
+      - "apps/web/src/pages/CertificateVerify.tsx"
+    files_modified:
+      - "apps/api/src/modules/certificates/certificates.service.ts"
+      - "apps/api/src/modules/recorded-videos/recorded-videos.controller.ts"
+      - "apps/api/src/modules/recorded-videos/recorded-videos.service.ts"
+      - "apps/api/src/modules/notifications/notifications.service.ts"
+      - "apps/api/src/modules/notifications/templates/notification-templates.ts"
+      - "apps/api/templates/email/certificate.html"
+      - "apps/web/src/App.tsx"
+      - "apps/web/src/types/index.ts"
+      - "Devlopment and operation/knowledge/project.yml"
+  - session: 11
+    date: "2026-08-15"
+    description: "Bugfix session — 5 reported issues. (1) Payment 'Could not create the order' caused by placeholder Razorpay keys (dev-razorpay-key/secret) → added dev/test payment mode in razorpay.service.ts (isTestMode, rzp_test_dummy key, mock createOrder/fetchPayment/createRefund/refund/webhook), payments.service.ts (error wrap on createOrder, capturePayment extraction, completeTestPayment, test-mode buildSignature), POST /api/payments/test-complete + CompleteTestPaymentDto, Checkout.tsx TestPaymentCard UI + useCompleteTestPayment hook. (2) OTP mail 'only for free-enroll' resolved by verifying the paid checkout OTP flow works + fixing the related payment/no-account blockers. (3) PortalLogin could not change email at OTP step → new otpStep state, reset otp/countdown/step on Change email, real API errors via lib/api-error.ts getApiError. (4) 'Invalid or expired OTP, or no account found' for every email → auth.service.ts verifyOtpAndLogin now auto-creates Customer on first successful OTP login via displayNameFromEmail. (5) Admin Add Course form hidden top/bottom → Modal.tsx content max-h-[90vh] overflow-y-auto with shrink-0 header. Also cleared stale OTP state on change-email in Checkout.tsx + EnrollOtpModal.tsx. Verification: API + web builds green, lint 0 errors, 237 unit + 36 e2e tests pass (created + migrated + seeded antony_course_platform_test DB; added isTestMode to RazorpayService mocks in spec + e2e-utils)"
+    files_created:
+      - "apps/api/src/modules/payments/dto/complete-test-payment.dto.ts"
+      - "apps/web/src/lib/api-error.ts"
+    files_modified:
+      - "apps/api/src/modules/payments/razorpay.service.ts"
+      - "apps/api/src/modules/payments/payments.service.ts"
+      - "apps/api/src/modules/payments/payments.controller.ts"
+      - "apps/api/src/modules/auth/auth.service.ts"
+      - "apps/api/src/modules/payments/payments.service.spec.ts"
+      - "apps/api/test/e2e-utils.ts"
+      - "apps/web/src/hooks/use-checkout.ts"
+      - "apps/web/src/pages/Checkout.tsx"
+      - "apps/web/src/pages/PortalLogin.tsx"
+      - "apps/web/src/components/ui/Modal.tsx"
+      - "apps/web/src/components/enroll/EnrollOtpModal.tsx"
   - session: 10
     date: "2026-08-09"
     description: "Phase 7 Testing & Deployment advanced to 83% — OTP brute-force hardening (3 attempts / 5-min lock, 429 via HttpException), 4 e2e suites / 36 tests (auth, courses, payments, plans+customer data), 10 new unit spec files (234 unit tests total), coverage 24.75% → 55.32% with coverageThreshold gate in jest.config.js (branches 40/functions 45/lines 55/statements 55), GitHub Actions CI (quality + e2e with postgres/redis services) + deploy workflows, k6 load scripts (course-list/detail, otp-send, soak) + load README, ops scripts (backup/restore/deploy/rollback/monitor), .env.production.example, issue templates, reports (launch-checklist, uat-plan, test-report, security-audit-report, performance-report). Fixed build (markAttemptOrLock type) + lint (e2e tsconfig.eslint.json, unused imports). Root build/lint green, 234 unit + 36 e2e all pass"

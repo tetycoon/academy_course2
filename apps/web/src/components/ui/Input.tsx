@@ -1,33 +1,44 @@
-import { forwardRef } from 'react';
+import { forwardRef, useId } from 'react';
 import type { InputHTMLAttributes } from 'react';
 
 interface InputProps extends InputHTMLAttributes<HTMLInputElement> {
   label?: string;
   error?: string;
+  hint?: string;
 }
 
 export const Input = forwardRef<HTMLInputElement, InputProps>(
-  ({ label, error, id, className = '', ...props }, ref) => {
-    const inputId = id || label?.toLowerCase().replace(/\s+/g, '-');
+  ({ label, error, hint, id, className = '', ...props }, ref) => {
+    const generatedId = useId();
+    const inputId = id ?? generatedId;
+    const describedBy = error ? `${inputId}-error` : hint ? `${inputId}-hint` : undefined;
 
     return (
       <div className="w-full">
         {label && (
-          <label htmlFor={inputId} className="block text-sm font-medium text-gray-700 mb-1">
+          <label htmlFor={inputId} className="input-label">
             {label}
           </label>
         )}
         <input
           ref={ref}
           id={inputId}
-          className={`block w-full rounded-md border px-3 py-2 text-sm shadow-sm transition-colors focus:outline-none focus:ring-2 focus:ring-blue-500 ${
-            error
-              ? 'border-red-500 focus:border-red-500 focus:ring-red-500'
-              : 'border-gray-300 focus:border-blue-500'
+          aria-invalid={error ? true : undefined}
+          aria-describedby={describedBy}
+          className={`input-base ${
+            error ? 'border-red-400 focus:border-red-500 focus:ring-red-500/10' : ''
           } ${className}`}
           {...props}
         />
-        {error && <p className="mt-1 text-sm text-red-600">{error}</p>}
+        {error ? (
+          <p id={`${inputId}-error`} className="input-error">
+            {error}
+          </p>
+        ) : hint ? (
+          <p id={`${inputId}-hint`} className="input-hint">
+            {hint}
+          </p>
+        ) : null}
       </div>
     );
   },

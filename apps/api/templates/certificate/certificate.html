@@ -1,0 +1,265 @@
+<!DOCTYPE html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <title>Certificate of Completion</title>
+    <style>
+      @page {
+        size: A4 landscape;
+        margin: 0;
+      }
+      * {
+        margin: 0;
+        padding: 0;
+        box-sizing: border-box;
+      }
+      body {
+        font-family: 'Segoe UI', Arial, Helvetica, sans-serif;
+        color: #1e293b;
+        -webkit-print-color-adjust: exact;
+        print-color-adjust: exact;
+      }
+      .mono {
+        font-family: 'Consolas', 'Courier New', monospace;
+      }
+      .page {
+        width: 297mm;
+        height: 210mm;
+        position: relative;
+        overflow: hidden;
+        padding: 6mm;
+        background: linear-gradient(135deg, #bcd6ff 0%, #e9f1ff 35%, #ffffff 55%, #cfe0ff 100%);
+      }
+      .card {
+        position: relative;
+        width: 100%;
+        height: 100%;
+        overflow: hidden;
+        background: #ffffff;
+        border: 0.6mm solid #0f172a;
+      }
+
+      /* ---------- Ribbon + medallion (top-left) ---------- */
+      .ribbon {
+        position: absolute;
+        top: 0;
+        left: 16mm;
+        width: 15mm;
+        height: 147mm;
+        background: linear-gradient(180deg, #38bdf8 0%, #1d4ed8 55%, #1e3a8a 100%);
+        clip-path: polygon(0 0, 100% 0, 100% 94%, 50% 100%, 0 94%);
+        z-index: 1;
+      }
+      .medallion {
+        position: absolute;
+        top: 8mm;
+        left: 9mm;
+        width: 30mm;
+        height: 26.3mm;
+        z-index: 2;
+      }
+      .medallion img {
+        width: 100%;
+        height: 100%;
+        display: block;
+      }
+
+      /* ---------- Logo (top-right) ---------- */
+      .logo {
+        position: absolute;
+        top: 10mm;
+        right: 16mm;
+        width: 34mm;
+        z-index: 2;
+      }
+      .logo img {
+        width: 100%;
+        display: block;
+      }
+
+      /* ---------- Content ---------- */
+      .content {
+        position: absolute;
+        top: 32mm;
+        bottom: 46mm;
+        left: 0;
+        right: 0;
+        z-index: 2;
+        display: flex;
+        flex-direction: column;
+        justify-content: center;
+        align-items: center;
+        text-align: center;
+        padding: 0 32mm;
+      }
+      .title {
+        font-size: 15mm;
+        font-weight: 800;
+        letter-spacing: 3px;
+        color: #0f172a;
+        text-transform: uppercase;
+      }
+      .title-sub {
+        margin-top: 1mm;
+        font-size: 5mm;
+        font-weight: 500;
+        letter-spacing: 3px;
+        text-transform: uppercase;
+        color: #334155;
+      }
+      .presented {
+        margin-top: 8mm;
+        font-family: 'Consolas', 'Courier New', monospace;
+        font-size: 3.6mm;
+        letter-spacing: 1.5px;
+        color: #334155;
+        text-transform: uppercase;
+      }
+      .name-line {
+        margin: 8mm auto 0;
+        width: 130mm;
+        border-bottom: 0.4mm solid #0f172a;
+        min-height: 11mm;
+        display: flex;
+        align-items: flex-end;
+        justify-content: center;
+        padding-bottom: 1.5mm;
+      }
+      .name {
+        font-size: 9mm;
+        font-weight: 700;
+        color: #1d4ed8;
+      }
+      .body-text {
+        margin-top: 6mm;
+        font-family: 'Consolas', 'Courier New', monospace;
+        font-size: 3.6mm;
+        line-height: 1.7;
+        color: #334155;
+        text-transform: uppercase;
+        max-width: 210mm;
+        margin-left: auto;
+        margin-right: auto;
+      }
+      .body-text .course {
+        font-weight: 700;
+        color: #0f172a;
+      }
+      .body-text .mode {
+        font-weight: 700;
+        text-decoration: underline;
+      }
+
+      /* ---------- Footer / signature ---------- */
+      .footer {
+        position: absolute;
+        bottom: 12mm;
+        right: 20mm;
+        text-align: center;
+        z-index: 2;
+      }
+      .signature img {
+        width: 46mm;
+        display: block;
+        margin: 0 auto;
+      }
+      .sign-line {
+        width: 46mm;
+        border-top: 0.4mm solid #0f172a;
+        margin: 0 auto;
+      }
+      .sign-name {
+        margin-top: 2mm;
+        font-size: 4.4mm;
+        font-weight: 700;
+        color: #0f172a;
+      }
+      .sign-role {
+        margin-top: 0.6mm;
+        font-size: 3mm;
+        font-style: italic;
+        color: #475569;
+      }
+
+      .verify {
+        position: absolute;
+        bottom: 12mm;
+        left: 20mm;
+        font-size: 2.6mm;
+        color: #94a3b8;
+        letter-spacing: 0.5px;
+        z-index: 2;
+      }
+      .verify .id {
+        font-family: 'Consolas', 'Courier New', monospace;
+        color: #1d4ed8;
+        font-weight: 600;
+      }
+
+      .revoked {
+        position: absolute;
+        top: 50%;
+        left: 50%;
+        transform: translate(-50%, -50%) rotate(-28deg);
+        font-size: 22mm;
+        font-weight: 800;
+        letter-spacing: 6px;
+        color: rgba(220, 38, 38, 0.22);
+        border: 1.5mm solid rgba(220, 38, 38, 0.35);
+        border-radius: 6mm;
+        padding: 2mm 12mm;
+        z-index: 5;
+      }
+    </style>
+  </head>
+  <body>
+    <div class="page">
+      <div class="card">
+        <div class="ribbon"></div>
+        <div class="medallion">
+          <img src="{{medallionImg}}" alt="" />
+        </div>
+
+        <div class="logo">
+          <img src="{{logoImg}}" alt="Tech Tycoon" />
+        </div>
+
+        <div class="content">
+          <div class="title">Certificate</div>
+          <div class="title-sub">of Completion</div>
+
+          <div class="presented">We proudly present this to</div>
+          <div class="name-line">
+            <span class="name">{{studentName}}</span>
+          </div>
+
+          <div class="body-text">
+            has successfully participated in our<br />
+            <span class="course">&ldquo;{{courseTitle}}&rdquo;</span><br />
+            in mode of &ldquo;<span class="mode">{{mode}}</span>&rdquo; and completed {{totalHours}}+ hours of
+            session
+            {{#if hasDateRange}}<br />from {{startDate}} to {{endDate}}{{/if}}
+          </div>
+        </div>
+
+        <div class="verify">
+          Certificate ID <span class="id">{{certificateId}}</span><br />
+          verify at {{verifyUrl}}
+        </div>
+
+        <div class="footer">
+          <div class="signature">
+            <img src="{{signatureImg}}" alt="Signature" />
+          </div>
+          <div class="sign-line"></div>
+          <div class="sign-name">{{issuerName}}</div>
+          <div class="sign-role">{{issuerTitle}}</div>
+        </div>
+
+        {{#if revoked}}
+        <div class="revoked">VOID</div>
+        {{/if}}
+      </div>
+    </div>
+  </body>
+</html>

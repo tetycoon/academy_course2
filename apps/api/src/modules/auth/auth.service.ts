@@ -89,13 +89,19 @@ export class AuthService {
 
     await this.markAttemptOrLock(session, dto.otp);
 
-    const customer = await this.prismaService.customer.findFirst({
+    let customer = await this.prismaService.customer.findFirst({
       where: { email, deletedAt: null },
     });
 
     if (!customer) {
-      throw new UnauthorizedException(
-        'No account found for this email. Please purchase a course first.',
+      customer = await this.prismaService.customer.create({
+        data: {
+          name: this.displayNameFromEmail(email),
+          email,
+        },
+      });
+      this.logger.log(
+        `Auto-created customer account for verified email: ${email}`,
       );
     }
 
@@ -285,5 +291,19 @@ export class AuthService {
 
   private generateOtp(): string {
     return Math.floor(100000 + Math.random() * 900000).toString();
+  }
+
+  private displayNameFromEmail(email: string): string {
+    const local = (email.split('@')[0] ?? '')
+      .replace(/[._-]+/g, ' ')
+      .trim();
+    if (!local) {
+      return 'Student';
+    }
+    return local
+      .split(' ')
+      .filter(Boolean)
+      .map((part) => part.charAt(0).toUpperCase() + part.slice(1))
+      .join(' ');
   }
 }

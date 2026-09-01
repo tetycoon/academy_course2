@@ -1,10 +1,18 @@
 import { useEffect, useState } from 'react';
 import { Modal } from '@/components/ui/Modal';
+import { ConfirmDialog } from '@/components/admin/ConfirmDialog';
 import { useToast } from '@/components/ui/Toast';
 import { useAdminCourseMutations } from '@/hooks/use-admin-courses';
 import { useAdminTrainers } from '@/hooks/use-admin-trainers';
 import { useCategories } from '@/hooks/use-categories';
-import type { AdminCourseListItem, CreateCourseInput } from '@/types';
+import { useAdminPlans, useAdminPlanMutations } from '@/hooks/use-admin-plans';
+import { Price } from '@/components/ui/Price';
+import type {
+  AdminCourseListItem,
+  CoursePlan,
+  CreateCourseInput,
+  CreateCoursePlanInput,
+} from '@/types';
 
 interface CourseFormModalProps {
   open: boolean;
@@ -40,6 +48,38 @@ const EMPTY_FORM: FormState = {
   benefits: '',
 };
 
+interface PlanFormState {
+  planName: string;
+  price: string;
+  duration: string;
+  validity: string;
+  certAvailable: boolean;
+  features: string;
+}
+
+const EMPTY_PLAN_FORM: PlanFormState = {
+  planName: '',
+  price: '',
+  duration: '',
+  validity: '',
+  certAvailable: true,
+  features: '',
+};
+
+function toPlanForm(plan: CoursePlan | null): PlanFormState {
+  if (!plan) {
+    return EMPTY_PLAN_FORM;
+  }
+  return {
+    planName: plan.planName,
+    price: String(plan.price),
+    duration: plan.duration ?? '',
+    validity: plan.validity != null ? String(plan.validity) : '',
+    certAvailable: plan.certAvailable,
+    features: plan.features ? plan.features.join(', ') : '',
+  };
+}
+
 function toForm(course: AdminCourseListItem | null): FormState {
   if (!course) {
     return EMPTY_FORM;
@@ -68,16 +108,23 @@ export function CourseFormModal({
   const mutations = useAdminCourseMutations();
   const trainers = useAdminTrainers();
   const categories = useCategories();
+  const plans = useAdminPlans(course?.id);
+  const planMutations = useAdminPlanMutations();
   const [form, setForm] = useState<FormState>(() => toForm(course));
+  const [editingPlan, setEditingPlan] = useState<CoursePlan | null>(null);
+  const [planForm, setPlanForm] = useState<PlanFormState>(EMPTY_PLAN_FORM);
+  const [deletePlanTarget, setDeletePlanTarget] = useState<CoursePlan | null>(null);
 
   useEffect(() => {
     if (open) {
       setForm(toForm(course));
+      setEditingPlan(null);
+      setPlanForm(EMPTY_PLAN_FORM);
     }
   }, [open, course]);
 
-  const isPending =
-    mutations.createCourse.isPending || mutations.updateCourse.isPending;
+  const isPending = mutations.createCourse.isPending || mutations.updateCourse.isPending;
+  const isPlanPending = planMutations.createPlan.isPending || planMutations.updatePlan.isPending;
 
   const update = <K extends keyof FormState>(key: K, value: FormState[K]) => {
     setForm((prev) => ({ ...prev, [key]: value }));
@@ -123,6 +170,66 @@ export function CourseFormModal({
     } else {
       mutations.createCourse.mutate(input, { onSuccess, onError });
     }
+  };
+
+  const updatePlanField = <K extends keyof PlanFormState>(key: K, value: PlanFormState[K]) => {
+    setPlanForm((prev) => ({ ...prev, [key]: value }));
+  };
+
+  const startEditPlan = (plan: CoursePlan) => {
+    setEditingPlan(plan);
+    setPlanForm(toPlanForm(plan));
+  };
+
+  const cancelEditPlan = () => {
+    setEditingPlan(null);
+    setPlanForm(EMPTY_PLAN_FORM);
+  };
+
+  const submitPlan = () => {
+    if (!course) return;
+    if (!planForm.planName.trim() || !planForm.price.trim()) {
+      toast.error('Enter a plan name and price.');
+      return;
+    }
+
+    const input: CreateCoursePlanInput = {
+      courseId: course.id,
+      planName: planForm.planName,
+      price: Number(planForm.price),
+      duration: planForm.duration || undefined,
+      validity: planForm.validity ? Number(planForm.validity) : undefined,
+      certAvailable: planForm.certAvailable,
+      features: planForm.features
+        ? planForm.features
+            .split(',')
+            .map((feature) => feature.trim())
+            .filter(Boolean)
+        : undefined,
+    };
+
+    const onSuccess = () => {
+      toast.success(editingPlan ? 'Plan updated' : 'Plan added');
+      cancelEditPlan();
+    };
+    const onError = () => toast.error('Something went wrong. Please try again.');
+
+    if (editingPlan) {
+      planMutations.updatePlan.mutate({ id: editingPlan.id, input }, { onSuccess, onError });
+    } else {
+      planMutations.createPlan.mutate(input, { onSuccess, onError });
+    }
+  };
+
+  const confirmDeletePlan = () => {
+    if (!deletePlanTarget) return;
+    planMutations.deletePlan.mutate(deletePlanTarget.id, {
+      onSuccess: () => {
+        toast.success('Plan deleted');
+        setDeletePlanTarget(null);
+      },
+      onError: () => toast.error('Failed to delete plan'),
+    });
   };
 
   return (
@@ -297,24 +404,157 @@ export function CourseFormModal({
           </div>
         </div>
 
+        <section className="rounded-surface border border-brand-100 bg-brand-50/40 p-4">
+          <div className="mb-3">
+            <h3 className="font-semibold text-slate-900">Pricing plans</h3>
+            <p className="mt-1 text-xs text-slate-600">
+              The plans customers choose from at checkout for this course.
+            </p>
+          </div>
+          {course ? (
+            <div className="space-y-4">
+              {plans.data && plans.data.length > 0 && (
+                <ul className="space-y-2">
+                  {plans.data.map((plan) => (
+                    <li
+                      key={plan.id}
+                      className="flex flex-wrap items-center justify-between gap-3 rounded-panel border border-slate-200/70 bg-white px-4 py-3"
+                    >
+                      <div className="min-w-0">
+                        <p className="text-sm font-semibold text-slate-900">
+                          {plan.planName} · <Price value={plan.price} />
+                        </p>
+                        <p className="mt-0.5 text-xs text-slate-500">
+                          {[
+                            plan.duration,
+                            plan.validity ? `${plan.validity} days validity` : null,
+                            plan.certAvailable ? 'Certificate included' : 'No certificate',
+                          ]
+                            .filter(Boolean)
+                            .join(' · ')}
+                        </p>
+                      </div>
+                      <div className="flex shrink-0 items-center gap-3">
+                        <button
+                          type="button"
+                          onClick={() => startEditPlan(plan)}
+                          className="text-xs font-medium text-brand-600 hover:underline"
+                        >
+                          Edit
+                        </button>
+                        <button
+                          type="button"
+                          onClick={() => setDeletePlanTarget(plan)}
+                          className="text-xs font-medium text-red-600 hover:underline"
+                        >
+                          Delete
+                        </button>
+                      </div>
+                    </li>
+                  ))}
+                </ul>
+              )}
+
+              <div className="grid gap-3 sm:grid-cols-2">
+                <input
+                  value={planForm.planName}
+                  onChange={(event) => updatePlanField('planName', event.target.value)}
+                  placeholder="Plan name, e.g. Self-Paced"
+                  className="input-base"
+                />
+                <input
+                  type="number"
+                  min={0}
+                  value={planForm.price}
+                  onChange={(event) => updatePlanField('price', event.target.value)}
+                  placeholder="Price (₹)"
+                  className="input-base"
+                />
+                <input
+                  value={planForm.duration}
+                  onChange={(event) => updatePlanField('duration', event.target.value)}
+                  placeholder="Duration, e.g. 6 months access"
+                  className="input-base"
+                />
+                <input
+                  type="number"
+                  min={0}
+                  value={planForm.validity}
+                  onChange={(event) => updatePlanField('validity', event.target.value)}
+                  placeholder="Validity in days (optional)"
+                  className="input-base"
+                />
+                <input
+                  value={planForm.features}
+                  onChange={(event) => updatePlanField('features', event.target.value)}
+                  placeholder="Features, comma separated"
+                  className="input-base sm:col-span-2"
+                />
+              </div>
+
+              <label className="flex cursor-pointer items-center gap-2 text-sm text-slate-700">
+                <input
+                  type="checkbox"
+                  checked={planForm.certAvailable}
+                  onChange={(event) => updatePlanField('certAvailable', event.target.checked)}
+                  className="h-4 w-4 rounded border-slate-300 text-brand-600 focus:ring-brand-500"
+                />
+                Certificate available
+              </label>
+
+              <div className="flex gap-2">
+                <button
+                  type="button"
+                  onClick={submitPlan}
+                  disabled={isPlanPending || !planForm.planName || !planForm.price}
+                  className="btn-secondary px-4 py-2 text-sm"
+                >
+                  {isPlanPending ? 'Saving…' : editingPlan ? 'Save plan' : 'Add plan'}
+                </button>
+                {editingPlan && (
+                  <button
+                    type="button"
+                    onClick={cancelEditPlan}
+                    disabled={isPlanPending}
+                    className="btn-ghost px-4 py-2 text-sm"
+                  >
+                    Cancel edit
+                  </button>
+                )}
+              </div>
+            </div>
+          ) : (
+            <p className="text-sm text-slate-600">Create the course first, then open Edit Course to add its pricing plans here.</p>
+          )}
+        </section>
+
         <div className="flex justify-end gap-3 border-t border-slate-100 pt-4">
           <button
             type="button"
             onClick={onClose}
             disabled={isPending}
-            className="btn border border-slate-300 px-4 py-2 text-sm text-slate-700 hover:bg-slate-50 disabled:opacity-50"
+            className="btn-secondary px-5 py-2.5"
           >
             Cancel
           </button>
           <button
             type="submit"
             disabled={isPending}
-            className="btn bg-brand-600 px-4 py-2 text-sm font-medium text-white hover:bg-brand-700 disabled:opacity-50"
+            className="btn-primary px-5 py-2.5"
           >
             {isPending ? 'Saving…' : course ? 'Save Changes' : 'Create Course'}
           </button>
         </div>
       </form>
+
+      <ConfirmDialog
+        open={deletePlanTarget !== null}
+        onClose={() => setDeletePlanTarget(null)}
+        onConfirm={confirmDeletePlan}
+        title="Delete Plan"
+        message={`Delete the "${deletePlanTarget?.planName}" plan? This cannot be undone.`}
+        isPending={planMutations.deletePlan.isPending}
+      />
     </Modal>
   );
 }

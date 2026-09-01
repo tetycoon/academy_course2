@@ -18,7 +18,9 @@ createRoot(document.getElementById('root')!).render(
     <ErrorBoundary>
       <QueryClientProvider client={queryClient}>
         <ToastProvider>
-          <BrowserRouter>
+          {/* BASE_URL keeps routes correct under GitHub Pages' project
+              path (/Antony-course-selling/) while staying '/' in dev. */}
+          <BrowserRouter basename={import.meta.env.BASE_URL} future={{ v7_startTransition: true }}>
             <App />
           </BrowserRouter>
         </ToastProvider>

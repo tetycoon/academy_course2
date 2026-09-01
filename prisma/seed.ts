@@ -108,7 +108,7 @@ async function main() {
       category: 'web-development',
       trainer: 'Full Stack Development',
       duration: '12 weeks',
-      banner: 'https://picsum.photos/seed/webdev/800/450',
+      banner: 'https://loremflickr.com/800/450/webdevelopment,coding?lock=101',
       isFree: false,
       featuredOrder: 1,
       description:
@@ -116,12 +116,12 @@ async function main() {
       benefits: ['10+ real projects', 'Certificate included', 'Lifetime access', 'Placement assistance'],
       syllabus: {
         modules: [
-          'HTML & CSS Fundamentals',
-          'JavaScript & ES6+',
-          'React & Modern Frontend',
-          'Node.js & Express',
-          'Databases with MongoDB',
-          'Capstone Project',
+          { level: 'Beginner', title: 'HTML & CSS Fundamentals', topics: ['Semantic HTML', 'Flexbox & Grid', 'Responsive design basics'] },
+          { level: 'Beginner', title: 'JavaScript & ES6+', topics: ['Variables, functions & scope', 'Arrays, objects & destructuring', 'Async/await & promises'] },
+          { level: 'Intermediate', title: 'React & Modern Frontend', topics: ['Components & props', 'Hooks & state management', 'Routing with React Router'] },
+          { level: 'Intermediate', title: 'Node.js & Express', topics: ['REST API design', 'Middleware & authentication', 'Error handling'] },
+          { level: 'Advanced', title: 'Databases with MongoDB', topics: ['Schema design', 'Aggregation pipelines', 'Indexing & performance'] },
+          { level: 'Advanced', title: 'Capstone Project', topics: ['Full-stack architecture', 'Deployment to production', 'Code review & portfolio polish'] },
         ],
       },
       plans: [
@@ -141,14 +141,21 @@ async function main() {
       category: 'data-science-ai',
       trainer: 'Data Science & Machine Learning',
       duration: '16 weeks',
-      banner: 'https://picsum.photos/seed/dsml/800/450',
+      banner: 'https://loremflickr.com/800/450/datascience,artificialintelligence?lock=102',
       isFree: false,
       featuredOrder: 2,
       description:
         'Learn Python, statistics, pandas, scikit-learn and deep learning. Build ML models end-to-end with real datasets.',
       benefits: ['Hands-on capstone', 'Python from zero', 'Career mentoring'],
       syllabus: {
-        modules: ['Python for Data Science', 'Statistics Essentials', 'Machine Learning Algorithms', 'Deep Learning Intro', 'Capstone Project'],
+        modules: [
+          { level: 'Beginner', title: 'Python for Data Science', topics: ['NumPy & Pandas basics', 'Data cleaning', 'Exploratory data analysis'] },
+          { level: 'Beginner', title: 'Statistics Essentials', topics: ['Descriptive statistics', 'Probability distributions', 'Hypothesis testing'] },
+          { level: 'Intermediate', title: 'Machine Learning Algorithms', topics: ['Regression & classification', 'Decision trees & ensembles', 'Model evaluation'] },
+          { level: 'Intermediate', title: 'Feature Engineering & Model Tuning', topics: ['Feature selection', 'Cross-validation', 'Hyperparameter tuning'] },
+          { level: 'Advanced', title: 'Deep Learning Intro', topics: ['Neural network basics', 'CNNs & RNNs', 'Training with TensorFlow/PyTorch'] },
+          { level: 'Advanced', title: 'Capstone Project', topics: ['End-to-end ML pipeline', 'Model deployment', 'Real dataset case study'] },
+        ],
       },
       plans: [
         { planName: 'Self-Paced', price: 7999, duration: '8 months access', validity: 240, certAvailable: true },
@@ -166,14 +173,21 @@ async function main() {
       category: 'mobile-development',
       trainer: 'Mobile Development',
       duration: '8 weeks',
-      banner: 'https://picsum.photos/seed/flutter/800/450',
+      banner: 'https://loremflickr.com/800/450/mobileapp,smartphone?lock=103',
       isFree: false,
       featuredOrder: 3,
       description:
         'Build beautiful cross-platform apps for iOS and Android with Flutter and Dart.',
       benefits: ['iOS + Android', 'Publish to stores', 'Portfolio apps'],
       syllabus: {
-        modules: ['Dart Fundamentals', 'Flutter Widgets', 'State Management', 'Firebase Integration', 'Publishing'],
+        modules: [
+          { level: 'Beginner', title: 'Dart Fundamentals', topics: ['Syntax & types', 'Functions & classes', 'Async programming'] },
+          { level: 'Beginner', title: 'Flutter Widgets', topics: ['Layout widgets', 'Navigation', 'Styling & theming'] },
+          { level: 'Intermediate', title: 'State Management', topics: ['setState & Provider', 'Riverpod/Bloc basics', 'App architecture patterns'] },
+          { level: 'Intermediate', title: 'Firebase Integration', topics: ['Authentication', 'Firestore database', 'Push notifications'] },
+          { level: 'Advanced', title: 'Performance & Testing', topics: ['Widget & integration testing', 'Performance profiling', 'Platform channels'] },
+          { level: 'Advanced', title: 'Publishing', topics: ['App store guidelines', 'Play Store & App Store release', 'Versioning & CI/CD'] },
+        ],
       },
       plans: [
         { planName: 'Self-Paced', price: 4999, duration: '6 months access', validity: 180, certAvailable: true },
@@ -189,14 +203,21 @@ async function main() {
       category: 'cloud-devops',
       trainer: 'Full Stack Development',
       duration: '10 weeks',
-      banner: 'https://picsum.photos/seed/aws/800/450',
+      banner: 'https://loremflickr.com/800/450/cloudcomputing,server?lock=104',
       isFree: false,
       featuredOrder: null,
       description:
         'From EC2 to Kubernetes: master AWS, Docker, CI/CD pipelines and Infrastructure as Code.',
       benefits: ['AWS exam ready', 'Live labs', 'Resume review'],
       syllabus: {
-        modules: ['AWS Core Services', 'Linux Essentials', 'Docker & Containers', 'Kubernetes', 'CI/CD Pipelines'],
+        modules: [
+          { level: 'Beginner', title: 'Linux Essentials', topics: ['Shell basics', 'File permissions & processes', 'Networking fundamentals'] },
+          { level: 'Beginner', title: 'AWS Core Services', topics: ['EC2 & S3', 'IAM & security groups', 'VPC basics'] },
+          { level: 'Intermediate', title: 'Docker & Containers', topics: ['Images & Dockerfiles', 'Docker Compose', 'Container registries'] },
+          { level: 'Intermediate', title: 'Kubernetes', topics: ['Pods & deployments', 'Services & ingress', 'ConfigMaps & secrets'] },
+          { level: 'Advanced', title: 'CI/CD Pipelines', topics: ['GitHub Actions/Jenkins', 'Infrastructure as Code (Terraform)', 'Blue-green & canary deploys'] },
+          { level: 'Advanced', title: 'Monitoring & Scaling', topics: ['CloudWatch & logging', 'Auto-scaling', 'Cost optimization'] },
+        ],
       },
       plans: [
         { planName: 'Self-Paced', price: 6999, duration: '8 months access', validity: 240, certAvailable: true },
@@ -212,14 +233,21 @@ async function main() {
       category: 'ui-ux-design',
       trainer: 'Full Stack Development',
       duration: '6 weeks',
-      banner: 'https://picsum.photos/seed/uiux/800/450',
+      banner: 'https://loremflickr.com/800/450/uxdesign,wireframe?lock=105',
       isFree: false,
       featuredOrder: null,
       description:
         'Design thinking, wireframing, prototyping and Figma mastery for aspiring designers.',
       benefits: ['Figma projects', 'Portfolio review', 'Design critiques'],
       syllabus: {
-        modules: ['Design Principles', 'Wireframing', 'Prototyping in Figma', 'Usability Testing'],
+        modules: [
+          { level: 'Beginner', title: 'Design Principles', topics: ['Color & typography', 'Visual hierarchy', 'Design systems basics'] },
+          { level: 'Beginner', title: 'Wireframing', topics: ['Low-fidelity sketches', 'Information architecture', 'User flows'] },
+          { level: 'Intermediate', title: 'Prototyping in Figma', topics: ['Components & auto layout', 'Interactive prototypes', 'Design handoff'] },
+          { level: 'Intermediate', title: 'Interaction Design', topics: ['Micro-interactions', 'Accessibility (a11y)', 'Responsive design patterns'] },
+          { level: 'Advanced', title: 'Usability Testing', topics: ['Test planning & scripts', 'Moderated vs unmoderated testing', 'Synthesizing findings'] },
+          { level: 'Advanced', title: 'Portfolio & Case Studies', topics: ['Building a case study', 'Presenting design decisions', 'Freelance/job readiness'] },
+        ],
       },
       plans: [
         { planName: 'Self-Paced', price: 3999, duration: '6 months access', validity: 180, certAvailable: true },
@@ -235,14 +263,21 @@ async function main() {
       category: 'cybersecurity',
       trainer: 'Cybersecurity',
       duration: '12 weeks',
-      banner: 'https://picsum.photos/seed/security/800/450',
+      banner: 'https://loremflickr.com/800/450/cybersecurity,hacking?lock=106',
       isFree: false,
       featuredOrder: null,
       description:
         'Hands-on network security, penetration testing and defensive strategies.',
       benefits: ['Capture-the-flag labs', 'CEH aligned', 'Mock interviews'],
       syllabus: {
-        modules: ['Networking & Security', 'Reconnaissance', 'Web App Pentesting', 'Incident Response'],
+        modules: [
+          { level: 'Beginner', title: 'Networking & Security', topics: ['TCP/IP fundamentals', 'Firewalls & VPNs', 'Common attack vectors'] },
+          { level: 'Beginner', title: 'Security Fundamentals', topics: ['Cryptography basics', 'Authentication & access control', 'Security policies'] },
+          { level: 'Intermediate', title: 'Reconnaissance', topics: ['OSINT techniques', 'Network scanning (Nmap)', 'Vulnerability assessment'] },
+          { level: 'Intermediate', title: 'Web App Pentesting', topics: ['OWASP Top 10', 'SQL injection & XSS', 'Burp Suite hands-on labs'] },
+          { level: 'Advanced', title: 'Exploitation & Post-Exploitation', topics: ['Metasploit framework', 'Privilege escalation', 'Lateral movement'] },
+          { level: 'Advanced', title: 'Incident Response', topics: ['Threat detection', 'Forensics basics', 'Reporting & remediation'] },
+        ],
       },
       plans: [
         { planName: 'Self-Paced', price: 8999, duration: '8 months access', validity: 240, certAvailable: true },
@@ -258,14 +293,21 @@ async function main() {
       category: 'web-development',
       trainer: 'Full Stack Development',
       duration: '8 weeks',
-      banner: 'https://picsum.photos/seed/nextjs/800/450',
+      banner: 'https://loremflickr.com/800/450/javascript,programming?lock=107',
       isFree: false,
       featuredOrder: null,
       description:
         'Modern React, Server Components, TypeScript and full-stack APIs with Next.js 14.',
       benefits: ['TypeScript mastery', 'SSR & ISR', 'Deploy to Vercel'],
       syllabus: {
-        modules: ['Next.js App Router', 'TypeScript Deep Dive', 'Server Actions & APIs', 'Deployment'],
+        modules: [
+          { level: 'Beginner', title: 'TypeScript Deep Dive', topics: ['Types & interfaces', 'Generics', 'Type-safe React patterns'] },
+          { level: 'Beginner', title: 'Next.js App Router', topics: ['File-based routing', 'Layouts & pages', 'Client vs server components'] },
+          { level: 'Intermediate', title: 'Server Actions & APIs', topics: ['Data fetching patterns', 'Server actions', 'Route handlers'] },
+          { level: 'Intermediate', title: 'Styling & State', topics: ['Tailwind in Next.js', 'Global state patterns', 'Form handling'] },
+          { level: 'Advanced', title: 'Performance & SEO', topics: ['Caching & revalidation', 'Image/font optimization', 'Metadata & SEO'] },
+          { level: 'Advanced', title: 'Deployment', topics: ['Vercel deployment', 'Environment configs', 'CI checks & previews'] },
+        ],
       },
       plans: [
         { planName: 'Self-Paced', price: 5499, duration: '6 months access', validity: 180, certAvailable: true },
@@ -280,19 +322,53 @@ async function main() {
       category: 'data-science-ai',
       trainer: 'Data Science & Machine Learning',
       duration: '4 weeks',
-      banner: 'https://picsum.photos/seed/python/800/450',
+      banner: 'https://loremflickr.com/800/450/python,coding?lock=108',
       isFree: true,
       featuredOrder: null,
       description:
         'Start your programming journey — learn Python syntax, control flow and functions with fun exercises.',
       benefits: ['100% free', 'No prerequisites', 'Fast-track to data science'],
       syllabus: {
-        modules: ['Getting Started', 'Variables & Types', 'Control Flow', 'Functions & Modules'],
+        modules: [
+          { level: 'Beginner', title: 'Getting Started', topics: ['Installing Python', 'Using the REPL & scripts', 'Your first program'] },
+          { level: 'Beginner', title: 'Variables & Types', topics: ['Numbers, strings & booleans', 'Lists, tuples & dictionaries', 'Type conversion'] },
+          { level: 'Beginner', title: 'Control Flow', topics: ['If/else statements', 'For & while loops', 'Practice exercises'] },
+          { level: 'Intermediate', title: 'Functions & Modules', topics: ['Defining functions', 'Arguments & return values', 'Importing modules'] },
+        ],
       },
       plans: [],
       videos: [
         { moduleName: 'Module 1', title: 'Installing Python', duration: '0:25:00', order: 1, isFree: true },
         { moduleName: 'Module 2', title: 'Variables & Data Types', duration: '0:55:20', order: 2, isFree: true },
+      ],
+    },
+    {
+      title: '3D website',
+      slug: '3d-model-web',
+      category: 'web-development',
+      trainer: 'Mobile Development',
+      duration: '6 weeks',
+      banner: 'https://loremflickr.com/800/450/3drendering,cgi?lock=109',
+      isFree: false,
+      featuredOrder: null,
+      description:
+        'Build interactive 3D experiences for the web with Three.js, WebGL and react-three-fiber.',
+      benefits: ['Real 3D projects', 'Shader basics', 'Certificate included'],
+      syllabus: {
+        modules: [
+          { level: 'Beginner', title: '3D on the Web Basics', topics: ['What is WebGL & Three.js', 'Setting up a 3D scene', 'Cameras & lighting'] },
+          { level: 'Beginner', title: 'Geometry & Materials', topics: ['Meshes & geometries', 'Materials & textures', 'Basic animation loop'] },
+          { level: 'Intermediate', title: 'Interactivity', topics: ['Mouse & scroll-driven animation', 'Loading 3D models (GLTF)', 'Orbit controls'] },
+          { level: 'Intermediate', title: 'Performance', topics: ['Optimizing draw calls', 'LOD & asset compression', 'Responsive 3D layouts'] },
+          { level: 'Advanced', title: 'Advanced Effects', topics: ['Shaders & post-processing', 'Physics integration', 'Custom GLSL basics'] },
+          { level: 'Advanced', title: 'Production 3D Website', topics: ['Integrating with React (react-three-fiber)', 'Deployment & asset pipelines', 'Portfolio project'] },
+        ],
+      },
+      plans: [
+        { planName: '3D', price: 400, duration: '6 months access', validity: 180, certAvailable: true },
+      ],
+      videos: [
+        { moduleName: 'Module 1', title: 'Setting Up a Three.js Scene', duration: '1:10:00', order: 1, isFree: true },
       ],
     },
   ];
@@ -309,8 +385,10 @@ async function main() {
         banner: cd.banner,
         description: cd.description,
         status: CourseStatus.PUBLISHED,
+        isFree: cd.isFree,
         featuredOrder: cd.featuredOrder,
         benefits: cd.benefits,
+        syllabus: cd.syllabus,
       },
       create: {
         title: cd.title,

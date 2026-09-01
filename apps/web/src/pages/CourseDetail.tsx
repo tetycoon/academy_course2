@@ -1,21 +1,68 @@
-import { useParams, useNavigate } from 'react-router-dom';
+import { useRef, useState, type ReactNode } from 'react';
+import { useParams, useNavigate, Link } from 'react-router-dom';
+import { motion, useMotionValueEvent, useScroll, useTransform } from 'framer-motion';
 import { useCourseBySlug } from '@/hooks/use-courses';
+import { useMyEnrollments } from '@/hooks/use-portal';
+import { useCustomerStore } from '@/store/customer-store';
+import type { CourseModuleLevel, CourseSyllabusModule } from '@/types';
 import { Price } from '@/components/ui/Price';
 import { Seo } from '@/components/ui/Seo';
 import { Skeleton } from '@/components/ui/Skeleton';
+import { Icon } from '@/components/ui/Icon';
 import { EnrollOtpModal } from '@/components/enroll/EnrollOtpModal';
-import { useState } from 'react';
+import { Scene3D } from '@/components/three/Scene3D';
+import { CourseStaticVisual } from '@/components/three/StaticVisuals';
+import { LazyCourseScene } from '@/scenes/lazy-scenes';
+import { Reveal } from '@/components/motion/Reveal';
+import { MagneticButton } from '@/components/motion/MagneticButton';
+import { useReducedMotion } from '@/hooks/use-reduced-motion';
+import { resolveMediaUrl } from '@/lib/format';
+
+/** Category-driven accent + 3D showcase topic so each course reads distinctly but stays on-brand. */
+const ACCENTS: Array<{ match: RegExp; hex: string; className: string; topic: string }> = [
+  { match: /web|frontend|full.?stack/i, hex: '#2563eb', className: 'bg-brand-500', topic: 'web' },
+  { match: /data|analytic|science|python/i, hex: '#7c3aed', className: 'bg-violet-500', topic: 'data' },
+  { match: /\bai\b|machine|ml|deep/i, hex: '#6366f1', className: 'bg-indigo-500', topic: 'data' },
+  { match: /cloud|devops/i, hex: '#06b6d4', className: 'bg-cyan-500', topic: 'cloud' },
+  { match: /security|cyber/i, hex: '#10b981', className: 'bg-emerald-500', topic: 'security' },
+  { match: /ui|ux|design/i, hex: '#ec4899', className: 'bg-pink-500', topic: 'design' },
+  { match: /mobile|flutter|android|ios/i, hex: '#f97316', className: 'bg-orange-500', topic: 'mobile' },
+];
+
+function accentFor(name?: string | null) {
+  const found = name ? ACCENTS.find((accent) => accent.match.test(name)) : undefined;
+  return found ?? { hex: '#2563eb', className: 'bg-brand-500', topic: 'web' };
+}
 
 export default function CourseDetail() {
   const { slug } = useParams<{ slug: string }>();
   const navigate = useNavigate();
   const { data: course, isLoading, isError } = useCourseBySlug(slug);
   const [isEnrollOpen, setIsEnrollOpen] = useState(false);
-  const freePreviewVideo =
-    course?.videos.find((video) => video.isFree) ?? null;
+  const reducedMotion = useReducedMotion();
+  const customer = useCustomerStore((state) => state.customer);
+  const myEnrollments = useMyEnrollments(!!customer);
+  const activeEnrollment = myEnrollments.data?.data.find(
+    (enrollment) => enrollment.course.id === course?.id,
+  );
+
+  const heroRef = useRef<HTMLElement>(null);
+  const sceneProgress = useRef(0);
+  const { scrollYProgress } = useScroll({
+    target: heroRef,
+    offset: ['start start', 'end start'],
+  });
+  useMotionValueEvent(scrollYProgress, 'change', (value) => {
+    sceneProgress.current = reducedMotion ? 0 : value;
+  });
+  const visualOpacity = useTransform(scrollYProgress, [0, 0.9], [1, 0.4]);
+
+  const freePreviewVideo = course?.videos.find((video) => video.isFree) ?? null;
 
   const handleEnroll = () => {
-    if (!course) {
+    if (!course) return;
+    if (activeEnrollment) {
+      navigate(`/portal/my-courses/${activeEnrollment.id}`);
       return;
     }
     if (course.isFree) {
@@ -27,16 +74,17 @@ export default function CourseDetail() {
 
   if (isLoading) {
     return (
-      <div className="container-page py-12">
-        <div className="grid gap-8 lg:grid-cols-3">
-          <div className="lg:col-span-2">
-            <Skeleton className="h-12 w-3/4" />
-            <Skeleton className="mt-4 h-6 w-full" />
-            <Skeleton className="mt-2 h-6 w-2/3" />
-            <Skeleton className="mt-8 h-64 w-full" variant="rectangular" />
-          </div>
-          <div>
-            <Skeleton className="h-72 w-full" variant="rectangular" />
+      <div className="bg-aurora">
+        <div className="container-page py-16">
+          <div className="grid gap-10 lg:grid-cols-[minmax(0,1fr)_minmax(0,0.85fr)]">
+            <div>
+              <Skeleton className="h-5 w-40" />
+              <Skeleton className="mt-5 h-12 w-3/4" />
+              <Skeleton className="mt-4 h-5 w-full" />
+              <Skeleton className="mt-2 h-5 w-2/3" />
+              <Skeleton className="mt-8 h-12 w-52 rounded-soft" variant="rectangular" />
+            </div>
+            <Skeleton className="aspect-[4/3] w-full rounded-hero" variant="rectangular" />
           </div>
         </div>
       </div>
@@ -45,356 +93,558 @@ export default function CourseDetail() {
 
   if (isError || !course) {
     return (
-      <div className="container-page py-24 text-center">
-        <h1 className="text-2xl font-bold text-slate-900">Course not found</h1>
+      <div className="container-page py-28 text-center">
+        <span className="mx-auto flex h-16 w-16 items-center justify-center rounded-panel bg-slate-50 text-slate-400">
+          <Icon name="search" size={28} />
+        </span>
+        <h1 className="mt-6 text-2xl font-bold text-slate-900">Course not found</h1>
         <p className="mt-2 text-slate-500">
           The course you are looking for does not exist or has been removed.
         </p>
+        <Link to="/courses" className="btn-primary mt-8 px-6 py-3">
+          Browse all courses
+          <Icon name="arrow-right" size={16} />
+        </Link>
       </div>
     );
   }
 
+  const accent = accentFor(course.category?.name);
+  const syllabusModules = getSyllabusModules(course.syllabus);
+  const syllabusLevels = groupModulesByLevel(syllabusModules);
+  const students = course._count?.enrollments ?? 0;
+  const lowestPrice = course.plans.length
+    ? Math.min(...course.plans.map((plan) => Number(plan.price)))
+    : 0;
+
   return (
     <>
       <Seo
-        title={`${course.title} — Antony Online Courses`}
+        title={`${course.title} — Tech Tycoon Academy`}
         description={course.description ?? undefined}
       />
 
-      <section className="bg-gradient-to-r from-slate-900 via-brand-900 to-indigo-900 py-12">
-        <div className="container-page">
-          <div className="flex flex-wrap items-center gap-2 text-xs font-medium text-brand-200">
-            {course.category && <span>{course.category.name}</span>}
-            {course.duration && (
-              <>
-                <span>&middot;</span>
-                <span>{course.duration}</span>
-              </>
+      {/* ================= Hero ================= */}
+      <section ref={heroRef} className="relative isolate overflow-hidden bg-hero-light">
+        <div className="pointer-events-none absolute -right-20 top-0 h-80 w-80 rounded-full bg-brand-200/25 blur-3xl" />
+
+        <div className="container-page relative grid items-center gap-10 py-14 sm:py-16 lg:grid-cols-[minmax(0,1fr)_minmax(0,0.88fr)] lg:py-20">
+          <Reveal className="max-w-2xl">
+            <nav aria-label="Breadcrumb" className="mb-5 flex flex-wrap items-center gap-2 text-sm">
+              <Link to="/courses" className="text-slate-500 transition-colors hover:text-brand-700">
+                Courses
+              </Link>
+              <span className="text-slate-300">/</span>
+              {course.category && (
+                <>
+                  <Link
+                    to={`/courses?category=${course.category.id}`}
+                    className="text-slate-500 transition-colors hover:text-brand-700"
+                  >
+                    {course.category.name}
+                  </Link>
+                  <span className="text-slate-300">/</span>
+                </>
+              )}
+              <span className="truncate font-medium text-slate-700">{course.title}</span>
+            </nav>
+
+            <h1 className="text-3xl font-extrabold leading-tight tracking-[-0.035em] text-slate-900 sm:text-4xl lg:text-5xl">
+              {course.title}
+            </h1>
+
+            {course.description && (
+              <p className="mt-5 max-w-xl text-base leading-7 text-slate-600 sm:text-lg">
+                {course.description}
+              </p>
             )}
-            <span>&middot;</span>
-            <span>{course._count?.enrollments ?? 0} students enrolled</span>
-          </div>
-          <h1 className="mt-3 max-w-3xl text-3xl font-bold text-white sm:text-4xl">
-            {course.title}
-          </h1>
-          {course.description && (
-            <p className="mt-4 max-w-2xl text-brand-100">{course.description}</p>
-          )}
+
+            <dl className="mt-8 flex flex-wrap gap-x-8 gap-y-4">
+              <div>
+                <dt className="text-xs uppercase tracking-wider text-slate-400">Students</dt>
+                <dd className="mt-1 text-lg font-semibold text-slate-900">{students}</dd>
+              </div>
+              {course.duration && (
+                <div>
+                  <dt className="text-xs uppercase tracking-wider text-slate-400">Duration</dt>
+                  <dd className="mt-1 text-lg font-semibold text-slate-900">{course.duration}</dd>
+                </div>
+              )}
+              <div>
+                <dt className="text-xs uppercase tracking-wider text-slate-400">Lessons</dt>
+                <dd className="mt-1 text-lg font-semibold text-slate-900">
+                  {course.videos.length}
+                </dd>
+              </div>
+              <div>
+                <dt className="text-xs uppercase tracking-wider text-slate-400">From</dt>
+                <dd className="mt-1">
+                  <Price value={lowestPrice} isFree={course.isFree} className="text-lg" />
+                </dd>
+              </div>
+            </dl>
+
+            <div className="mt-9 flex flex-col gap-3 sm:flex-row">
+              <MagneticButton
+                onClick={handleEnroll}
+                className="btn-primary w-full px-7 py-3.5 sm:w-auto"
+              >
+                {activeEnrollment
+                  ? 'Continue Learning'
+                  : course.isFree
+                    ? 'Enroll Now'
+                    : 'Enroll Now — Pay Securely'}
+                <Icon name="arrow-right" size={16} />
+              </MagneticButton>
+              {freePreviewVideo && (
+                <a href="#free-preview" className="btn-secondary w-full px-7 py-3.5 sm:w-auto">
+                  <Icon name="play" size={16} />
+                  Watch free preview
+                </a>
+              )}
+            </div>
+          </Reveal>
+
+          {/* Course showcase — decorative, mirrors the home hero's object language */}
+          <motion.div
+            className="pointer-events-none relative mx-auto w-full max-w-lg lg:max-w-none"
+            style={reducedMotion ? undefined : { opacity: visualOpacity }}
+          >
+            <Scene3D
+              className="aspect-[4/3] w-full rounded-hero"
+              fallback={<CourseStaticVisual accentClass={accent.className} />}
+            >
+              <LazyCourseScene progressRef={sceneProgress} accent={accent.hex} topic={accent.topic} />
+            </Scene3D>
+          </motion.div>
         </div>
       </section>
 
-      <div className="container-page grid gap-8 py-12 lg:grid-cols-3">
-        <div className="lg:col-span-2">
-          {course.banner && (
-            <img
-              src={course.banner}
-              alt={course.title}
-              className="mb-8 w-full rounded-2xl object-cover shadow-card"
-            />
-          )}
-
-          {freePreviewVideo && freePreviewVideo.videoUrl && (
-            <section className="mb-10">
-              <h2 className="mb-4 text-xl font-semibold text-slate-900">
-                Free Preview
-              </h2>
-              <div className="overflow-hidden rounded-2xl border border-slate-200 bg-black">
-                <video
-                  className="aspect-video w-full"
-                  controls
-                  preload="metadata"
-                  poster={course.banner ?? undefined}
-                  src={freePreviewVideo.videoUrl}
+      {/* ================= Body ================= */}
+      <div className="bg-aurora pb-20">
+        <div className="container-page grid gap-10 pt-12 lg:grid-cols-[minmax(0,1fr)_22rem]">
+          <div className="min-w-0 space-y-8">
+            {course.banner && (
+              <Reveal>
+                <img
+                  src={resolveMediaUrl(course.banner)}
+                  alt={course.title}
+                  className="w-full rounded-surface object-cover shadow-lift"
                 />
-              </div>
-              <p className="mt-3 text-sm text-slate-500">
-                {freePreviewVideo.title}
-              </p>
-            </section>
-          )}
+              </Reveal>
+            )}
 
-          <section className="mb-10">
-            <h2 className="mb-4 text-xl font-semibold text-slate-900">
-              About This Course
-            </h2>
-            <p className="text-slate-600">
-              {course.description || 'No description available yet.'}
-            </p>
-          </section>
+            {freePreviewVideo?.videoUrl && (
+              <Reveal>
+                <section id="free-preview" className="card-surface p-6">
+                  <SectionTitle icon="play" title="Free preview" />
+                  <div className="mt-5 overflow-hidden rounded-panel border border-slate-900/10 bg-slate-900 shadow-lift">
+                    <video
+                      className="aspect-video w-full"
+                      controls
+                      preload="metadata"
+                      poster={course.banner ? resolveMediaUrl(course.banner) : undefined}
+                      src={resolveMediaUrl(freePreviewVideo.videoUrl)}
+                    />
+                  </div>
+                  <p className="mt-3 text-sm text-slate-500">{freePreviewVideo.title}</p>
+                </section>
+              </Reveal>
+            )}
 
-          {getSyllabusModules(course.syllabus).length > 0 && (
-            <section className="mb-10">
-              <h2 className="mb-4 text-xl font-semibold text-slate-900">
-                Course Syllabus
-              </h2>
-              <ol className="space-y-2">
-                {getSyllabusModules(course.syllabus).map((module, index) => (
-                  <li
-                    key={module}
-                    className="flex items-center gap-3 rounded-xl border border-slate-200 px-5 py-3 text-sm text-slate-600"
-                  >
-                    <span className="flex h-7 w-7 shrink-0 items-center justify-center rounded-full bg-brand-50 text-xs font-semibold text-brand-700">
-                      {index + 1}
-                    </span>
-                    {module}
-                  </li>
-                ))}
-              </ol>
-            </section>
-          )}
+            <Reveal>
+              <section className="card-surface p-6">
+                <SectionTitle icon="book" title="About this course" />
+                <p className="mt-4 leading-7 text-slate-600">
+                  {course.description || 'No description available yet.'}
+                </p>
+              </section>
+            </Reveal>
 
-          {course.benefits && course.benefits.length > 0 && (
-            <section className="mb-10">
-              <h2 className="mb-4 text-xl font-semibold text-slate-900">
-                What You Will Get
-              </h2>
-              <ul className="grid gap-3 sm:grid-cols-2">
-                {course.benefits.map((benefit) => (
-                  <li
-                    key={benefit}
-                    className="flex items-start gap-2 text-sm text-slate-600"
-                  >
-                    <svg
-                      className="mt-0.5 h-4 w-4 shrink-0 text-emerald-500"
-                      fill="currentColor"
-                      viewBox="0 0 20 20"
-                    >
-                      <path
-                        fillRule="evenodd"
-                        d="M16.707 5.293a1 1 0 010 1.414l-8 8a1 1 0 01-1.414 0l-4-4a1 1 0 011.414-1.414L8 12.586l7.293-7.293a1 1 0 011.414 0z"
-                        clipRule="evenodd"
+            {syllabusModules.length > 0 && (
+              <Reveal>
+                <section className="card-surface p-6">
+                  <SectionTitle
+                    icon="layers"
+                    title="Course syllabus"
+                    meta={`${syllabusModules.length} ${syllabusModules.length === 1 ? 'module' : 'modules'} · Beginner to advanced`}
+                  />
+                  <div className="mt-6 space-y-7">
+                    {syllabusLevels.map((group) => (
+                      <div key={group.level}>
+                        <span
+                          className={`inline-flex items-center rounded-full px-3 py-1 text-xs font-semibold ${LEVEL_STYLES[group.level]}`}
+                        >
+                          {group.level}
+                        </span>
+                        <ol className="mt-3 space-y-2.5">
+                          {group.modules.map((module, index) => (
+                            <li
+                              key={module.title}
+                              className="group rounded-panel border border-slate-200/80 bg-white px-5 py-4 transition-all duration-300 hover:border-brand-200 hover:shadow-soft"
+                            >
+                              <div className="flex items-center gap-4">
+                                <span className="flex h-8 w-8 shrink-0 items-center justify-center rounded-full bg-brand-50 text-xs font-bold text-brand-700 transition-colors group-hover:bg-brand-600 group-hover:text-white">
+                                  {index + 1}
+                                </span>
+                                <p className="text-sm font-semibold text-slate-900">{module.title}</p>
+                              </div>
+                              {module.topics.length > 0 && (
+                                <ul className="ml-12 mt-2.5 space-y-1.5">
+                                  {module.topics.map((topic) => (
+                                    <li
+                                      key={topic}
+                                      className="flex items-start gap-2 text-sm text-slate-500"
+                                    >
+                                      <Icon
+                                        name="check"
+                                        size={13}
+                                        className="mt-1 shrink-0 text-slate-300"
+                                      />
+                                      {topic}
+                                    </li>
+                                  ))}
+                                </ul>
+                              )}
+                            </li>
+                          ))}
+                        </ol>
+                      </div>
+                    ))}
+                  </div>
+                </section>
+              </Reveal>
+            )}
+
+            {course.benefits && course.benefits.length > 0 && (
+              <Reveal>
+                <section className="card-surface p-6">
+                  <SectionTitle icon="sparkles" title="What you will get" />
+                  <ul className="mt-5 grid gap-3 sm:grid-cols-2">
+                    {course.benefits.map((benefit) => (
+                      <li
+                        key={benefit}
+                        className="flex items-start gap-2.5 rounded-panel bg-slate-50/70 px-4 py-3 text-sm text-slate-600"
+                      >
+                        <Icon
+                          name="check-circle"
+                          size={18}
+                          className="mt-px shrink-0 text-emerald-500"
+                        />
+                        {benefit}
+                      </li>
+                    ))}
+                  </ul>
+                </section>
+              </Reveal>
+            )}
+
+            {course.trainer && (
+              <Reveal>
+                <section className="card-surface overflow-hidden p-6">
+                  <SectionTitle icon="academic" title="Your instructor" />
+                  <div className="mt-5 flex flex-col items-start gap-5 rounded-panel bg-gradient-to-br from-brand-50 via-white to-violet-50 p-6 sm:flex-row sm:items-center">
+                    {course.trainer.image ? (
+                      <img
+                        src={resolveMediaUrl(course.trainer.image)}
+                        alt={course.trainer.name}
+                        className="h-20 w-20 shrink-0 rounded-full object-cover shadow-lift ring-4 ring-white"
                       />
-                    </svg>
-                    {benefit}
-                  </li>
-                ))}
-              </ul>
-            </section>
-          )}
-
-          {course.trainer && (
-            <section className="mb-10">
-              <h2 className="mb-4 text-xl font-semibold text-slate-900">
-                Your Instructor
-              </h2>
-              <div className="flex items-center gap-4 rounded-2xl border border-slate-200 p-5">
-                <div className="flex h-16 w-16 shrink-0 items-center justify-center rounded-full bg-brand-50 text-2xl font-bold text-brand-700">
-                  {course.trainer.name.charAt(0)}
-                </div>
-                <div>
-                  <h3 className="font-semibold text-slate-900">
-                    {course.trainer.name}
-                  </h3>
-                  {course.trainer.specialization && (
-                    <p className="text-sm text-brand-600">
-                      {course.trainer.specialization}
-                    </p>
-                  )}
-                  {course.trainer.experience && (
-                    <p className="text-xs text-slate-500">
-                      {course.trainer.experience}
-                    </p>
-                  )}
-                </div>
-              </div>
-            </section>
-          )}
-
-          {course.videos.length > 0 && (
-            <section className="mb-10">
-              <h2 className="mb-4 text-xl font-semibold text-slate-900">
-                Course Content
-              </h2>
-              <div className="overflow-hidden rounded-2xl border border-slate-200">
-                {course.videos.map((video, index) => (
-                  <div
-                    key={video.id}
-                    className={`flex items-center gap-3 px-5 py-3 ${
-                      index > 0 ? 'border-t border-slate-100' : ''
-                    }`}
-                  >
-                    <span className="flex h-8 w-8 shrink-0 items-center justify-center rounded-full bg-slate-100 text-xs font-semibold text-slate-600">
-                      {index + 1}
-                    </span>
-                    <div className="min-w-0 flex-1">
-                      <p className="truncate text-sm font-medium text-slate-900">
-                        {video.title}
-                      </p>
-                      {video.moduleName && (
-                        <p className="text-xs text-slate-500">
-                          {video.moduleName}
+                    ) : (
+                      <div className="flex h-20 w-20 shrink-0 items-center justify-center rounded-full bg-gradient-brand text-2xl font-bold text-white shadow-lift ring-4 ring-white">
+                        {course.trainer.name.charAt(0)}
+                      </div>
+                    )}
+                    <div className="min-w-0">
+                      <h3 className="text-lg font-semibold text-slate-900">
+                        {course.trainer.name}
+                      </h3>
+                      {course.trainer.specialization && (
+                        <p className="mt-0.5 text-sm font-medium text-brand-600">
+                          {course.trainer.specialization}
+                        </p>
+                      )}
+                      {course.trainer.experience && (
+                        <p className="mt-2 inline-flex rounded-full bg-white px-3 py-1 text-xs text-slate-500 shadow-soft">
+                          {course.trainer.experience}
+                        </p>
+                      )}
+                      {course.trainer.bio && (
+                        <p className="mt-3 text-sm leading-6 text-slate-600">
+                          {course.trainer.bio}
                         </p>
                       )}
                     </div>
-                    {video.isFree && (
-                      <span className="shrink-0 rounded-full bg-emerald-100 px-2 py-0.5 text-xs font-medium text-emerald-700">
-                        Free
-                      </span>
-                    )}
-                    {video.duration && (
-                      <span className="shrink-0 text-xs text-slate-400">
-                        {video.duration}
-                      </span>
-                    )}
                   </div>
-                ))}
-              </div>
-            </section>
-          )}
+                </section>
+              </Reveal>
+            )}
 
-          {course.materials.length > 0 && (
-            <section className="mb-10">
-              <h2 className="mb-4 text-xl font-semibold text-slate-900">
-                Course Materials
-              </h2>
-              <div className="overflow-hidden rounded-2xl border border-slate-200">
-                {course.materials.map((material, index) => (
-                  <div
-                    key={material.id}
-                    className={`flex items-center justify-between px-5 py-3 ${
-                      index > 0 ? 'border-t border-slate-100' : ''
-                    }`}
-                  >
-                    <div className="min-w-0">
-                      <p className="truncate text-sm font-medium text-slate-900">
-                        {material.title}
-                      </p>
-                      <p className="text-xs text-slate-500">
-                        {material.type ?? 'Document'}
-                      </p>
-                    </div>
-                    {material.fileSize != null && (
-                      <span className="shrink-0 text-xs text-slate-400">
-                        {formatFileSize(material.fileSize)}
-                      </span>
-                    )}
+            {course.videos.length > 0 && (
+              <Reveal>
+                <section className="card-surface overflow-hidden">
+                  <div className="p-6 pb-0">
+                    <SectionTitle
+                      icon="video"
+                      title="Course content"
+                      meta={`${course.videos.length} ${course.videos.length === 1 ? 'lesson' : 'lessons'}`}
+                    />
                   </div>
-                ))}
-              </div>
-            </section>
-          )}
-        </div>
+                  <ul className="mt-5">
+                    {course.videos.map((video, index) => (
+                      <li
+                        key={video.id}
+                        className="flex items-center gap-3.5 border-t border-slate-100 px-6 py-3.5 transition-colors hover:bg-brand-50/40"
+                      >
+                        <span className="flex h-8 w-8 shrink-0 items-center justify-center rounded-full bg-slate-100 text-xs font-semibold text-slate-500">
+                          {index + 1}
+                        </span>
+                        <div className="min-w-0 flex-1">
+                          <p className="truncate text-sm font-medium text-slate-900">
+                            {video.title}
+                          </p>
+                          {video.moduleName && (
+                            <p className="truncate text-xs text-slate-500">{video.moduleName}</p>
+                          )}
+                        </div>
+                        {video.isFree && (
+                          <span className="shrink-0 rounded-full bg-emerald-50 px-2.5 py-0.5 text-xs font-semibold text-emerald-700">
+                            Free
+                          </span>
+                        )}
+                        {video.duration && (
+                          <span className="shrink-0 text-xs tabular-nums text-slate-400">
+                            {video.duration}
+                          </span>
+                        )}
+                      </li>
+                    ))}
+                  </ul>
+                </section>
+              </Reveal>
+            )}
 
-        <aside>
-          <div className="sticky top-24 rounded-2xl border border-slate-200 bg-white p-6 shadow-card">
-            <div className="mb-1 text-3xl font-bold text-slate-900">
-              <Price
-                value={course.plans[0]?.price ?? 0}
-                isFree={course.isFree}
-              />
-            </div>
-            <p className="mb-5 text-sm text-slate-500">
-              {course.isFree
-                ? 'Enroll for free today'
-                : `${course.plans.length} plan${course.plans.length === 1 ? '' : 's'} available`}
-            </p>
-
-            <button
-              type="button"
-              onClick={handleEnroll}
-              className="btn w-full bg-brand-600 py-3 text-sm font-semibold text-white transition-colors hover:bg-brand-700"
-            >
-              {course.isFree ? 'Enroll Now' : 'Enroll Now — Pay Securely'}
-            </button>
-
-            <ul className="mt-6 space-y-3 text-sm text-slate-600">
-              {course.isFree && (
-                <li className="flex items-center gap-2">
-                  <CheckIcon />
-                  Free lifetime access
-                </li>
-              )}
-              {course.batches.length > 0 && (
-                <li className="flex items-center gap-2">
-                  <CheckIcon />
-                  Live batches included
-                </li>
-              )}
-              {course.plans.some((plan) => plan.certAvailable) && (
-                <li className="flex items-center gap-2">
-                  <CheckIcon />
-                  Certificate of completion
-                </li>
-              )}
-              <li className="flex items-center gap-2">
-                <CheckIcon />
-                Downloadable materials
-              </li>
-            </ul>
+            {course.materials.length > 0 && (
+              <Reveal>
+                <section className="card-surface overflow-hidden">
+                  <div className="p-6 pb-0">
+                    <SectionTitle icon="download" title="Course materials" />
+                  </div>
+                  <ul className="mt-5">
+                    {course.materials.map((material) => (
+                      <li
+                        key={material.id}
+                        className="flex items-center justify-between gap-4 border-t border-slate-100 px-6 py-3.5"
+                      >
+                        <div className="flex min-w-0 items-center gap-3">
+                          <span className="flex h-8 w-8 shrink-0 items-center justify-center rounded-soft bg-brand-50 text-brand-600">
+                            <Icon name="book" size={15} />
+                          </span>
+                          <div className="min-w-0">
+                            <p className="truncate text-sm font-medium text-slate-900">
+                              {material.title}
+                            </p>
+                            <p className="text-xs uppercase tracking-wide text-slate-400">
+                              {material.type ?? 'Document'}
+                            </p>
+                          </div>
+                        </div>
+                        {material.fileSize != null && (
+                          <span className="shrink-0 text-xs tabular-nums text-slate-400">
+                            {formatFileSize(material.fileSize)}
+                          </span>
+                        )}
+                      </li>
+                    ))}
+                  </ul>
+                </section>
+              </Reveal>
+            )}
           </div>
 
-          {course.batches.length > 0 && (
-            <div className="mt-6 rounded-2xl border border-slate-200 bg-white p-6">
-              <h3 className="mb-4 font-semibold text-slate-900">
-                Upcoming Batches
-              </h3>
-              <ul className="space-y-4">
-                {course.batches.map((batch) => (
-                  <li key={batch.id}>
-                    <p className="font-medium text-slate-900">{batch.name}</p>
-                    <p className="text-xs text-slate-500">
-                      {batch.slotTime}
-                      {batch.startDate && (
-                        <>
-                          {' '}
-                          &middot;{' '}
-                          {new Date(batch.startDate).toLocaleDateString()}
-                        </>
-                      )}
-                    </p>
-                  </li>
-                ))}
-              </ul>
+          {/* ---------------- Sidebar ---------------- */}
+          <aside className="lg:sticky lg:top-24 lg:self-start">
+            <div className="card-glass overflow-hidden">
+              <div className="bg-gradient-brand px-6 py-5 text-white">
+                <p className="text-xs font-semibold uppercase tracking-[0.16em] text-white/70">
+                  {course.isFree ? 'Free course' : 'Starting from'}
+                </p>
+                <p className="mt-1 text-3xl font-bold">
+                  {course.isFree ? (
+                    'Free'
+                  ) : (
+                    <Price value={lowestPrice} className="!text-white" />
+                  )}
+                </p>
+              </div>
+
+              <div className="p-6">
+                <button type="button" onClick={handleEnroll} className="btn-primary w-full py-3.5">
+                  {activeEnrollment
+                    ? 'Continue Learning'
+                    : course.isFree
+                      ? 'Enroll Now'
+                      : 'Enroll Now — Pay Securely'}
+                </button>
+
+                <ul className="mt-6 space-y-3 text-sm text-slate-600">
+                  {course.isFree && <Perk>Free lifetime access</Perk>}
+                  {course.batches.length > 0 && <Perk>Live batches included</Perk>}
+                  {course.plans.some((plan) => plan.certAvailable) && (
+                    <Perk>Certificate of completion</Perk>
+                  )}
+                  <Perk>Downloadable materials</Perk>
+                  <Perk>Learn at your own pace</Perk>
+                </ul>
+              </div>
             </div>
-          )}
-        </aside>
+
+            {course.plans.length > 0 && !course.isFree && (
+              <div className="panel mt-6 p-6">
+                <h3 className="text-sm font-semibold text-slate-900">Available plans</h3>
+                <ul className="mt-4 space-y-3">
+                  {course.plans.map((plan) => (
+                    <li
+                      key={plan.id}
+                      className="flex items-center justify-between gap-3 rounded-panel border border-slate-200/80 bg-white px-4 py-3 transition-colors hover:border-brand-200"
+                    >
+                      <div className="min-w-0">
+                        <p className="truncate text-sm font-semibold text-slate-900">
+                          {plan.planName}
+                        </p>
+                        {plan.certAvailable && (
+                          <p className="mt-0.5 inline-flex items-center gap-1 text-xs text-emerald-600">
+                            <Icon name="award" size={12} />
+                            Certificate
+                          </p>
+                        )}
+                      </div>
+                      <Price value={plan.price} className="shrink-0 text-sm" />
+                    </li>
+                  ))}
+                </ul>
+              </div>
+            )}
+
+            {course.batches.length > 0 && (
+              <div className="panel mt-6 p-6">
+                <h3 className="text-sm font-semibold text-slate-900">Upcoming batches</h3>
+                <ul className="mt-4 space-y-4">
+                  {course.batches.map((batch) => (
+                    <li key={batch.id} className="flex gap-3">
+                      <span className="mt-0.5 flex h-8 w-8 shrink-0 items-center justify-center rounded-soft bg-violet-50 text-violet-600">
+                        <Icon name="calendar" size={15} />
+                      </span>
+                      <div className="min-w-0">
+                        <p className="truncate text-sm font-medium text-slate-900">{batch.name}</p>
+                        <p className="text-xs text-slate-500">
+                          {batch.slotTime}
+                          {batch.startDate && (
+                            <> &middot; {new Date(batch.startDate).toLocaleDateString()}</>
+                          )}
+                        </p>
+                      </div>
+                    </li>
+                  ))}
+                </ul>
+              </div>
+            )}
+          </aside>
+        </div>
+      </div>
+
+      {/* Mobile sticky enroll bar — the CTA is never more than a thumb away */}
+      <div className="sticky bottom-0 z-40 border-t border-slate-200 bg-white/95 px-4 py-3 shadow-[0_-8px_24px_rgba(15,23,42,0.08)] backdrop-blur lg:hidden">
+        <div className="flex items-center gap-3">
+          <div className="min-w-0 flex-1">
+            <p className="truncate text-xs text-slate-500">{course.title}</p>
+            <Price value={lowestPrice} isFree={course.isFree} className="text-base" />
+          </div>
+          <button type="button" onClick={handleEnroll} className="btn-primary shrink-0 px-5 py-2.5">
+            {activeEnrollment ? 'Continue' : 'Enroll Now'}
+          </button>
+        </div>
       </div>
 
       <EnrollOtpModal
         open={isEnrollOpen}
         onClose={() => setIsEnrollOpen(false)}
         courseTitle={course.title}
+        courseId={course.id}
       />
     </>
   );
 }
 
-function CheckIcon() {
+function SectionTitle({
+  icon,
+  title,
+  meta,
+}: {
+  icon: Parameters<typeof Icon>[0]['name'];
+  title: string;
+  meta?: string;
+}) {
   return (
-    <svg
-      className="h-4 w-4 shrink-0 text-emerald-500"
-      fill="currentColor"
-      viewBox="0 0 20 20"
-    >
-      <path
-        fillRule="evenodd"
-        d="M16.707 5.293a1 1 0 010 1.414l-8 8a1 1 0 01-1.414 0l-4-4a1 1 0 011.414-1.414L8 12.586l7.293-7.293a1 1 0 011.414 0z"
-        clipRule="evenodd"
-      />
-    </svg>
+    <div className="flex items-center justify-between gap-3">
+      <h2 className="flex items-center gap-2.5 text-lg font-semibold text-slate-900">
+        <span className="flex h-8 w-8 items-center justify-center rounded-soft bg-brand-50 text-brand-600">
+          <Icon name={icon} size={16} />
+        </span>
+        {title}
+      </h2>
+      {meta && <span className="shrink-0 text-xs text-slate-400">{meta}</span>}
+    </div>
+  );
+}
+
+function Perk({ children }: { children: ReactNode }) {
+  return (
+    <li className="flex items-center gap-2.5">
+      <Icon name="check-circle" size={17} className="shrink-0 text-emerald-500" />
+      {children}
+    </li>
   );
 }
 
 function formatFileSize(bytes: number): string {
-  if (bytes < 1024) {
-    return `${bytes} B`;
-  }
-  if (bytes < 1024 * 1024) {
-    return `${(bytes / 1024).toFixed(1)} KB`;
-  }
+  if (bytes < 1024) return `${bytes} B`;
+  if (bytes < 1024 * 1024) return `${(bytes / 1024).toFixed(1)} KB`;
   return `${(bytes / (1024 * 1024)).toFixed(1)} MB`;
 }
 
-function getSyllabusModules(syllabus: unknown): string[] {
+const LEVEL_ORDER: CourseModuleLevel[] = ['Beginner', 'Intermediate', 'Advanced'];
+
+const LEVEL_STYLES: Record<CourseModuleLevel, string> = {
+  Beginner: 'bg-emerald-50 text-emerald-700',
+  Intermediate: 'bg-amber-50 text-amber-700',
+  Advanced: 'bg-violet-50 text-violet-700',
+};
+
+function getSyllabusModules(syllabus: unknown): CourseSyllabusModule[] {
   if (
-    typeof syllabus === 'object' &&
-    syllabus !== null &&
-    'modules' in syllabus &&
-    Array.isArray((syllabus as Record<string, unknown>).modules)
+    typeof syllabus !== 'object' ||
+    syllabus === null ||
+    !('modules' in syllabus) ||
+    !Array.isArray((syllabus as Record<string, unknown>).modules)
   ) {
-    return ((syllabus as Record<string, unknown>).modules as unknown[]).filter(
-      (module): module is string => typeof module === 'string',
-    );
+    return [];
   }
-  return [];
+
+  return ((syllabus as Record<string, unknown>).modules as unknown[]).filter(
+    (module): module is CourseSyllabusModule =>
+      typeof module === 'object' &&
+      module !== null &&
+      typeof (module as CourseSyllabusModule).title === 'string' &&
+      LEVEL_ORDER.includes((module as CourseSyllabusModule).level),
+  );
+}
+
+function groupModulesByLevel(
+  modules: CourseSyllabusModule[],
+): Array<{ level: CourseModuleLevel; modules: CourseSyllabusModule[] }> {
+  return LEVEL_ORDER.map((level) => ({
+    level,
+    modules: modules.filter((module) => module.level === level),
+  })).filter((group) => group.modules.length > 0);
 }

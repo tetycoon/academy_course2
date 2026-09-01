@@ -17,6 +17,7 @@
     "prisma:migrate": "pnpm --filter @antony/api prisma:migrate",
     "prisma:seed": "pnpm --filter @antony/api prisma:seed",
     "prisma:studio": "pnpm --filter @antony/api prisma:studio",
+    "deploy:web": "pnpm --filter @antony/web exec tsc -b && pnpm --filter @antony/web exec vite build --base=/Antony-course-selling/ && node scripts/prepare-ghpages.mjs && gh-pages -d apps/web/dist --dotfiles -m \"deploy(web): publish to github pages\"",
     "prepare": "husky"
   },
   "engines": {
