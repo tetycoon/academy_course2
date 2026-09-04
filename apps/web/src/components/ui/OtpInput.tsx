@@ -69,6 +69,15 @@ export function OtpInput({
     }
   };
 
+  // The cursor should land in the first box the moment this step appears —
+  // otherwise the user has to click in before they can start typing the code.
+  useEffect(() => {
+    if (!success) {
+      focusInput(0);
+    }
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, []);
+
   const handleChange = (index: number, digit: string) => {
     const sanitized = digit.replace(/\D/g, '').slice(-1);
     if (!sanitized) {
