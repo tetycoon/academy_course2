@@ -15,13 +15,16 @@ export class RazorpayService {
     const keyId = this.configService.get<string>('RAZORPAY_KEY_ID', '');
     const keySecret = this.configService.get<string>('RAZORPAY_KEY_SECRET', '');
 
-    this.testMode =
+    const hasPlaceholderKeys =
       !keyId ||
       !keySecret ||
       keyId.startsWith('dev-') ||
       keyId.startsWith('your-') ||
       keySecret.startsWith('dev-') ||
       keySecret.startsWith('your-');
+    this.testMode =
+      this.configService.get<string>('NODE_ENV') !== 'production' &&
+      hasPlaceholderKeys;
 
     if (this.testMode) {
       this.logger.warn(

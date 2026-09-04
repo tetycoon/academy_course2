@@ -2,7 +2,7 @@ import { useMutation } from '@tanstack/react-query';
 import { useNavigate } from 'react-router-dom';
 import { httpPost } from '@/lib/axios';
 import { useAdminStore, useOtpStore } from '@/store/auth-store';
-import type { AdminLoginResult, LoginInput } from '@/types';
+import type { AdminLoginResult, AdminOtpLoginInput } from '@/types';
 
 interface OtpSendResult {
   message: string;
@@ -14,15 +14,15 @@ interface OtpVerifyInput {
   otp: string;
 }
 
-export function useAdminLogin() {
+export function useAdminLoginOtp() {
   const navigate = useNavigate();
   const setSession = useAdminStore((state) => state.setSession);
 
   return useMutation({
-    mutationFn: (input: LoginInput) =>
-      httpPost<AdminLoginResult>('/auth/login', input),
+    mutationFn: (input: AdminOtpLoginInput) =>
+      httpPost<AdminLoginResult>('/auth/admin/verify-otp', input),
     onSuccess: (data) => {
-      setSession(data.admin, data.accessToken, data.refreshToken);
+      setSession(data.admin, data.accessToken);
       navigate('/dashboard');
     },
   });
@@ -36,7 +36,7 @@ export function useAdminLogout() {
     mutationFn: () => httpPost<{ message: string }>('/auth/logout'),
     onSettled: () => {
       clearSession();
-      navigate('/login');
+      navigate('/admin-panel');
     },
   });
 }

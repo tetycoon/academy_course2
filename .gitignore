@@ -18,6 +18,7 @@ build/
 .env.development.local
 .env.production.local
 .env.test.local
+.env.development
 
 # IDE
 .vscode/
@@ -35,12 +36,12 @@ Thumbs.db
 npm-debug.log*
 pnpm-debug.log*
 
-# Prisma
-prisma/migrations/
-
 # Coverage
 coverage/
 
 # Temporary
 tmp/
 temp/
+
+# Local-disk media fallback (dev only, used when R2 is unavailable)
+apps/api/uploads/

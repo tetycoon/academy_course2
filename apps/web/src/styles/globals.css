@@ -181,6 +181,50 @@
     transform: translateY(-2px);
   }
 
+  /* On-video player controls (play/back/restart/fullscreen) — light chrome
+     over a dark gradient bar so it reads on any video content. */
+  .video-control-btn {
+    @apply inline-flex h-8 items-center justify-center gap-1 rounded-full px-2 text-white/90 transition-colors hover:bg-white/15 hover:text-white;
+  }
+
+  /* Slim seek scrubber for the on-video control strip. Backward seeks are
+     free; forward seeks past the watched point snap back (see onChange). */
+  .video-seek-range {
+    @apply h-4 w-full cursor-pointer appearance-none bg-transparent;
+  }
+  .video-seek-range::-webkit-slider-runnable-track {
+    height: 4px;
+    border-radius: 9999px;
+    background: rgba(255, 255, 255, 0.3);
+  }
+  .video-seek-range::-webkit-slider-thumb {
+    -webkit-appearance: none;
+    margin-top: -5px;
+    height: 14px;
+    width: 14px;
+    border-radius: 9999px;
+    background: #fff;
+    box-shadow: 0 1px 4px rgba(0, 0, 0, 0.4);
+  }
+  .video-seek-range::-moz-range-track {
+    height: 4px;
+    border-radius: 9999px;
+    background: rgba(255, 255, 255, 0.3);
+  }
+  .video-seek-range::-moz-range-progress {
+    height: 4px;
+    border-radius: 9999px;
+    background: rgba(255, 255, 255, 0.75);
+  }
+  .video-seek-range::-moz-range-thumb {
+    height: 14px;
+    width: 14px;
+    border: none;
+    border-radius: 9999px;
+    background: #fff;
+    box-shadow: 0 1px 4px rgba(0, 0, 0, 0.4);
+  }
+
   /* ---------- Surfaces ---------- */
   .card-surface {
     @apply rounded-surface border border-slate-200/70 bg-white shadow-soft;

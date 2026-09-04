@@ -16,7 +16,7 @@ export class WhatsAppService {
     const from = this.configService.get<string>('TWILIO_WHATSAPP_FROM');
 
     if (!accountSid || !authToken || !from) {
-      this.logger.log(`[DEV] WhatsApp message to ${to}: ${message}`);
+      this.logger.log('[DEV] WhatsApp delivery skipped because provider credentials are not configured');
       return { dev: true, to, message };
     }
 

@@ -12,6 +12,7 @@ import {
 } from '@/hooks/use-checkout';
 import { useCustomerStore } from '@/store/customer-store';
 import { OtpInput, OTP_SUCCESS_HOLD_MS } from '@/components/ui/OtpInput';
+import { ResultBadge } from '@/components/payment/ResultBadge';
 import { Price } from '@/components/ui/Price';
 import { Seo } from '@/components/ui/Seo';
 import { resolveMediaUrl } from '@/lib/format';
@@ -30,14 +31,22 @@ type Purchase =
 
 const TEST_KEY_ID = 'rzp_test_dummy';
 
-export default function Checkout() {
-  const { slug } = useParams<{ slug: string }>();
+interface CheckoutProps {
+  purchaseKind?: Purchase['kind'];
+  purchaseSlug?: string;
+  embedded?: boolean;
+  onClose?: () => void;
+}
+
+export default function Checkout({ purchaseKind, purchaseSlug, embedded = false, onClose }: CheckoutProps) {
+  const { slug: routeSlug } = useParams<{ slug: string }>();
   const location = useLocation();
   const navigate = useNavigate();
   const profile = useCustomerStore((state) => state.customer);
   const reducedMotion = useReducedMotion();
 
-  const isBundlePath = location.pathname.startsWith('/enroll-bundle');
+  const slug = purchaseSlug ?? routeSlug;
+  const isBundlePath = purchaseKind === 'bundle' || (!purchaseKind && location.pathname.startsWith('/enroll-bundle'));
 
   const {
     data: course,
@@ -125,13 +134,36 @@ export default function Checkout() {
       : `/bundles/${purchase.bundle.slug}`;
 
   if (purchase.kind === 'course' && purchase.course.isFree) {
+    const card = (
+      <div className="card-glass w-full max-w-md overflow-hidden p-8 text-center sm:p-10">
+        <ResultBadge tone="success" />
+        <h1 className="mt-7 text-2xl font-bold tracking-tight text-slate-900">This course is free</h1>
+        <p className="mt-3 text-sm leading-6 text-slate-600">
+          You can enroll in this course without payment.
+        </p>
+        <div className="mt-8">
+          {embedded ? (
+            <button type="button" onClick={onClose} className="btn-primary w-full py-3">
+              Back to Course
+            </button>
+          ) : (
+            <Link to={`/courses/${purchase.course.slug}`} className="btn-primary w-full py-3">
+              Back to Course
+            </Link>
+          )}
+        </div>
+      </div>
+    );
+
+    if (embedded) {
+      return <div className="flex items-center justify-center py-10">{card}</div>;
+    }
+
     return (
-      <div className="container-page py-24 text-center">
-        <h1 className="text-2xl font-bold text-slate-900">This course is free</h1>
-        <p className="mt-2 text-slate-500">You can enroll in this course without payment.</p>
-        <Link to={`/courses/${purchase.course.slug}`} className="btn-primary mt-8 px-6 py-3">
-          Back to Course
-        </Link>
+      <div className="bg-hero-light">
+        <div className="container-page flex min-h-[calc(100vh-4rem)] items-center justify-center py-16">
+          {card}
+        </div>
       </div>
     );
   }
@@ -398,13 +430,24 @@ export default function Checkout() {
         <div className="pointer-events-none absolute right-16 top-6 hidden h-16 w-16 rounded-full bg-cyan-200/40 blur-2xl sm:block" />
 
         <div className="container-page relative py-9">
-          <Link
-            to={backLink}
-            className="inline-flex items-center gap-1.5 text-sm font-medium text-slate-500 transition-colors hover:text-brand-700"
-          >
+          {embedded ? (
+            <button
+              type="button"
+              onClick={onClose}
+              className="inline-flex items-center gap-1.5 text-sm font-medium text-slate-500 transition-colors hover:text-brand-700"
+            >
+              <Icon name="arrow-right" size={15} className="rotate-180" />
+              Continue browsing
+            </button>
+          ) : (
+            <Link
+              to={backLink}
+              className="inline-flex items-center gap-1.5 text-sm font-medium text-slate-500 transition-colors hover:text-brand-700"
+            >
             <Icon name="arrow-right" size={15} className="rotate-180" />
             {purchase.kind === 'course' ? 'Back to course' : 'Back to bundle'}
-          </Link>
+            </Link>
+          )}
           <h1 className="mt-3 text-2xl font-bold tracking-tight text-slate-900 sm:text-3xl">
             Secure checkout
           </h1>

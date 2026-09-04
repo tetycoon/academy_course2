@@ -10,6 +10,8 @@ import { Seo } from '@/components/ui/Seo';
 import { Skeleton } from '@/components/ui/Skeleton';
 import { Icon } from '@/components/ui/Icon';
 import { EnrollOtpModal } from '@/components/enroll/EnrollOtpModal';
+import Checkout from '@/pages/Checkout';
+import { Modal } from '@/components/ui/Modal';
 import { Scene3D } from '@/components/three/Scene3D';
 import { CourseStaticVisual } from '@/components/three/StaticVisuals';
 import { LazyCourseScene } from '@/scenes/lazy-scenes';
@@ -39,6 +41,7 @@ export default function CourseDetail() {
   const navigate = useNavigate();
   const { data: course, isLoading, isError } = useCourseBySlug(slug);
   const [isEnrollOpen, setIsEnrollOpen] = useState(false);
+  const [isCheckoutOpen, setIsCheckoutOpen] = useState(false);
   const reducedMotion = useReducedMotion();
   const customer = useCustomerStore((state) => state.customer);
   const myEnrollments = useMyEnrollments(!!customer);
@@ -69,7 +72,7 @@ export default function CourseDetail() {
       setIsEnrollOpen(true);
       return;
     }
-    navigate(`/enroll/${course.slug}`);
+    setIsCheckoutOpen(true);
   };
 
   if (isLoading) {
@@ -572,6 +575,9 @@ export default function CourseDetail() {
         courseTitle={course.title}
         courseId={course.id}
       />
+      <Modal open={isCheckoutOpen} onClose={() => setIsCheckoutOpen(false)} title="Complete your enrollment" maxWidth="max-w-6xl">
+        <Checkout purchaseKind="course" purchaseSlug={course.slug} embedded onClose={() => setIsCheckoutOpen(false)} />
+      </Modal>
     </>
   );
 }

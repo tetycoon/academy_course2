@@ -7,7 +7,7 @@ import { PrismaService } from '../../../prisma/prisma.service';
 
 export interface JwtPayload {
   sub: string;
-  email: string;
+  sid: string;
   role: Role;
 }
 
@@ -20,11 +20,26 @@ export class JwtStrategy extends PassportStrategy(Strategy, 'jwt') {
     super({
       jwtFromRequest: ExtractJwt.fromAuthHeaderAsBearerToken(),
       ignoreExpiration: false,
-      secretOrKey: configService.get<string>('JWT_SECRET', 'super-secret-key'),
+      secretOrKey: configService.getOrThrow<string>('JWT_SECRET'),
     });
   }
 
   async validate(payload: JwtPayload) {
+    const authSession = await this.prismaService.authSession.findFirst({
+      where: {
+        id: payload.sid,
+        userId: payload.sub,
+        role: payload.role,
+        revokedAt: null,
+        expiresAt: { gt: new Date() },
+      },
+      select: { id: true },
+    });
+
+    if (!authSession) {
+      throw new UnauthorizedException('Invalid or expired token');
+    }
+
     if (payload.role === Role.CUSTOMER) {
       const customer = await this.prismaService.customer.findFirst({
         where: { id: payload.sub, deletedAt: null },
@@ -43,7 +58,7 @@ export class JwtStrategy extends PassportStrategy(Strategy, 'jwt') {
         throw new UnauthorizedException('Customer not found');
       }
 
-      return { ...customer, role: Role.CUSTOMER };
+      return { ...customer, role: Role.CUSTOMER, sessionId: payload.sid };
     }
 
     const admin = await this.prismaService.admin.findUnique({
@@ -60,6 +75,6 @@ export class JwtStrategy extends PassportStrategy(Strategy, 'jwt') {
       throw new UnauthorizedException('Admin not found');
     }
 
-    return admin;
+    return { ...admin, sessionId: payload.sid };
   }
 }

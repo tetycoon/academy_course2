@@ -14,12 +14,21 @@ import { FaqSection } from '@/components/home/FaqSection';
 import { CtaBanner } from '@/components/home/CtaBanner';
 import { useFeaturedCourses, useNewCourses, usePopularCourses } from '@/hooks/use-courses';
 import { useBundles } from '@/hooks/use-bundles';
+import { useEffect, useState } from 'react';
+import { HomeRegistrationModal, SEEN_KEY } from '@/components/home/HomeRegistrationModal';
+import { useCustomerStore } from '@/store/customer-store';
 
 export default function Home() {
   const featured = useFeaturedCourses();
   const newCourses = useNewCourses();
   const popular = usePopularCourses();
   const bundles = useBundles();
+  const customer = useCustomerStore((state) => state.customer);
+  const [registrationOpen, setRegistrationOpen] = useState(false);
+
+  useEffect(() => {
+    if (!customer && !sessionStorage.getItem(SEEN_KEY)) setRegistrationOpen(true);
+  }, [customer]);
 
   return (
     <>
@@ -91,6 +100,7 @@ export default function Home() {
       <Testimonials />
       <FaqSection />
       <CtaBanner />
+      <HomeRegistrationModal open={registrationOpen} onClose={() => setRegistrationOpen(false)} />
     </>
   );
 }

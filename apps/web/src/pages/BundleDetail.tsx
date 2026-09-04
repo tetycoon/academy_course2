@@ -1,4 +1,5 @@
 import { Link, useParams } from 'react-router-dom';
+import { useState } from 'react';
 import { useBundleBySlug } from '@/hooks/use-bundles';
 import { Price } from '@/components/ui/Price';
 import { Seo } from '@/components/ui/Seo';
@@ -6,10 +7,13 @@ import { Skeleton } from '@/components/ui/Skeleton';
 import { Icon } from '@/components/ui/Icon';
 import { Reveal } from '@/components/motion/Reveal';
 import { resolveMediaUrl } from '@/lib/format';
+import Checkout from '@/pages/Checkout';
+import { Modal } from '@/components/ui/Modal';
 
 export default function BundleDetail() {
   const { slug } = useParams<{ slug: string }>();
   const { data: bundle, isLoading, isError } = useBundleBySlug(slug);
+  const [isCheckoutOpen, setIsCheckoutOpen] = useState(false);
 
   if (isLoading) {
     return (
@@ -62,8 +66,8 @@ export default function BundleDetail() {
         <div className="pointer-events-none absolute -right-20 top-0 h-80 w-80 rounded-full bg-brand-200/25 blur-3xl" />
         <div className="pointer-events-none absolute -left-16 bottom-0 h-64 w-64 rounded-full bg-violet-200/20 blur-3xl" />
 
-        <div className="container-page relative grid gap-10 py-14 lg:grid-cols-[minmax(0,1fr)_minmax(0,0.85fr)]">
-          <Reveal>
+        <div className="container-page relative grid items-center gap-8 py-12 sm:py-16 lg:grid-cols-[minmax(0,1.1fr)_minmax(360px,0.8fr)] lg:gap-14">
+          <Reveal className="min-w-0">
             <span className="eyebrow">
               <Icon name="layers" size={14} />
               Course bundle
@@ -79,10 +83,10 @@ export default function BundleDetail() {
             )}
 
             <div className="mt-8 flex flex-wrap items-center gap-3">
-              <Link to={`/enroll-bundle/${bundle.slug}`} className="btn-primary px-6 py-3 text-base">
+              <button type="button" onClick={() => setIsCheckoutOpen(true)} className="btn-primary px-6 py-3 text-base">
                 Enroll now
                 <Icon name="arrow-right" size={16} />
-              </Link>
+              </button>
               <span className="inline-flex items-center gap-2 rounded-soft bg-emerald-50 px-3.5 py-2 text-sm font-semibold text-emerald-700">
                 <Icon name="check" size={14} />
                 {bundle.items.length} {bundle.items.length === 1 ? 'course' : 'courses'} included
@@ -96,8 +100,8 @@ export default function BundleDetail() {
             </div>
           </Reveal>
 
-          <Reveal delay={0.08}>
-            <div className="relative">
+          <Reveal delay={0.08} className="w-full">
+            <div className="relative w-full lg:ml-auto lg:max-w-md">
               <div className="card-elevated overflow-hidden">
                 <div className="relative h-52 w-full overflow-hidden bg-gradient-brand sm:h-60">
                   {bundle.banner ? (
@@ -116,8 +120,9 @@ export default function BundleDetail() {
                   )}
                 </div>
 
-                <div className="p-6 sm:p-7">
-                  <div className="flex flex-wrap items-center gap-x-3 gap-y-2">
+                <div className="p-5 sm:p-7">
+                  <p className="text-xs font-bold uppercase tracking-[0.14em] text-slate-500">Bundle price</p>
+                  <div className="mt-2 flex flex-wrap items-baseline gap-x-3 gap-y-1">
                     <Price value={bundle.offerPrice} className="text-4xl font-extrabold text-brand-700" />
                     <Price value={bundle.originalPrice} className="text-lg text-slate-400 line-through" />
                   </div>
@@ -128,13 +133,14 @@ export default function BundleDetail() {
                     </p>
                   )}
 
-                  <Link
-                    to={`/enroll-bundle/${bundle.slug}`}
+                  <button
+                    type="button"
+                    onClick={() => setIsCheckoutOpen(true)}
                     className="btn-primary mt-6 w-full py-3.5 text-base"
                   >
                     Get this bundle
                     <Icon name="arrow-right" size={16} />
-                  </Link>
+                  </button>
 
                   {bundle.features && bundle.features.length > 0 && (
                     <ul className="mt-6 space-y-2.5 border-t border-slate-200/70 pt-5 text-sm text-slate-600">
@@ -166,12 +172,12 @@ export default function BundleDetail() {
             </p>
           </Reveal>
 
-          <div className="mt-10 grid gap-6 md:grid-cols-2">
+          <div className="mt-10 space-y-4">
             {bundle.items.map((item, index) => (
               <Reveal key={item.id} delay={Math.min(index, 5) * 0.05}>
                 <Link
                   to={`/courses/${item.course.slug}`}
-                  className="group flex items-center gap-5 rounded-surface border border-slate-200/70 bg-white p-5 shadow-soft transition-[box-shadow,border-color] duration-300 hover:border-brand-200 hover:shadow-[0_18px_40px_rgba(37,99,235,0.12)]"
+                  className="group grid grid-cols-[auto_minmax(0,1fr)_auto] items-center gap-4 rounded-surface border border-slate-200/70 bg-white p-4 shadow-soft transition-[box-shadow,border-color] duration-300 hover:border-brand-200 hover:shadow-[0_18px_40px_rgba(37,99,235,0.12)] sm:gap-5 sm:p-5"
                 >
                   <span className="flex h-12 w-12 shrink-0 items-center justify-center rounded-panel bg-brand-50 text-sm font-bold text-brand-700">
                     {index + 1}
@@ -180,7 +186,7 @@ export default function BundleDetail() {
                     <span className="block truncate font-semibold text-slate-900 group-hover:text-brand-700">
                       {item.course.title}
                     </span>
-                    <span className="mt-0.5 flex flex-wrap items-center gap-x-3 gap-y-1 text-xs text-slate-500">
+                    <span className="mt-1.5 flex flex-wrap items-center gap-x-3 gap-y-1 text-xs text-slate-500">
                       <span className="inline-flex items-center gap-1">
                         <Icon name="layers" size={12} />
                         {item.plan.planName}
@@ -210,6 +216,9 @@ export default function BundleDetail() {
           </div>
         </div>
       </section>
+      <Modal open={isCheckoutOpen} onClose={() => setIsCheckoutOpen(false)} title="Complete your enrollment" maxWidth="max-w-6xl">
+        <Checkout purchaseKind="bundle" purchaseSlug={bundle.slug} embedded onClose={() => setIsCheckoutOpen(false)} />
+      </Modal>
     </>
   );
 }

@@ -127,10 +127,6 @@ export default function PortalLogin() {
             New here?{' '}
             <Link to="/courses" className="font-medium text-brand-600 hover:underline">
               Browse courses
-            </Link>{' '}
-            ·{' '}
-            <Link to="/login" className="font-medium text-brand-600 hover:underline">
-              Admin login
             </Link>
           </>
         }

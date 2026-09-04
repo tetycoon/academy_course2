@@ -8,7 +8,10 @@ import {
   Delete,
   HttpCode,
   HttpStatus,
+  Query,
+  Res,
 } from '@nestjs/common';
+import { Response } from 'express';
 import { ApiTags, ApiOperation, ApiResponse, ApiBearerAuth } from '@nestjs/swagger';
 import { RecordedVideosService } from './recorded-videos.service';
 import { CreateRecordedVideoDto } from './dto/create-recorded-video.dto';
@@ -18,6 +21,7 @@ import { Public } from '../../common/decorators/public.decorator';
 import { Roles } from '../../common/decorators/roles.decorator';
 import { CurrentUser } from '../../common/decorators/current-user.decorator';
 import { Role } from '@prisma/client';
+import { InitiateR2UploadDto } from './dto/initiate-r2-upload.dto';
 
 @ApiTags('Recorded Videos')
 @Controller()
@@ -34,6 +38,25 @@ export class RecordedVideosController {
     return this.recordedVideosService.findByCourse(courseId);
   }
 
+  @Roles(Role.ADMIN)
+  @Get('admin/courses/:courseId/videos')
+  @HttpCode(HttpStatus.OK)
+  @ApiOperation({ summary: '[Admin] Get recorded videos of a course' })
+  findForAdminCourse(@Param('courseId') courseId: string) {
+    return this.recordedVideosService.findForAdminCourse(courseId);
+  }
+
+  @Public()
+  @Get('recorded-videos/:id/stream')
+  async stream(
+    @Param('id') id: string,
+    @Query('token') token: string,
+    @Res() response: Response,
+  ) {
+    const path = await this.recordedVideosService.localStreamPath(id, token);
+    return response.sendFile(path);
+  }
+
   @Roles(Role.CUSTOMER)
   @Get('recorded-videos/course/:courseId')
   @HttpCode(HttpStatus.OK)
@@ -46,6 +69,12 @@ export class RecordedVideosController {
     @CurrentUser('id') customerId: string,
   ) {
     return this.recordedVideosService.findForCustomer(courseId, customerId);
+  }
+
+  @Roles(Role.CUSTOMER)
+  @Get('recorded-videos/:id/playback')
+  playback(@Param('id') id: string, @CurrentUser('id') customerId: string) {
+    return this.recordedVideosService.playback(id, customerId);
   }
 
   @Roles(Role.CUSTOMER)
@@ -93,6 +122,20 @@ export class RecordedVideosController {
     @Body() dto: SaveWatchProgressDto,
   ) {
     return this.recordedVideosService.saveProgress(customerId, id, dto);
+  }
+
+  @Roles(Role.ADMIN)
+  @Post('recorded-videos/upload/initiate')
+  initiateR2Upload(@Body() dto: InitiateR2UploadDto) { return this.recordedVideosService.initiateR2Upload(dto); }
+
+  @Roles(Role.ADMIN)
+  @Post('recorded-videos/:id/upload/complete')
+  completeR2Upload(@Param('id') id: string) { return this.recordedVideosService.completeR2Upload(id); }
+
+  @Roles(Role.ADMIN)
+  @Post('recorded-videos/:id/upload/retry')
+  retryR2Upload(@Param('id') id: string) {
+    return this.recordedVideosService.retryR2Upload(id);
   }
 
   @Roles(Role.ADMIN)

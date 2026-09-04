@@ -93,9 +93,6 @@ export function Header() {
 
     return (
       <>
-        <Link to="/login" className={`btn-ghost ${buttonWidth}`}>
-          Admin
-        </Link>
         <Link to="/portal/login" className={`btn-secondary ${buttonWidth} px-4 py-2`}>
           Student Login
         </Link>

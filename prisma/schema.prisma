@@ -81,6 +81,19 @@ enum MaterialType {
   ZIP
 }
 
+enum ProductInterestType {
+  COURSE
+  BUNDLE
+}
+
+enum AuthSessionRevocationReason {
+  LOGOUT
+  NEW_LOGIN
+  REFRESH_REUSE
+  EXPIRED
+  ADMIN_ACTION
+}
+
 // =============================================================================
 // AUTH & IDENTITY
 // =============================================================================
@@ -89,14 +102,16 @@ enum MaterialType {
 // Phase 2 only needs admin identity for protected CRUD endpoints; the full
 // admin panel (login UI, dashboards) is built in Phase 3.
 model Admin {
-  id           String    @id @default(uuid())
-  email        String    @unique
-  passwordHash String
-  name         String
-  role         Role      @default(ADMIN)
-  lastLoginAt  DateTime?
-  createdAt    DateTime  @default(now())
-  updatedAt    DateTime  @updatedAt
+  id              String    @id @default(uuid())
+  email           String    @unique
+  passwordHash    String
+  name            String
+  role            Role      @default(ADMIN)
+  lastLoginAt     DateTime?
+  failedAttempts  Int       @default(0)
+  lockedUntil     DateTime?
+  createdAt       DateTime  @default(now())
+  updatedAt       DateTime  @updatedAt
 
   @@index([email])
 }
@@ -136,10 +151,51 @@ model Customer {
   notifications            Notification[]
   watchProgress            WatchProgress[]
   bundlePaymentEnrollments BundlePaymentEnrollment[]
+  registrationInterest     CustomerRegistrationInterest?
 
   @@index([email])
   @@index([mobile])
   @@index([createdAt])
+}
+
+// Authentication sessions are intentionally separate from the learning
+// `Session` model below. Refresh-token secrets are never stored here in plain
+// text; the database contains bcrypt hashes only.
+model AuthSession {
+  id                       String                       @id @default(uuid())
+  userId                   String
+  role                     Role
+  refreshTokenHash         String
+  previousRefreshTokenHash String?
+  expiresAt                DateTime
+  absoluteExpiresAt        DateTime
+  lastUsedAt               DateTime                     @default(now())
+  revokedAt                DateTime?
+  revocationReason         AuthSessionRevocationReason?
+  userAgent                String?
+  createdAt                DateTime                     @default(now())
+  updatedAt                DateTime                     @updatedAt
+
+  @@index([userId, role, revokedAt])
+  @@index([expiresAt])
+}
+
+model CustomerRegistrationInterest {
+  id               String              @id @default(uuid())
+  customerId       String              @unique
+  productType      ProductInterestType
+  selectedCourseId String?
+  selectedBundleId String?
+  createdAt        DateTime            @default(now())
+  updatedAt        DateTime            @updatedAt
+
+  customer       Customer      @relation(fields: [customerId], references: [id], onDelete: Cascade)
+  selectedCourse Course?       @relation("RegistrationInterestCourse", fields: [selectedCourseId], references: [id], onDelete: SetNull)
+  selectedBundle CourseBundle? @relation("RegistrationInterestBundle", fields: [selectedBundleId], references: [id], onDelete: SetNull)
+
+  @@index([productType])
+  @@index([selectedCourseId])
+  @@index([selectedBundleId])
 }
 
 // =============================================================================
@@ -182,6 +238,7 @@ model Course {
   category                 Category?                 @relation(fields: [categoryId], references: [id], onDelete: SetNull)
   trainer                  Trainer?                  @relation(fields: [trainerId], references: [id], onDelete: SetNull)
   plans                    CoursePlan[]
+  registrationInterests    CustomerRegistrationInterest[] @relation("RegistrationInterestCourse")
   bundleItems              CourseBundleItem[]
   enrollments              Enrollment[]
   sessions                 Session[]
@@ -244,6 +301,7 @@ model CourseBundle {
   items                   CourseBundleItem[]
   payments                Payment[]
   BundlePaymentEnrollment BundlePaymentEnrollment[]
+  registrationInterests   CustomerRegistrationInterest[] @relation("RegistrationInterestBundle")
 
   @@index([status])
   @@index([slug])
@@ -318,6 +376,10 @@ model RecordedVideo {
   moduleName String?
   title      String
   videoUrl   String
+  r2ObjectKey String? @unique
+  uploadStatus String @default("READY")
+  uploadMimeType String?
+  fileSize   Int?
   duration   String?
   order      Int      @default(0)
   isFree     Boolean  @default(false)
@@ -336,6 +398,9 @@ model Material {
   courseId  String
   title     String
   fileUrl   String
+  r2ObjectKey String? @unique
+  uploadStatus String @default("READY")
+  uploadMimeType String?
   type      MaterialType?
   fileSize  Int?
   order     Int           @default(0)

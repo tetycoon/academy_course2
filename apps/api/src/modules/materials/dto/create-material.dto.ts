@@ -2,7 +2,6 @@ import {
   IsString,
   IsOptional,
   IsUUID,
-  IsUrl,
   IsInt,
   IsEnum,
   MinLength,
@@ -10,6 +9,7 @@ import {
 } from 'class-validator';
 import { ApiProperty, ApiPropertyOptional } from '@nestjs/swagger';
 import { MaterialType } from '@prisma/client';
+import { IsMediaUrl } from '../../../common/decorators/is-media-url.decorator';
 
 export class CreateMaterialDto {
   @ApiProperty({ example: 'uuid-of-course' })
@@ -23,7 +23,7 @@ export class CreateMaterialDto {
   title: string;
 
   @ApiProperty({ example: 'https://example.com/notes.pdf' })
-  @IsUrl()
+  @IsMediaUrl('/uploads/files/')
   fileUrl: string;
 
   @ApiPropertyOptional({ enum: MaterialType })

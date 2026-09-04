@@ -117,7 +117,6 @@ describe('CertificatesService', () => {
         courseId: 'course-1',
         enrollmentId: null,
         certificateId: 'CERT-ABCD-EFGH-IJKL',
-        certificateUrl: 'https://files.example.com/cert.pdf',
         status: CertificateStatus.GENERATED,
         customer: mockCustomer,
         course: mockCourse,
@@ -233,7 +232,6 @@ describe('CertificatesService', () => {
       prisma.certificate.findUnique.mockResolvedValue({
         id: 'cert-1',
         certificateId: 'CERT-ABC-123-XYZ',
-        certificateUrl: 'https://files.example.com/cert.pdf',
         status: CertificateStatus.SENT,
         issuedAt: new Date('2026-01-01T00:00:00.000Z'),
         customer: { name: 'John Doe' },
@@ -256,7 +254,6 @@ describe('CertificatesService', () => {
         issuedAt: new Date('2026-01-01T00:00:00.000Z'),
         customerName: 'John Doe',
         courseTitle: 'Web Dev',
-        certificateUrl: 'https://files.example.com/cert.pdf',
       });
     });
 

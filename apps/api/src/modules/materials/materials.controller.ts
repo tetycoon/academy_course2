@@ -5,11 +5,13 @@ import {
   Patch,
   Param,
   Delete,
-  Query,
   Body,
   HttpCode,
   HttpStatus,
+  Query,
+  Res,
 } from '@nestjs/common';
+import { Response } from 'express';
 import { ApiTags, ApiOperation, ApiResponse, ApiQuery, ApiBearerAuth } from '@nestjs/swagger';
 import { MaterialsService } from './materials.service';
 import { CreateMaterialDto } from './dto/create-material.dto';
@@ -17,12 +19,24 @@ import { UpdateMaterialDto } from './dto/update-material.dto';
 import { Roles } from '../../common/decorators/roles.decorator';
 import { CurrentUser } from '../../common/decorators/current-user.decorator';
 import { Role } from '@prisma/client';
+import { InitiateMaterialR2UploadDto } from './dto/initiate-r2-upload.dto';
 
 @ApiTags('Materials')
 @Roles(Role.ADMIN)
 @Controller('materials')
 export class MaterialsController {
   constructor(private readonly materialsService: MaterialsService) {}
+
+  @Post('upload/initiate')
+  initiateR2Upload(@Body() dto: InitiateMaterialR2UploadDto) { return this.materialsService.initiateR2Upload(dto); }
+
+  @Post(':id/upload/complete')
+  completeR2Upload(@Param('id') id: string) { return this.materialsService.completeR2Upload(id); }
+
+  @Post(':id/upload/retry')
+  retryR2Upload(@Param('id') id: string) {
+    return this.materialsService.retryR2Upload(id);
+  }
 
   @Post()
   @HttpCode(HttpStatus.CREATED)
@@ -58,6 +72,19 @@ export class MaterialsController {
   ) {
     const customerId = user.role === Role.CUSTOMER ? user.id : undefined;
     return this.materialsService.findByCourse(courseId, customerId);
+  }
+
+  @Roles(Role.ADMIN, Role.CUSTOMER)
+  @Get(':id/stream')
+  @HttpCode(HttpStatus.OK)
+  @ApiOperation({ summary: 'Download an authorised local material file' })
+  async stream(
+    @Param('id') id: string,
+    @Query('token') token: string,
+    @Res() response: Response,
+  ) {
+    const filePath = await this.materialsService.localStreamPath(id, token);
+    return response.sendFile(filePath);
   }
 
   @Roles(Role.CUSTOMER)

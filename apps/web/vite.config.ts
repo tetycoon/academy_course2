@@ -32,6 +32,12 @@ export default defineConfig({
         target: 'http://localhost:4001',
         changeOrigin: true,
       },
+      // Uploaded media is served by the API at origin-relative /uploads paths.
+      // Proxy them so relative media URLs work without hardcoding a port.
+      '/uploads': {
+        target: 'http://localhost:4001',
+        changeOrigin: true,
+      },
     },
   },
 });

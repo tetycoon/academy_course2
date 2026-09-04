@@ -1,5 +1,49 @@
 # Project Progress
 
+> **Last Updated:** 03 September 2026
+>
+> Session 25 restored the local Docker dependencies (PostgreSQL, Redis, MailHog) and applied pending Prisma
+> migrations, resolving dependency-related API 500s. The Axios client now uses a single shared refresh request so
+> concurrent 401 retries cannot reuse a rotated refresh token and revoke the session. Failed refreshes clear the
+> corresponding admin or customer Zustand session. Admin recorded-video updates now omit immutable `courseId` and
+> an empty URL for private/R2-backed videos, preventing backend URL-validation failures. The web production build passed with a 4 GB Node heap.
+
+> **Last Updated:** 02 September 2026
+>
+> Session 24 was a security-hardening pass. Admin login now has brute-force protection: 5 failed password
+> attempts → 15-minute account lock (`lockedUntil`), with `failedAttempts`/`lockedUntil` columns added to the
+> `Admin` model (new migration + regenerated Prisma client). The production API Dockerfile now runs as a
+> non-root user (`appuser`) with `chown` before `CMD`. The shared config removed insecure fallback defaults
+> for `JWT_SECRET`/`DATABASE_URL`/`REDIS_URL` (fail fast instead) and aligned `JWT_EXPIRES_IN` to `15m`. A dead
+> `logger.warn` after an unconditional `throw` in the Razorpay webhook handler was fixed. `.gitignore` now
+> covers `.env.development`, and the tracked dev env file is a placeholder template (no real secrets). Added a
+> Security Guidelines section to `AGENTS.md`. Admin-lockout tests added (20 auth tests / 272 total pass); API
+> build, web build, and lint all green. The inherited high + moderate `pnpm audit` findings (Puppeteer, Nest/Bull
+> major upgrades) remain consciously deferred.
+
+> **Last Updated:** 02 September 2026
+>
+> Session 23 added a dedicated verified customer-registration interest flow: the Home popup collects name,
+> email, Indian mobile number, and a real published course or bundle selection. OTP completion creates or
+> updates the customer and persists `CustomerRegistrationInterest` independently from Payment and Enrollment.
+> **Register** remains on Home with no payment/order/enrollment; **Register & Continue** routes to the existing
+> checkout, where Pay remains the only Razorpay trigger. Public bundles now exclude unpublished/deleted included
+> courses and checkout rejects bundles without a valid purchasable course. The shared Modal input-focus regression
+> was fixed by focusing only on modal open, not changing inline close callbacks. Prisma validate/generate, builds,
+> lint, and relevant auth/payment/bundle tests passed; browser QA remains pending.
+
+> **Last Updated:** 01 September 2026
+> **Overall Progress:** 95%
+>
+> Session 22 refactored the API so course bundles now live inside the **courses** module: the standalone
+> `course-bundles` module was folded into `apps/api/src/modules/courses/bundles/` (classes renamed
+> `CourseBundlesService`/`CourseBundlesController` → `BundlesService`/`BundlesController`) and registered in
+> `CoursesModule` — all `/bundles` route paths (public + admin) are byte-identical, so the web UI needed zero
+> edits. Also merged the `redesign/3d-learning-experience` branch into `dev/v1` and pushed, and fixed the
+> public bundle-list contract (returns a plain `CourseBundle[]`, not a paginated envelope). Verified with
+> `tsc`, `nest build`, lint on changed files, the full API suite (259/259), and a live `GET /api/bundles` → 200
+> returning the array the web expects from the running API on :4001.
+
 > **Last Updated:** 26 August 2026
 > **Overall Progress:** 95%
 >
@@ -176,6 +220,12 @@
 | 📋 Planned | Documented but not started |
 | ❌ Blocked | Waiting on dependency |
 
+## Known Issues & Fixes (01 September 2026)
+
+| Issue | Fix | Verified |
+|-------|-----|----------|
+| Public bundles list failed to load on the site at times — `GET /bundles` had both a paginated `{data, meta}` shape (web expects a plain `CourseBundle[]`) and at one point no API serving :4001 | Public `findAll` now returns a plain array (pagination kept for the admin list only), and the API server was restarted on :4001 from the rebuilt dist. As part of the same session the bundles code was folded into the courses module; the moving spec covers array shape, admin pagination, guards, publish/archive and integrity checks | ✅ tsc + `nest build` + API suite 259/259; live `GET /api/bundles` → 200 with a JSON array (matches `httpGet`/`unwrap` contract) |
+
 ## Known Issues & Fixes (15 Aug 2026)
 
 | Issue | Fix | Verified |
@@ -202,9 +252,9 @@
 | Branch | Purpose | Latest |
 |--------|---------|--------|
 | `master` / `main` | Production baseline | — |
-| `dev/v1` | Development branch (all phase work) | `3a1af66` |
+| `dev/v1` | Development branch (all phase work) | `fbd1908` (includes merged `redesign/3d-learning-experience` `b2b7a92`; pushed to origin) |
 | `bugs/v1` | Bug-fix branch — Sessions 12–15 work (payment test-mode, OTP fixes, cert verify, dup-notification fix, CRUD audit, certificate sample design) | `83842db` (pushed to origin, tracking upstream) |
-| `redesign/3d-learning-experience` | Session 17 — complete premium light-theme 3D frontend redesign (frontend only) | local, not yet pushed |
+| `redesign/3d-learning-experience` | Session 17 — complete premium light-theme 3D frontend redesign (frontend only) | merged into `dev/v1` (`b2b7a92` → `fbd1908`) and pushed |
 
 ## Quick Stats
 
@@ -221,7 +271,7 @@
 | **Frontend Pages Specified** | ~25 |
 | **Email Templates Specified** | 9 |
 | **WhatsApp Templates Specified** | 8 |
-| **Unit Tests** | 249 |
+| **Unit Tests** | 259 |
 | **E2E Tests** | 36 |
 
 ---
@@ -249,6 +299,24 @@ Browser visual QA could not be run — the Chrome extension was not connected, s
 
 ---
 
+## Session 22 — 01 September 2026 (Fold bundles into courses module; merge redesign into dev/v1)
+
+### Completed
+
+| Area | Result | Verification |
+|------|--------|--------------|
+| Bundles under courses | Moved the standalone `course-bundles` module into `apps/api/src/modules/courses/bundles/` — `bundles.controller.ts`, `bundles.service.ts`, `bundles.service.spec.ts`, `dto/` — and renamed `CourseBundlesService`/`CourseBundlesController` → `BundlesService`/`BundlesController`. Registered both in `CoursesModule`; removed `CourseBundlesModule` from `app.module.ts`; deleted the old module dir. Relative imports fixed for the new nesting (one extra `../`). | `tsc --noEmit` clean; my lint clean; bundle + payments suite 35/35. |
+| API contract unchanged | All public `/bundles` and admin `/api/bundles/*` route paths, `@Public()`/admin guards, DTO validation, and the array-returning public `findAll` (plain `CourseBundle[]`, pagination kept on `adminFindAll`) preserved byte-for-byte. Web layer (`use-bundles`/Bundles/BundleGridSection/AdminBundles/BundleFormModal) untouched. | `GET /api/bundles` → 200; backend `nestjs/swagger` path unchanged. |
+| Runtime | Rebuilt the API dist and restarted it on :4001 (was not serving → bundles failed to load). | Live `GET /api/bundles` → 200 with `data: []`, matching the `{success, data}` envelope `httpGet`/`unwrap()` turns into a `CourseBundle[]`. |
+| Regression | Full API test suite green after the move + rename. | API suite 259/259 pass (17 suites). |
+| Redesign merge | Merged local `redesign/3d-learning-experience` (`b2b7a92`) into `dev/v1`, pushed to origin. | Merge commit `fbd1908`. |
+
+### Not verified this session
+
+No live browser QA — verification was tsc/lint/build/test + a live `GET /api/bundles` against the running API. The pre-existing `certificates.service.ts` unused-var lint error (from the redesign merge, unrelated to this refactor) is noted but not fixed.
+
+---
+
 ## Session 16 — 22 August 2026 (Frontend visual foundation and local development recovery)
 
 ### Completed
@@ -265,3 +333,25 @@ Browser visual QA could not be run — the Chrome extension was not connected, s
 ### Remaining redesign scope
 
 The shared foundation is complete, but the full page-by-page 3D redesign described in the master prompt is still pending for checkout, payment result screens, learner dashboard, certificates, recorded videos, live sessions, and deeper admin content screens. Functional behaviour remains unchanged.
+
+---
+
+## Session 24 — 02 September 2026 (Security hardening: admin lockout, non-root containers, config hardening)
+
+### Completed
+
+| Area | Result | Verification |
+|------|--------|--------------|
+| Admin login brute-force protection | `adminLogin` now tracks consecutive failed attempts on the `Admin` row: 5 failures → 15-minute lock (`lockedUntil`, 429). Success resets the counter and clears any lock. Constants `ADMIN_MAX_LOGIN_ATTEMPTS`/`ADMIN_LOCK_MS` exported from `auth.service.ts`. | Admin-lockout unit tests added; auth suite 20/20, full API suite 272/272 pass. |
+| Schema + migration | Added `failedAttempts Int @default(0)` and `lockedUntil DateTime?` to the `Admin` model; new migration `20260902030000_add_admin_lockout`; regenerated Prisma client. | `pnpm prisma generate` clean; API build green. |
+| Non-root production container | `infrastructure/docker/api.Dockerfile` now creates `appuser`/`appgroup`, `chown -R appuser:appgroup /app`, and sets `USER appuser` before `CMD` (previously ran `dist/main.js` as root). | Dockerfile reviewed; no other stage depends on root. |
+| Config hardening | `packages/config/src/index.ts` removed insecure fallback defaults: `JWT_SECRET`/`DATABASE_URL`/`REDIS_URL` are now `undefined` (fail-fast) instead of placeholder strings; `JWT_EXPIRES_IN` default aligned to `15m`. No code imports `@antony/config`, so blast radius is nil. | Grep confirms zero sources import `@antony/config`. |
+| Webhook dead-code fix | In `payments.service.ts`, the `logger.warn("...not configured — skipping...")` after an unconditional `throw` was unreachable; moved the warn before the throw. | Payments suite 25/25 pass. |
+| Secret management hygiene | `.gitignore` now covers `.env.development`; the tracked `apps/.../../.env.development` is now a placeholder template (no real secrets). `git ls-files` confirms `.env` / `.env.local` are untracked. | `git status` verified. |
+| Documentation | Added a **Security Guidelines** section to `AGENTS.md` (secrets, brute-force constants, non-root containers, webhook HMAC, config rules). | — |
+
+### Verified / Not verified this session
+
+Verified: full API test suite (272/272, 17 suites), `nest build`, web production build, lint (exit 0). Admin lockout behavior covered by 4 focused tests (increment, lock trigger, locked 429, valid-login reset).
+
+Not verified: no live browser/API interaction run this session (pure hardening pass). The inherited `pnpm audit` findings remain open: 1 high (Puppeteer's archive helper, no patched release) and 4 moderate (require coordinated Nest/Bull major upgrades) — consciously deferred to avoid forcing unplanned breaking upgrades. `.env` from earlier git history still needs key rotation at the providers if it was ever in scope of the repo.

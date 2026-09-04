@@ -9,11 +9,13 @@
 import { JwtService } from '@nestjs/jwt';
 import { ConfigService } from '@nestjs/config';
 import * as bcrypt from 'bcrypt';
-import { Role } from '@prisma/client';
+import { CourseStatus, ProductInterestType, Role } from '@prisma/client';
+import { AuthSessionRevocationReason } from '@prisma/client';
+import { randomInt, randomBytes } from 'crypto';
 import { PrismaService } from '../../prisma/prisma.service';
 import { NotificationsService } from '../notifications/notifications.service';
 import { SendOtpDto, VerifyOtpDto } from './dto/otp.dto';
-import { LoginDto } from './dto/login.dto';
+import { CompleteRegistrationDto } from './dto/complete-registration.dto';
 import { JwtPayload } from './strategies/jwt.strategy';
 
 export const OTP_TTL_MS = 5 * 60 * 1000;
@@ -33,6 +35,16 @@ export class AuthService {
 
   async sendOtp(dto: SendOtpDto) {
     const email = dto.email.toLowerCase().trim();
+    const previous = await this.prismaService.oTPSession.findFirst({
+      where: { email },
+      orderBy: { createdAt: 'desc' },
+    });
+    if (previous?.lockedUntil && previous.lockedUntil > new Date()) {
+      throw new HttpException('Please wait before requesting another OTP', HttpStatus.TOO_MANY_REQUESTS);
+    }
+    if (previous && Date.now() - previous.createdAt.getTime() < 60_000) {
+      throw new HttpException('Please wait before requesting another OTP', HttpStatus.TOO_MANY_REQUESTS);
+    }
     const otp = this.generateOtp();
     const otpHash = await bcrypt.hash(otp, 10);
 
@@ -45,10 +57,6 @@ export class AuthService {
         expiresAt: new Date(Date.now() + OTP_TTL_MS),
       },
     });
-
-    if (this.configService.get<string>('NODE_ENV') !== 'production') {
-      this.logger.log(`[DEV] OTP for ${email}: ${otp}`);
-    }
 
     this.notificationsService
       .sendOtpEmail(email, otp)
@@ -131,21 +139,62 @@ export class AuthService {
     };
   }
 
-  async adminLogin(dto: LoginDto) {
+  async completeRegistration(dto: CompleteRegistrationDto) {
     const email = dto.email.toLowerCase().trim();
+    const mobile = dto.mobile.replace(/[\s-]/g, '');
+    const session = await this.findValidSession(email);
+    await this.markAttemptOrLock(session, dto.otp);
+
+    if (dto.productType === ProductInterestType.COURSE) {
+      if (!dto.selectedCourseId || dto.selectedBundleId) throw new BadRequestException('Select one valid course');
+      const course = await this.prismaService.course.findFirst({ where: { id: dto.selectedCourseId, status: CourseStatus.PUBLISHED, deletedAt: null }, select: { id: true } });
+      if (!course) throw new BadRequestException('Selected course is unavailable');
+    } else {
+      if (!dto.selectedBundleId || dto.selectedCourseId) throw new BadRequestException('Select one valid bundle');
+      const bundle = await this.prismaService.courseBundle.findFirst({ where: { id: dto.selectedBundleId, status: CourseStatus.PUBLISHED, deletedAt: null }, select: { id: true } });
+      if (!bundle) throw new BadRequestException('Selected bundle is unavailable');
+    }
+
+    const customer = await this.prismaService.$transaction(async (tx) => {
+      const current = await tx.customer.findUnique({ where: { email } });
+      const saved = current
+        ? await tx.customer.update({ where: { id: current.id }, data: { name: dto.name.trim(), mobile, lastLoginAt: new Date(), deletedAt: null } })
+        : await tx.customer.create({ data: { name: dto.name.trim(), email, mobile, lastLoginAt: new Date() } });
+      await tx.customerRegistrationInterest.upsert({
+        where: { customerId: saved.id },
+        create: { customerId: saved.id, productType: dto.productType, selectedCourseId: dto.productType === ProductInterestType.COURSE ? dto.selectedCourseId : null, selectedBundleId: dto.productType === ProductInterestType.BUNDLE ? dto.selectedBundleId : null },
+        update: { productType: dto.productType, selectedCourseId: dto.productType === ProductInterestType.COURSE ? dto.selectedCourseId : null, selectedBundleId: dto.productType === ProductInterestType.BUNDLE ? dto.selectedBundleId : null },
+      });
+      return saved;
+    });
+    const tokens = await this.generateTokens(customer.id, customer.email, Role.CUSTOMER);
+    return {
+      customer: {
+        id: customer.id,
+        name: customer.name,
+        email: customer.email,
+        mobile: customer.mobile,
+        city: customer.city,
+        state: customer.state,
+        lastLoginAt: customer.lastLoginAt,
+        createdAt: customer.createdAt,
+      },
+      ...tokens,
+    };
+  }
+
+  async adminLoginWithOtp(dto: VerifyOtpDto) {
+    const email = dto.email.toLowerCase().trim();
+
+    const session = await this.findValidSession(email);
+    await this.markAttemptOrLock(session, dto.otp);
 
     const admin = await this.prismaService.admin.findUnique({
       where: { email },
     });
 
     if (!admin) {
-      throw new UnauthorizedException('Invalid email or password');
-    }
-
-    const isPasswordValid = await bcrypt.compare(dto.password, admin.passwordHash);
-
-    if (!isPasswordValid) {
-      throw new UnauthorizedException('Invalid email or password');
+      throw new UnauthorizedException('This email is not registered as an admin');
     }
 
     const tokens = await this.generateTokens(admin.id, admin.email, admin.role);
@@ -170,16 +219,42 @@ export class AuthService {
 
   async refresh(refreshToken: string) {
     try {
-      const payload = this.jwtService.verify<JwtPayload>(refreshToken, {
-        secret: this.configService.get<string>(
-          'JWT_REFRESH_SECRET',
-          'refresh-secret-key',
-        ),
+      const [sessionId, secret] = refreshToken.split('.');
+      if (!sessionId || !secret) throw new UnauthorizedException();
+
+      const session = await this.prismaService.authSession.findUnique({
+        where: { id: sessionId },
+      });
+      if (!session || session.revokedAt || session.expiresAt <= new Date() || session.absoluteExpiresAt <= new Date()) {
+        throw new UnauthorizedException();
+      }
+
+      const currentMatch = await bcrypt.compare(secret, session.refreshTokenHash);
+      if (!currentMatch) {
+        if (session.previousRefreshTokenHash && await bcrypt.compare(secret, session.previousRefreshTokenHash)) {
+          await this.revokeSession(session.id, AuthSessionRevocationReason.REFRESH_REUSE);
+        }
+        throw new UnauthorizedException();
+      }
+
+      const nextSecret = randomBytes(48).toString('base64url');
+      const nextExpiry = new Date(Math.min(
+        Date.now() + this.refreshTtlMs(),
+        session.absoluteExpiresAt.getTime(),
+      ));
+      await this.prismaService.authSession.update({
+        where: { id: session.id },
+        data: {
+          previousRefreshTokenHash: session.refreshTokenHash,
+          refreshTokenHash: await bcrypt.hash(nextSecret, 12),
+          expiresAt: nextExpiry,
+          lastUsedAt: new Date(),
+        },
       });
 
-      if (payload.role === Role.CUSTOMER) {
+      if (session.role === Role.CUSTOMER) {
         const customer = await this.prismaService.customer.findFirst({
-          where: { id: payload.sub, deletedAt: null },
+          where: { id: session.userId, deletedAt: null },
           select: { id: true, email: true },
         });
 
@@ -187,11 +262,11 @@ export class AuthService {
           throw new UnauthorizedException('Customer not found');
         }
 
-        return this.generateTokens(customer.id, customer.email, Role.CUSTOMER);
+        return this.issueTokens(customer.id, Role.CUSTOMER, session.id, nextSecret, nextExpiry);
       }
 
       const admin = await this.prismaService.admin.findUnique({
-        where: { id: payload.sub },
+        where: { id: session.userId },
         select: { id: true, email: true, role: true },
       });
 
@@ -199,13 +274,14 @@ export class AuthService {
         throw new UnauthorizedException('Admin not found');
       }
 
-      return this.generateTokens(admin.id, admin.email, admin.role);
+      return this.issueTokens(admin.id, admin.role, session.id, nextSecret, nextExpiry);
     } catch {
       throw new UnauthorizedException('Invalid or expired refresh token');
     }
   }
 
-  logout() {
+  async logout(sessionId?: string) {
+    if (sessionId) await this.revokeSession(sessionId, AuthSessionRevocationReason.LOGOUT);
     return { message: 'Logged out successfully' };
   }
 
@@ -264,33 +340,42 @@ export class AuthService {
     });
   }
 
-  private async generateTokens(adminId: string, email: string, role: Role) {
-    const payload: JwtPayload = { sub: adminId, email, role };
+  private async generateTokens(userId: string, _email: string, role: Role) {
+    await this.prismaService.authSession.updateMany({
+      where: { userId, role, revokedAt: null },
+      data: { revokedAt: new Date(), revocationReason: AuthSessionRevocationReason.NEW_LOGIN },
+    });
+    const secret = randomBytes(48).toString('base64url');
+    const absoluteExpiresAt = new Date(Date.now() + this.absoluteSessionTtlMs());
+    const expiresAt = new Date(Math.min(Date.now() + this.refreshTtlMs(), absoluteExpiresAt.getTime()));
+    const session = await this.prismaService.authSession.create({
+      data: { userId, role, refreshTokenHash: await bcrypt.hash(secret, 12), expiresAt, absoluteExpiresAt },
+    });
+    return this.issueTokens(userId, role, session.id, secret, expiresAt);
+  }
 
-    const [accessToken, refreshToken] = await Promise.all([
-      this.jwtService.signAsync(payload, {
-        secret: this.configService.get<string>('JWT_SECRET', 'super-secret-key'),
-        expiresIn: this.configService.get<string>('JWT_EXPIRES_IN', '15m'),
-      }),
-      this.jwtService.signAsync(payload, {
-        secret: this.configService.get<string>(
-          'JWT_REFRESH_SECRET',
-          'refresh-secret-key',
-        ),
-        expiresIn: this.configService.get<string>('JWT_REFRESH_EXPIRES_IN', '7d'),
-      }),
-    ]);
+  private async issueTokens(userId: string, role: Role, sessionId: string, secret: string, refreshExpiry: Date) {
+    const accessToken = await this.jwtService.signAsync({ sub: userId, sid: sessionId, role } satisfies JwtPayload, {
+      secret: this.configService.getOrThrow<string>('JWT_SECRET'),
+      expiresIn: this.configService.get<string>('JWT_EXPIRES_IN', '15m'),
+    });
+    return { accessToken, refreshToken: `${sessionId}.${secret}`, tokenType: 'Bearer', expiresIn: 900, refreshExpiresAt: refreshExpiry };
+  }
 
-    return {
-      accessToken,
-      refreshToken,
-      tokenType: 'Bearer',
-      expiresIn: 900,
-    };
+  private async revokeSession(id: string, reason: AuthSessionRevocationReason) {
+    await this.prismaService.authSession.updateMany({ where: { id, revokedAt: null }, data: { revokedAt: new Date(), revocationReason: reason } });
+  }
+
+  private refreshTtlMs() {
+    return 7 * 24 * 60 * 60 * 1000;
+  }
+
+  private absoluteSessionTtlMs() {
+    return 30 * 24 * 60 * 60 * 1000;
   }
 
   private generateOtp(): string {
-    return Math.floor(100000 + Math.random() * 900000).toString();
+    return randomInt(100000, 1000000).toString();
   }
 
   private displayNameFromEmail(email: string): string {

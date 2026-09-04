@@ -83,6 +83,8 @@ export interface RecordedVideo {
   duration: string | null;
   order: number;
   isFree: boolean;
+  isR2Backed?: boolean;
+  uploadStatus?: 'PENDING' | 'READY' | 'FAILED';
 }
 
 export interface Material {
@@ -132,14 +134,13 @@ export interface AdminUser {
 export interface AdminLoginResult {
   admin: AdminUser;
   accessToken: string;
-  refreshToken: string;
   tokenType: string;
   expiresIn: number;
 }
 
-export interface LoginInput {
+export interface AdminOtpLoginInput {
   email: string;
-  password: string;
+  otp: string;
 }
 
 export interface CourseListParams {
@@ -351,10 +352,13 @@ export interface AdminVideo {
   id: string;
   moduleName: string | null;
   title: string;
-  videoUrl: string;
+  /** Present only for legacy media; private R2 locations are never returned. */
+  videoUrl?: string;
   duration: string | null;
   order: number;
   isFree: boolean;
+  isR2Backed?: boolean;
+  uploadStatus?: 'PENDING' | 'READY' | 'FAILED';
 }
 
 export interface CreateVideoInput {
@@ -372,11 +376,14 @@ export interface AdminMaterial {
   id: string;
   courseId: string;
   title: string;
-  fileUrl: string;
+  /** Present only for legacy media; private R2 locations are never returned. */
+  fileUrl?: string;
   type: MaterialTypeType | null;
   fileSize: number | null;
   order: number;
   course: CourseRef;
+  isR2Backed?: boolean;
+  uploadStatus?: 'PENDING' | 'READY' | 'FAILED';
 }
 
 export interface CreateMaterialInput {
@@ -517,7 +524,6 @@ export interface CustomerProfile {
 export interface CustomerLoginResult {
   customer: CustomerProfile;
   accessToken: string;
-  refreshToken: string;
   tokenType: string;
   expiresIn: number;
 }
@@ -557,7 +563,6 @@ export interface ContinueWatchingItem {
     title: string;
     moduleName: string | null;
     duration: string | null;
-    videoUrl: string;
   };
   secondsWatched: number;
   lastWatchedAt: string;
@@ -632,10 +637,12 @@ export interface PortalMaterial {
   id: string;
   courseId: string;
   title: string;
-  fileUrl: string;
+  fileUrl?: string;
   type: MaterialTypeType | null;
   fileSize: number | null;
   order: number;
+  isR2Backed?: boolean;
+  uploadStatus?: 'PENDING' | 'READY' | 'FAILED';
 }
 
 export interface MaterialDownload {

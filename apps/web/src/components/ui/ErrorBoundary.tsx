@@ -21,8 +21,8 @@ export class ErrorBoundary extends Component<ErrorBoundaryProps, ErrorBoundarySt
     return { hasError: true, error };
   }
 
-  componentDidCatch(error: Error, errorInfo: ErrorInfo): void {
-    console.error('ErrorBoundary caught an error:', error, errorInfo);
+  componentDidCatch(_error: Error, _errorInfo: ErrorInfo): void {
+    // Production reporting is handled by the host error-monitoring integration.
   }
 
   render() {
@@ -43,7 +43,7 @@ export class ErrorBoundary extends Component<ErrorBoundaryProps, ErrorBoundarySt
             Something went wrong
           </h2>
           <p className="mt-2 max-w-md leading-7 text-slate-500">
-            {this.state.error?.message || 'An unexpected error occurred.'}
+            An unexpected error occurred. Please reload the page and try again.
           </p>
           <button
             type="button"

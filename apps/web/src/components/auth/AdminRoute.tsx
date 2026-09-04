@@ -15,7 +15,7 @@ export function AdminRoute({ children }: AdminRouteProps) {
   }
 
   if (!admin) {
-    return <Navigate to="/login" state={{ from: location }} replace />;
+    return <Navigate to="/admin-panel" state={{ from: location }} replace />;
   }
 
   return <>{children}</>;

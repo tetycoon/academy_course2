@@ -61,6 +61,16 @@ export class PaymentsService {
         throw new NotFoundException('Bundle not found or not published');
       }
 
+      const validItemCount = await this.prismaService.courseBundleItem.count({
+        where: {
+          bundleId: bundle.id,
+          course: { deletedAt: null, status: CourseStatus.PUBLISHED },
+        },
+      });
+      if (!validItemCount) {
+        throw new BadRequestException('This bundle is currently unavailable');
+      }
+
       bundleId = bundle.id;
       amount = bundle.offerPrice;
     } else {
@@ -102,9 +112,7 @@ export class PaymentsService {
       this.logger.error(
         `Failed to create Razorpay order: ${(error as Error).message}`,
       );
-      throw new BadRequestException(
-        `Could not create the order: ${(error as Error).message}`,
-      );
+      throw new BadRequestException('Could not create the order. Please try again.');
     }
 
     await this.prismaService.payment.create({
@@ -235,6 +243,7 @@ export class PaymentsService {
       this.logger.warn(
         'RAZORPAY_WEBHOOK_SECRET not configured — skipping webhook signature verification',
       );
+      throw new UnauthorizedException('Webhook verification is unavailable');
     } else if (
       !this.razorpayService.validateWebhookSignature(
         rawBody.toString(),
@@ -304,7 +313,7 @@ export class PaymentsService {
 
   async findAll(query: PaymentListQuery = {}) {
     const page = query.page && query.page > 0 ? query.page : 1;
-    const pageSize = query.pageSize && query.pageSize > 0 ? query.pageSize : 10;
+    const pageSize = Math.min(query.pageSize && query.pageSize > 0 ? query.pageSize : 10, 100);
     const skip = (page - 1) * pageSize;
 
     const where: Prisma.PaymentWhereInput = {};
@@ -515,7 +524,7 @@ export class PaymentsService {
       );
     } catch (error) {
       throw new BadRequestException(
-        `Refund failed at Razorpay: ${(error as Error).message}`,
+        'Refund could not be completed. Please try again later.',
       );
     }
 
@@ -753,7 +762,10 @@ export class PaymentsService {
     }
 
     const items = await tx.courseBundleItem.findMany({
-      where: { bundleId: payment.bundleId, course: { deletedAt: null } },
+      where: {
+        bundleId: payment.bundleId,
+        course: { deletedAt: null, status: CourseStatus.PUBLISHED },
+      },
       orderBy: { order: 'asc' },
     });
 
@@ -876,10 +888,10 @@ export class PaymentsService {
   private buildSignature(orderId: string, paymentId: string): string {
     const secret = this.razorpayService.isTestMode()
       ? TEST_KEY_SECRET
-      : this.configService.get<string>(
-          'RAZORPAY_KEY_SECRET',
-          'dev-razorpay-secret',
-        );
+      : this.configService.get<string>('RAZORPAY_KEY_SECRET');
+    if (!secret) {
+      throw new UnauthorizedException('Payment verification is unavailable');
+    }
 
     return createHmac('sha256', secret)
       .update(`${orderId}|${paymentId}`)

@@ -2,8 +2,11 @@ import { create } from 'zustand';
 import type { CustomerProfile } from '@/types';
 import {
   CUSTOMER_ACCESS_TOKEN_KEY,
-  CUSTOMER_REFRESH_TOKEN_KEY,
+  AUTH_SESSION_EXPIRED_EVENT,
+  clearAccessToken,
+  setAccessToken,
 } from '@/lib/axios';
+import { customerHttpPost } from '@/lib/customer-axios';
 
 const CUSTOMER_SESSION_KEY = 'antony_customer_session';
 
@@ -13,20 +16,18 @@ interface CustomerState {
   setSession: (
     customer: CustomerProfile,
     accessToken: string,
-    refreshToken: string,
   ) => void;
   setCustomer: (customer: CustomerProfile) => void;
   clearSession: () => void;
-  hydrate: () => void;
+  hydrate: () => Promise<void>;
 }
 
 export const useCustomerStore = create<CustomerState>((set) => ({
   customer: null,
   isHydrated: false,
-  setSession: (customer, accessToken, refreshToken) => {
+  setSession: (customer, accessToken) => {
     localStorage.setItem(CUSTOMER_SESSION_KEY, JSON.stringify(customer));
-    localStorage.setItem(CUSTOMER_ACCESS_TOKEN_KEY, accessToken);
-    localStorage.setItem(CUSTOMER_REFRESH_TOKEN_KEY, refreshToken);
+    setAccessToken(CUSTOMER_ACCESS_TOKEN_KEY, accessToken);
     set({ customer, isHydrated: true });
   },
   setCustomer: (customer) => {
@@ -35,32 +36,41 @@ export const useCustomerStore = create<CustomerState>((set) => ({
   },
   clearSession: () => {
     localStorage.removeItem(CUSTOMER_SESSION_KEY);
-    localStorage.removeItem(CUSTOMER_ACCESS_TOKEN_KEY);
-    localStorage.removeItem(CUSTOMER_REFRESH_TOKEN_KEY);
+    clearAccessToken(CUSTOMER_ACCESS_TOKEN_KEY);
     set({ customer: null, isHydrated: true });
   },
-  hydrate: () => {
+  hydrate: async () => {
     const stored = localStorage.getItem(CUSTOMER_SESSION_KEY);
-    const token = localStorage.getItem(CUSTOMER_ACCESS_TOKEN_KEY);
-    if (stored && token) {
+    localStorage.removeItem(CUSTOMER_ACCESS_TOKEN_KEY);
+    if (stored) {
       try {
         const customer = JSON.parse(stored) as CustomerProfile;
         if (customer?.id && customer?.email) {
+          const { accessToken } = await customerHttpPost<{ accessToken: string }>('/auth/refresh');
+          setAccessToken(CUSTOMER_ACCESS_TOKEN_KEY, accessToken);
           set({ customer, isHydrated: true });
           return;
         }
       } catch {
-        // corrupt storage, fall through to cleanup
+        // The stored profile is corrupt or its HTTP-only refresh session expired.
       }
     }
     localStorage.removeItem(CUSTOMER_SESSION_KEY);
-    localStorage.removeItem(CUSTOMER_ACCESS_TOKEN_KEY);
-    localStorage.removeItem(CUSTOMER_REFRESH_TOKEN_KEY);
+    clearAccessToken(CUSTOMER_ACCESS_TOKEN_KEY);
     set({ customer: null, isHydrated: true });
   },
 }));
 
+if (typeof window !== 'undefined') {
+  window.addEventListener(AUTH_SESSION_EXPIRED_EVENT, (event) => {
+    const { accessKey } = (event as CustomEvent<{ accessKey?: string }>).detail ?? {};
+    if (accessKey === CUSTOMER_ACCESS_TOKEN_KEY) {
+      useCustomerStore.getState().clearSession();
+    }
+  });
+}
+
 export const isCustomerAuthenticated = (): boolean => {
   const { customer } = useCustomerStore.getState();
-  return !!customer && !!localStorage.getItem(CUSTOMER_ACCESS_TOKEN_KEY);
+  return !!customer;
 };

@@ -69,7 +69,7 @@ export default function Bundles() {
         <div className="pointer-events-none absolute -right-24 -top-24 h-72 w-72 rounded-full bg-brand-200/25 blur-3xl" />
         <div className="pointer-events-none absolute -bottom-32 left-1/4 h-72 w-72 rounded-full bg-violet-200/20 blur-3xl" />
 
-        <div className="container-page relative py-14 sm:py-16">
+        <div className="container-page relative py-10 sm:py-12">
           <Reveal className="max-w-2xl">
             <span className="eyebrow">
               <Icon name="sparkles" size={14} />
@@ -86,9 +86,9 @@ export default function Bundles() {
         </div>
       </section>
 
-      <div className="bg-aurora pb-20">
+      <div className="bg-aurora pb-12 sm:pb-16">
         <div className="container-page">
-          <div className="relative mt-0 sm:-mt-6">
+          <div className="relative sm:-mt-5">
             <div className="relative">
               <label htmlFor="bundle-search" className="sr-only">
                 Search bundles
@@ -109,7 +109,7 @@ export default function Bundles() {
             </div>
           </div>
 
-          <div className="mt-8">
+          <div className="mt-6">
             <p className="text-sm text-slate-500" aria-live="polite">
               {bundles.isLoading ? (
                 'Loading bundles…'
@@ -129,7 +129,7 @@ export default function Bundles() {
           </div>
 
           {bundles.isLoading && (
-            <div className="mt-6 grid gap-6 sm:grid-cols-2 lg:grid-cols-3">
+            <div className="mt-5 grid gap-5 sm:grid-cols-2 lg:grid-cols-3">
               {Array.from({ length: 3 }).map((_, index) => (
                 <CourseCardSkeleton key={index} />
               ))}
@@ -137,7 +137,7 @@ export default function Bundles() {
           )}
 
           {bundles.isError && (
-            <div className="mt-6 rounded-panel border border-red-200 bg-red-50 p-8 text-center">
+            <div className="mt-5 rounded-panel border border-red-200 bg-red-50 p-8 text-center">
               <p className="font-medium text-red-700">
                 Failed to load bundles. Please try again later.
               </p>
@@ -145,7 +145,7 @@ export default function Bundles() {
           )}
 
           {!bundles.isLoading && !bundles.isError && items.length === 0 && (
-            <div className="mt-6 rounded-surface border border-slate-200/70 bg-white p-14 text-center shadow-soft">
+            <div className="mt-5 rounded-surface border border-slate-200/70 bg-white p-10 text-center shadow-soft sm:p-12">
               <span className="mx-auto flex h-14 w-14 items-center justify-center rounded-panel bg-slate-50 text-slate-400">
                 <Icon name="layers" size={26} />
               </span>
@@ -157,7 +157,7 @@ export default function Bundles() {
           )}
 
           {!bundles.isLoading && items.length > 0 && (
-            <div className="mt-6 grid gap-6 [perspective:1200px] sm:grid-cols-2 lg:grid-cols-3">
+            <div className="mt-5 grid gap-5 [perspective:1200px] sm:grid-cols-2 lg:grid-cols-3">
               <AnimatePresence mode="popLayout" initial={false}>
                 {items.map((bundle, index) => (
                   <motion.div
@@ -181,7 +181,7 @@ export default function Bundles() {
           )}
 
           {pageCount > 1 && (
-            <nav aria-label="Pagination" className="mt-12 flex items-center justify-center gap-2">
+            <nav aria-label="Pagination" className="mt-8 flex items-center justify-center gap-2">
               <button
                 type="button"
                 onClick={() => goToPage(Math.max(1, page - 1))}

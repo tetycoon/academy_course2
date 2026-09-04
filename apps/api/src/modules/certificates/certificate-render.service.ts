@@ -51,7 +51,7 @@ export class CertificateRenderService {
     this.template = Handlebars.compile(source);
     this.browserPath = this.resolveBrowserPath();
     this.assetDataUris = {
-      medallionImg: this.readAssetAsDataUri('medallion.png'),
+      sealImg: this.readAssetAsDataUri('seal.png'),
       logoImg: this.readAssetAsDataUri('logo.png'),
       signatureImg: this.readAssetAsDataUri('signature.png'),
     };

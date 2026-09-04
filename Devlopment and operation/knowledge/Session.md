@@ -1,6 +1,42 @@
 # Session Log
 
-> **Latest update — 26 August 2026:** Session 21 fixed a real hero-scroll performance bug (video-scrub + WebGL render loops never paused off-screen), replaced the login page's 3D visual panel with a static gradient showcase on request, rebuilt the shared `OtpInput` with a full premium animation set modeled on a user-supplied reference video (motion only, no colors/branding copied), and fixed a real bug that surfaced from that work — the student portal login navigated away before the new OTP success animation could render. No live browser was available this session either (Chrome extension never connected despite repeated attempts); everything is typecheck/lint/build-verified only.
+> **Latest update — 02 September 2026:** Session 24 was a security-hardening pass. Admin login gained brute-force protection (5 failed password attempts → 15-minute account lock, backed by new `Admin.failedAttempts`/`lockedUntil` columns + migration). The production API Dockerfile now runs as a non-root user (`appuser`). The shared config removed insecure fallback defaults for `JWT_SECRET`/`DATABASE_URL`/`REDIS_URL` (fail fast) and aligned `JWT_EXPIRES_IN` to `15m`. A dead `logger.warn` after an unconditional `throw` in the Razorpay webhook handler was fixed. `.gitignore` now covers `.env.development`, and the tracked dev env file is a placeholder template (no real secrets). Documented the new Security Guidelines in `AGENTS.md`. Admin-lockout tests added; full API suite 272/272 passes; API build, web build, and lint all green. Inherited high + moderate `pnpm audit` findings (Puppeteer, Nest/Bull majors) consciously deferred.
+
+---
+
+## Session 24 — 02 September 2026 (Security hardening: admin lockout, non-root containers, config hardening)
+
+### Context
+A focused hardening pass prompted by the standing security audit. It did not touch features or UI — it closed several HIGH/CRITICAL recommendations: brute-force protection on admin login, non-root production containers, removing insecure secret fallbacks, and secret-management hygiene (untracked env files, placeholder templates).
+
+### 1. Admin login brute-force protection (HIGH)
+`adminLogin` in `apps/api/src/modules/auth/auth.service.ts` now:
+- Rejects with `429 Too Many Requests` when `admin.lockedUntil` is in the future.
+- On a wrong password, increments `failedAttempts` and, at `ADMIN_MAX_LOGIN_ATTEMPTS` (5), sets `lockedUntil` = now + `ADMIN_LOCK_MS` (15 min). Tracks the consecutive counter on the `Admin` row each failed attempt.
+- On a successful login, resets `failedAttempts` to 0 and clears `lockedUntil`.
+
+Schema: added `failedAttempts Int @default(0)` and `lockedUntil DateTime?` to the `Admin` model; new migration `20260902030000_add_admin_lockout`; regenerated the Prisma client. Constants exported from `auth.service.ts`. Four new unit tests cover the increment, the lock trigger, the locked-429, and the valid-login reset.
+
+### 2. Non-root production container (HIGH)
+`infrastructure/docker/api.Dockerfile` previously ran `node dist/main.js` as **root**. Now it creates `appuser`/`appgroup`, `chown -R appuser:appgroup /app`, and sets `USER appuser` before `CMD` — preserving the `USER` directive pattern required for production.
+
+### 3. Config hardening (HIGH)
+`packages/config/src/index.ts` dropped insecure fallback defaults: `JWT_SECRET`, `DATABASE_URL`, and `REDIS_URL` are now left `undefined` (fail fast) instead of falling back to placeholder strings, and `jwtExpiresIn`'s default was aligned from `7d` to `15m`. Verified no source imports `@antony/config`, so there is zero blast radius.
+
+### 4. Webhook dead-code fix (MEDIUM)
+In `payments.service.ts` `handleWebhook`, the `logger.warn("...not configured — skipping...")` after an unconditional `throw UnauthorizedException` was unreachable. Moved the warn before the throw so the diagnostic actually emits.
+
+### 5. Secret-management hygiene (MEDIUM)
+`.gitignore` now covers `.env.development` (it was tracked). The tracked `.env.development` is now a placeholder template — real values live in ignored local files. Confirmed via `git ls-files` that `.env`, `.env.local` etc. are untracked.
+
+### 6. Documentation (LOW)
+Added a **Security Guidelines** section to `AGENTS.md`: secrets management, brute-force constants, non-root containers, payment webhook HMAC verification, and config/rules.
+
+### Verified
+Full API test suite 272/272 (17 suites) including the 4 new admin-lockout tests; `nest build` green; web production build green; `eslint` exit 0. Prisma generate clean.
+
+### Not verified / deferred
+No live browser or API interaction this session (pure hardening pass). The inherited `pnpm audit` findings stay open and deferred: 1 high (Puppeteer's archive helper, no patched release) and 4 moderate (coordinated Nest/Bull major upgrades). Older `.env` values should be rotated at the providers if they ever touched git history.
 
 ---
 
@@ -914,3 +950,29 @@ Initial project architecture, HLD creation, module documentation, phase planning
 2. Update Prisma schema to match new HLD models (Customer, Batch, Session, RecordedVideo, Material, etc.)
 3. Rebuild NestJS modules to match new module structure
 4. Begin Phase 3 — Admin panel layout and course management UI
+# Session 23 â€” 02 September 2026 (Registration interest + bundle safety + modal input focus)
+
+### Completed
+
+| Area | Result | Verification |
+|------|--------|--------------|
+| Registration architecture | Added `CustomerRegistrationInterest`, a one-per-customer current interest record with `COURSE`/`BUNDLE` discriminator and nullable corresponding product relation. It is independent of Payment and Enrollment. | Prisma schema validation and client generation passed. Migration created: `20260901143000_add_customer_registration_interest`. |
+| Home entry flow | Added `HomeRegistrationModal`: unauthenticated new-session visitors see it on Home; it collects name, email, Indian mobile, and real published course/bundle data. Maybe Later and successful registration suppress repeat interruption for the current browser session. | Web typecheck/build passed; browser QA not run. |
+| OTP and continuation | `POST /api/auth/registration/complete` uses the existing email OTP, creates/updates a customer, upserts interest, and returns a customer session. Register stays on Home; Register & Continue routes to existing course or bundle checkout. | API build; Auth tests passed. |
+| Bundle checkout integrity | Public bundle item output and pre-order validation require published, non-deleted courses. A bundle with no valid course cannot create a Razorpay order. | Payment and bundle unit suites passed. |
+| Modal input reliability | Fixed shared modal focus lifecycle. The focus effect no longer reruns when an inline `onClose` callback changes during text state updates, so it no longer steals focus after one keypress. | Web typecheck and lint passed; browser interaction QA pending. |
+
+### Verification
+
+- `pnpm prisma validate` and `pnpm prisma generate` passed.
+- API build, web TypeScript check, web lint, and API lint passed.
+- Auth service tests: 17 passed; payment and bundle service tests: 35 passed.
+
+### Pending
+
+1. Apply the Prisma migration to each target database. The repository currently ignores `prisma/migrations/`, so explicitly include this migration in source control.
+2. Run browser QA for registration typing, OTP, both registration outcomes, checkout continuation, and admin modal forms.
+
+> **Latest update — 03 September 2026:** Session 25 recovered the local development stack and fixed two admin-content reliability issues. Docker development services (PostgreSQL, Redis, and MailHog) were restarted and pending Prisma migrations deployed, restoring API endpoints that had returned 500 while dependencies were offline. The web API client now serializes refresh-token requests: because refresh tokens rotate on use, concurrent 401 retries previously reused an old token and revoked the active session. An expired session now clears the matching Zustand admin/customer store rather than leaving a signed-in-looking page that cannot save. The recorded-video edit form now omits the immutable `courseId` and an empty `videoUrl`, preserving private/R2-backed videos instead of failing URL validation. Live login and the affected video PATCH route returned 200; production web build passed with a 4 GB Node heap. Existing invalid browser sessions must log in once after this change.
+
+---

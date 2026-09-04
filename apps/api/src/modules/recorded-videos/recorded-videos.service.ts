@@ -9,6 +9,13 @@ import { EnrollmentAccessService } from '../../common/services/enrollment-access
 import { CreateRecordedVideoDto } from './dto/create-recorded-video.dto';
 import { UpdateRecordedVideoDto } from './dto/update-recorded-video.dto';
 import { SaveWatchProgressDto } from './dto/save-watch-progress.dto';
+import { ConfigService } from '@nestjs/config';
+import { createHmac, timingSafeEqual } from 'crypto';
+import { basename, join } from 'path';
+import { R2StorageService } from '../storage/r2-storage.service';
+import { InitiateR2UploadDto } from './dto/initiate-r2-upload.dto';
+import { EnrollmentsService } from '../enrollments/enrollments.service';
+import { EnrollmentStatus } from '@prisma/client';
 
 @Injectable()
 export class RecordedVideosService {
@@ -17,6 +24,9 @@ export class RecordedVideosService {
   constructor(
     private prismaService: PrismaService,
     private enrollmentAccessService: EnrollmentAccessService,
+    private configService: ConfigService,
+    private r2StorageService: R2StorageService,
+    private enrollmentsService: EnrollmentsService,
   ) {}
 
   async create(dto: CreateRecordedVideoDto) {
@@ -41,7 +51,7 @@ export class RecordedVideosService {
     });
 
     this.logger.log(`Recorded video created: ${video.title}`);
-    return video;
+    return this.toSafeVideo(video, true);
   }
 
   async findByCourse(courseId: string) {
@@ -58,7 +68,25 @@ export class RecordedVideosService {
       orderBy: [{ order: 'asc' }, { createdAt: 'asc' }],
     });
 
-    return videos;
+    // Public catalog data intentionally excludes every media location and key.
+    return videos.map((video) => this.toSafeVideo(video));
+  }
+
+  async findForAdminCourse(courseId: string) {
+    const course = await this.prismaService.course.findUnique({
+      where: { id: courseId },
+    });
+
+    if (!course || course.deletedAt) {
+      throw new NotFoundException('Course not found');
+    }
+
+    const videos = await this.prismaService.recordedVideo.findMany({
+      where: { courseId },
+      orderBy: [{ order: 'asc' }, { createdAt: 'asc' }],
+    });
+
+    return videos.map((video) => this.toSafeVideo(video, true));
   }
 
   async findForCustomer(courseId: string, customerId: string) {
@@ -81,7 +109,8 @@ export class RecordedVideosService {
       const progress = progressByVideo.get(video.id);
 
       return {
-        ...video,
+        ...this.toSafeVideo(video),
+        videoUrl: video.r2ObjectKey ? '' : this.mediaUrl(video, customerId),
         watchProgress: progress
           ? {
               secondsWatched: progress.secondsWatched,
@@ -132,23 +161,76 @@ export class RecordedVideosService {
       );
     }
 
+    // secondsWatched tracks the furthest point ever reached, not the last
+    // pause position. Rewinding to re-watch a section legitimately reports a
+    // lower position; persisting it as-is would drag the anti-cheat ceiling
+    // down with it and reject a later save back at (or past) the real
+    // furthest point — including the final "reached the end" completion save.
+    const persistedSecondsWatched = Math.max(previousPosition, dto.secondsWatched);
+
     const watchProgress = await this.prismaService.watchProgress.upsert({
       where: { customerId_videoId: { customerId, videoId } },
       update: {
-        secondsWatched: dto.secondsWatched,
+        secondsWatched: persistedSecondsWatched,
         completed: dto.completed && isAtVideoEnd ? true : undefined,
       },
       create: {
         customerId,
         videoId,
-        secondsWatched: dto.secondsWatched,
+        secondsWatched: persistedSecondsWatched,
         completed: dto.completed === true && isAtVideoEnd,
       },
     });
 
     this.logger.log(`Watch progress saved: customer=${customerId} video=${videoId}`);
 
+    if (watchProgress.completed) {
+      // The slow parts (certificate PDF render, email/WhatsApp dispatch) are
+      // already backgrounded inside EnrollmentsService.complete() itself, so
+      // this stays fast; still guarded so a failure never fails this save.
+      try {
+        await this.tryAutoCompleteCourse(customerId, video.courseId);
+      } catch (error) {
+        this.logger.warn(
+          `Auto-complete check failed for customer=${customerId} course=${video.courseId}: ${(error as Error).message}`,
+        );
+      }
+    }
+
     return watchProgress;
+  }
+
+  /**
+   * Finishing the last uncompleted video in a course should complete the
+   * enrollment and issue the certificate automatically — the student
+   * shouldn't need an admin to manually flip a switch for that to happen.
+   */
+  private async tryAutoCompleteCourse(customerId: string, courseId: string) {
+    const enrollment = await this.prismaService.enrollment.findFirst({
+      where: { customerId, courseId, status: EnrollmentStatus.ACTIVE },
+      select: { id: true },
+    });
+    if (!enrollment) return;
+
+    const videos = await this.prismaService.recordedVideo.findMany({
+      where: { courseId },
+      select: { id: true },
+    });
+    if (videos.length === 0) return;
+
+    const completedCount = await this.prismaService.watchProgress.count({
+      where: {
+        customerId,
+        videoId: { in: videos.map((v) => v.id) },
+        completed: true,
+      },
+    });
+    if (completedCount < videos.length) return;
+
+    await this.enrollmentsService.complete(enrollment.id);
+    this.logger.log(
+      `Course auto-completed after final video: customer=${customerId} course=${courseId}`,
+    );
   }
 
   async getContinueWatching(customerId: string) {
@@ -162,6 +244,8 @@ export class RecordedVideosService {
             moduleName: true,
             duration: true,
             videoUrl: true,
+            r2ObjectKey: true,
+            uploadStatus: true,
             course: {
               select: {
                 id: true,
@@ -189,7 +273,6 @@ export class RecordedVideosService {
         title: string;
         moduleName: string | null;
         duration: string | null;
-        videoUrl: string;
       };
       secondsWatched: number;
       lastWatchedAt: Date;
@@ -197,6 +280,19 @@ export class RecordedVideosService {
 
     for (const row of rows) {
       if (seenCourses.has(row.video.course.id)) {
+        continue;
+      }
+
+      // Watch-progress rows can outlive a cancelled enrollment. Re-authorize
+      // before returning any media location and silently omit inaccessible
+      // courses so this endpoint cannot reveal revoked course content.
+      try {
+        await this.enrollmentAccessService.assertEnrolled(customerId, row.video.course.id);
+      } catch {
+        continue;
+      }
+
+      if (row.video.uploadStatus !== 'READY') {
         continue;
       }
 
@@ -209,7 +305,6 @@ export class RecordedVideosService {
           title: row.video.title,
           moduleName: row.video.moduleName,
           duration: row.video.duration,
-          videoUrl: row.video.videoUrl,
         },
         secondsWatched: row.secondsWatched,
         lastWatchedAt: row.lastWatchedAt,
@@ -258,7 +353,15 @@ export class RecordedVideosService {
         : null;
     }
 
-    return { ...video, watchProgress };
+    return {
+      ...this.toSafeVideo(video, isAdmin),
+      videoUrl: video.r2ObjectKey
+        ? undefined
+        : isAdmin
+          ? video.videoUrl
+          : this.mediaUrl(video, customerId),
+      watchProgress,
+    };
   }
 
   async update(id: string, dto: UpdateRecordedVideoDto) {
@@ -277,13 +380,29 @@ export class RecordedVideosService {
     });
 
     this.logger.log(`Recorded video updated: ${updated.title}`);
-    return updated;
+    return this.toSafeVideo(updated, true);
   }
 
   async remove(id: string) {
-    await this.ensureExists(id);
-
-    await this.prismaService.recordedVideo.delete({ where: { id } });
+    const video = await this.ensureExists(id);
+    if (video.r2ObjectKey) {
+      try {
+        await this.r2StorageService.remove(video.r2ObjectKey);
+      } catch {
+        throw new BadRequestException('Private media deletion failed');
+      }
+    }
+    try {
+      await this.prismaService.recordedVideo.delete({ where: { id } });
+    } catch {
+      if (video.r2ObjectKey) {
+        await this.prismaService.recordedVideo.update({
+          where: { id },
+          data: { uploadStatus: 'FAILED' },
+        }).catch(() => undefined);
+      }
+      throw new BadRequestException('Recorded video deletion could not be completed');
+    }
 
     this.logger.log(`Recorded video deleted: ${id}`);
     return { message: 'Recorded video deleted successfully' };
@@ -299,5 +418,121 @@ export class RecordedVideosService {
     }
 
     return video;
+  }
+
+  async playback(id: string, customerId: string) {
+    const video = await this.prismaService.recordedVideo.findUnique({ where: { id } });
+    if (!video || video.uploadStatus !== 'READY') throw new NotFoundException('Recorded video not found');
+    await this.enrollmentAccessService.assertEnrolled(customerId, video.courseId);
+    if (video.r2ObjectKey) return { url: await this.r2StorageService.signedDownload(video.r2ObjectKey), expiresIn: 300 };
+    return { url: this.mediaUrl(video, customerId), expiresIn: 300 };
+  }
+
+  async initiateR2Upload(dto: InitiateR2UploadDto) {
+    if (!['video/mp4', 'video/webm', 'video/quicktime'].includes(dto.mimeType) || !/\.(mp4|webm|mov)$/i.test(dto.filename)) throw new BadRequestException('Unsupported video file');
+    const course = await this.prismaService.course.findFirst({ where: { id: dto.courseId, deletedAt: null } });
+    if (!course) throw new NotFoundException('Course not found');
+    const key = this.r2StorageService.createVideoKey(dto.courseId, dto.filename.slice(dto.filename.lastIndexOf('.')));
+    const uploadUrl = await this.r2StorageService.signedUpload(key, dto.mimeType, dto.fileSize);
+    const video = await this.prismaService.recordedVideo.create({ data: { courseId: dto.courseId, title: dto.title, moduleName: dto.moduleName, duration: dto.duration, order: dto.order ?? 0, isFree: dto.isFree ?? false, videoUrl: '', r2ObjectKey: key, uploadStatus: 'PENDING', uploadMimeType: dto.mimeType, fileSize: dto.fileSize } });
+    return { videoId: video.id, uploadUrl, expiresIn: 300 };
+  }
+  async completeR2Upload(id: string) {
+    const video = await this.prismaService.recordedVideo.findUnique({ where: { id } });
+    if (!video?.r2ObjectKey) throw new NotFoundException('Upload not found');
+    if (video.uploadStatus === 'READY') return { id: video.id, status: 'READY' };
+    try {
+      const object = await this.r2StorageService.head(video.r2ObjectKey);
+      const actualContentType = object.ContentType?.split(';', 1)[0]?.toLowerCase();
+      if (object.ContentLength !== video.fileSize || actualContentType !== video.uploadMimeType?.toLowerCase()) {
+        throw new Error('Object metadata mismatch');
+      }
+      const prefix = await this.r2StorageService.readPrefix(video.r2ObjectKey, 16);
+      if (!this.isExpectedVideoSignature(prefix, video.uploadMimeType)) {
+        throw new Error('Object signature mismatch');
+      }
+    } catch {
+      await this.prismaService.recordedVideo.update({ where: { id }, data: { uploadStatus: 'FAILED' } });
+      throw new BadRequestException('Upload verification failed');
+    }
+    const updated = await this.prismaService.recordedVideo.update({ where: { id }, data: { uploadStatus: 'READY' } });
+    return { id: updated.id, status: updated.uploadStatus };
+  }
+
+  async retryR2Upload(id: string) {
+    const video = await this.prismaService.recordedVideo.findUnique({ where: { id } });
+    if (!video?.r2ObjectKey || !video.uploadMimeType || !video.fileSize) {
+      throw new NotFoundException('Upload not found');
+    }
+    if (video.uploadStatus === 'READY') {
+      return { videoId: video.id, status: 'READY' as const };
+    }
+    const uploadUrl = await this.r2StorageService.signedUpload(
+      video.r2ObjectKey,
+      video.uploadMimeType,
+      video.fileSize,
+    );
+    await this.prismaService.recordedVideo.update({
+      where: { id },
+      data: { uploadStatus: 'PENDING' },
+    });
+    return { videoId: video.id, uploadUrl, expiresIn: 300 };
+  }
+
+  async localStreamPath(videoId: string, token: string): Promise<string> {
+    const [tokenVideoId, customerId, expiryText, signature] = token.split('.');
+    const expiry = Number(expiryText);
+    if (!tokenVideoId || tokenVideoId !== videoId || !customerId || !Number.isFinite(expiry) || expiry < Date.now() || !signature) {
+      throw new NotFoundException('Video not found');
+    }
+    const expected = this.signStreamToken(tokenVideoId, customerId, expiry);
+    const provided = Buffer.from(signature);
+    const expectedBuffer = Buffer.from(expected);
+    if (provided.length !== expectedBuffer.length || !timingSafeEqual(provided, expectedBuffer)) {
+      throw new NotFoundException('Video not found');
+    }
+    const video = await this.prismaService.recordedVideo.findUnique({ where: { id: videoId } });
+    if (!video || !this.isLocalUpload(video.videoUrl)) throw new NotFoundException('Video not found');
+    await this.enrollmentAccessService.assertEnrolled(customerId, video.courseId);
+    return join(process.cwd(), 'uploads', 'videos', basename(video.videoUrl));
+  }
+
+  private mediaUrl(video: { id: string; videoUrl: string }, customerId: string) {
+    if (!this.isLocalUpload(video.videoUrl)) return video.videoUrl;
+    const expiry = Date.now() + 5 * 60 * 1000;
+    const token = `${video.id}.${customerId}.${expiry}.${this.signStreamToken(video.id, customerId, expiry)}`;
+    return `/api/recorded-videos/${video.id}/stream?token=${encodeURIComponent(token)}`;
+  }
+
+  private isLocalUpload(url: string) {
+    return /^\/uploads\/videos\/[A-Za-z0-9._-]+$/.test(url);
+  }
+
+  private signStreamToken(videoId: string, customerId: string, expiry: number) {
+    return createHmac('sha256', this.configService.getOrThrow<string>('JWT_SECRET'))
+      .update(`${videoId}.${customerId}.${expiry}`)
+      .digest('base64url');
+  }
+
+  private isExpectedVideoSignature(prefix: Buffer, mimeType: string | null) {
+    if (mimeType === 'video/webm') {
+      return prefix.subarray(0, 4).equals(Buffer.from([0x1a, 0x45, 0xdf, 0xa3]));
+    }
+    // ISO base media files (MP4 and MOV) contain the `ftyp` box at byte four.
+    return prefix.length >= 8 && prefix.subarray(4, 8).toString('ascii') === 'ftyp';
+  }
+
+  private toSafeVideo<
+    T extends { r2ObjectKey: string | null; videoUrl: string },
+  >(
+    video: T,
+    includeLegacyUrl = false,
+  ): Omit<T, 'r2ObjectKey' | 'videoUrl'> & { videoUrl?: string; isR2Backed: boolean } {
+    const { r2ObjectKey, videoUrl, ...safeVideo } = video;
+    return {
+      ...safeVideo,
+      ...(includeLegacyUrl && !r2ObjectKey ? { videoUrl } : {}),
+      isR2Backed: Boolean(r2ObjectKey),
+    } as Omit<T, 'r2ObjectKey' | 'videoUrl'> & { videoUrl?: string; isR2Backed: boolean };
   }
 }

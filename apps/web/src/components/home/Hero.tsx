@@ -1,311 +1,330 @@
-import { useEffect, useRef, useState, type MutableRefObject } from 'react';
-import { motion, useMotionValueEvent, useScroll, useSpring, useTransform, type MotionValue } from 'framer-motion';
-import { Scene3D } from '@/components/three/Scene3D';
-import { HeroStaticVisual } from '@/components/three/StaticVisuals';
-import { BrainAnchor } from '@/components/three/BrainAnchor';
-import { MAX_IMPLEMENTED_PROGRESS } from '@/components/three/hero-transformation';
-import { LazyHeroScene } from '@/scenes/lazy-scenes';
+import { motion, useScroll, useTransform, type Variants } from 'framer-motion';
+import { useRef } from 'react';
 import { MagneticButton } from '@/components/motion/MagneticButton';
 import { CountUp } from '@/components/motion/CountUp';
-import { Icon } from '@/components/ui/Icon';
+import { Icon, type IconName } from '@/components/ui/Icon';
 import { useReducedMotion } from '@/hooks/use-reduced-motion';
 import { useDeviceCapabilities } from '@/hooks/use-device-capabilities';
+import heroBrainVideo from '@/assets/videos/hero-brain-scroll.mp4';
+import heroBrainPoster from '@/assets/images/hero-brain-scroll-poster.jpg';
 
-const TRUST_POINTS: Array<{ icon: 'video' | 'academic' | 'award'; label: string }> = [
+const TRUST_POINTS: Array<{ icon: IconName; label: string }> = [
   { icon: 'video', label: 'Live & recorded' },
   { icon: 'academic', label: 'Expert mentors' },
   { icon: 'award', label: 'Verified certificate' },
 ];
 
-function HeroCopy({
-  reducedMotion,
-  style,
-}: {
-  reducedMotion: boolean;
-  style?: { y: MotionValue<number>; opacity: MotionValue<number> };
-}) {
+const STATS: Array<{ icon: IconName; value: number; suffix: string; label: string }> = [
+  { icon: 'users', value: 4000, suffix: '+', label: 'Active learners' },
+  { icon: 'book', value: 50, suffix: '+', label: 'Expert courses' },
+  { icon: 'award', value: 98, suffix: '%', label: 'Success rate' },
+];
+
+const containerVariants: Variants = {
+  hidden: { opacity: 0 },
+  visible: {
+    opacity: 1,
+    transition: { staggerChildren: 0.12, delayChildren: 0.15 },
+  },
+};
+
+const itemVariants: Variants = {
+  hidden: { opacity: 0, y: 28 },
+  visible: {
+    opacity: 1,
+    y: 0,
+    transition: { duration: 0.65, ease: [0.16, 1, 0.3, 1] as const },
+  },
+};
+
+/** Decorative star field — cheap CSS, no canvas. */
+function StarField() {
+  const stars = Array.from({ length: 60 }, (_, i) => ({
+    id: i,
+    left: (i * 37 + 11) % 100,
+    top: (i * 53 + 7) % 100,
+    size: (i % 3) + 1,
+    delay: (i % 10) / 10,
+    duration: 2 + (i % 5),
+  }));
+
   return (
-    <motion.div
-      initial={reducedMotion ? false : { opacity: 0, y: 28 }}
-      animate={{ opacity: 1, y: 0 }}
-      transition={{ duration: reducedMotion ? 0 : 0.7, ease: [0.16, 1, 0.3, 1] }}
-      style={reducedMotion ? undefined : style}
-      className="relative z-10 max-w-2xl text-center lg:text-left"
-    >
-      <span className="eyebrow border-white/25 bg-white/10 text-white backdrop-blur">
-        <span className="relative flex h-2 w-2">
-          <span className="absolute inline-flex h-full w-full animate-pulse-ring rounded-full bg-cyan-400" />
-          <span className="relative inline-flex h-2 w-2 rounded-full bg-cyan-400" />
-        </span>
-        Premium learning, built for progress
-      </span>
-
-      <h1
-        id="hero-heading"
-        className="mt-6 text-[2.6rem] font-extrabold leading-[1.05] tracking-[-0.04em] text-white sm:text-5xl lg:text-6xl"
-      >
-        Learn without limits.
-        <span className="mt-1 block bg-[length:200%_200%] bg-gradient-to-r from-brand-400 via-violet-400 to-cyan-300 bg-clip-text text-transparent animate-gradient-pan">
-          Build what&apos;s next.
-        </span>
-      </h1>
-
-      <p className="mt-6 max-w-xl text-base leading-8 text-slate-200 sm:text-lg">
-        Expert-led online courses, live batches and verified certificates — everything you need
-        to turn ambition into in-demand skills.
-      </p>
-
-      <div className="mt-9 flex flex-col items-center gap-3 sm:flex-row lg:justify-start">
-        <MagneticButton to="/courses" className="btn-primary w-full px-7 py-3.5 sm:w-auto">
-          Explore Courses
-          <Icon name="arrow-right" size={16} />
-        </MagneticButton>
-        <a href="#categories" className="btn-secondary w-full px-7 py-3.5 sm:w-auto">
-          Explore Topics
-        </a>
-      </div>
-
-      {/* Light-weight trust row — supports the CTA without competing
-          with the brain for visual weight. */}
-      <div className="mt-8 flex flex-wrap items-center justify-center gap-x-6 gap-y-2 border-t border-white/20 pt-6 lg:justify-start">
-        {TRUST_POINTS.map((point, index) => (
-          <motion.span
-            key={point.label}
-            initial={reducedMotion ? false : { opacity: 0, x: -10 }}
-            animate={{ opacity: 1, x: 0 }}
-            transition={{
-              duration: reducedMotion ? 0 : 0.4,
-              delay: reducedMotion ? 0 : 0.35 + index * 0.08,
-              ease: [0.16, 1, 0.3, 1],
-            }}
-            className="inline-flex items-center gap-1.5 text-xs font-medium text-slate-200"
-          >
-            <Icon name={point.icon} size={14} className="text-cyan-300" />
-            {point.label}
-          </motion.span>
-        ))}
-      </div>
-    </motion.div>
-  );
-}
-
-function HeroVideoBackground({
-  reducedMotion,
-  gradeOpacity,
-  cameraStyle,
-  sceneProgress,
-  scrubbingEnabled,
-  active,
-}: {
-  reducedMotion: boolean;
-  gradeOpacity: MotionValue<number>;
-  cameraStyle?: { scale: MotionValue<number>; x: MotionValue<number>; y: MotionValue<number> };
-  sceneProgress: MutableRefObject<number>;
-  scrubbingEnabled: boolean;
-  /** False once the hero has scrolled well out of view — pauses the video
-   *  seek loop and the WebGL render loop instead of letting them burn CPU/GPU
-   *  cycles (and steal frame budget from the rest of the page) forever. */
-  active: boolean;
-}) {
-  return (
-    <>
-      {/* The brain: a scroll-scrubbed video filling the entire hero, with a
-          transparent WebGL layer of cybernetic detail on top. Both live inside
-          the SAME camera-choreography wrapper, so scale/position "camera" moves
-          apply identically to both — though note the video has its own
-          independent camera motion, so the WebGL layer's anchor points are no
-          longer guaranteed to land on the brain the way they did against the
-          old static, boxed image. */}
-      <motion.div
-        style={reducedMotion || !cameraStyle ? undefined : cameraStyle}
-        className="absolute inset-0 h-full w-full overflow-hidden"
-      >
-        <BrainAnchor
-          gradeOpacity={gradeOpacity}
-          sceneProgress={sceneProgress}
-          scrubbingEnabled={scrubbingEnabled && active}
+    <div className="pointer-events-none absolute inset-0" aria-hidden="true">
+      {stars.map((star) => (
+        <motion.span
+          key={star.id}
+          className="absolute rounded-full bg-white"
+          style={{
+            left: `${star.left}%`,
+            top: `${star.top}%`,
+            width: star.size,
+            height: star.size,
+            opacity: 0.2,
+          }}
+          animate={{ opacity: [0.15, 0.8, 0.15] }}
+          transition={{
+            duration: star.duration,
+            delay: star.delay,
+            repeat: Infinity,
+            ease: 'easeInOut',
+          }}
         />
-        <div className="absolute inset-0">
-          <Scene3D className="h-full w-full" fallback={<HeroStaticVisual />}>
-            <LazyHeroScene progressRef={sceneProgress} active={active} />
-          </Scene3D>
-        </div>
-      </motion.div>
-
-      {/* Cinematic vignette — keeps the copy legible against whatever the video
-          is doing underneath without flattening it into a heavy dark panel. */}
-      <div className="pointer-events-none absolute inset-0 z-[1] bg-[radial-gradient(ellipse_65%_55%_at_38%_45%,rgba(2,6,23,0.62),transparent_72%)]" />
-
-      <div className="surface-glass pointer-events-none absolute bottom-8 left-8 z-[2] hidden rounded-panel px-4 py-3 lg:block">
-        <p className="text-[10px] font-semibold uppercase tracking-[0.16em] text-slate-400">
-          Learners growing with us
-        </p>
-        <p className="mt-0.5 text-lg font-bold text-slate-900">
-          <CountUp value={4000} suffix="+" duration={1400} />
-        </p>
-      </div>
-
-      <div className="surface-glass pointer-events-none absolute bottom-8 right-8 z-[2] hidden rounded-panel px-4 py-3 lg:block">
-        <p className="text-[10px] font-semibold uppercase tracking-[0.16em] text-slate-400">
-          Powered by AI-driven learning
-        </p>
-        <p className="mt-0.5 text-sm font-semibold text-slate-800">Every course, one network</p>
-      </div>
-    </>
+      ))}
+    </div>
   );
 }
 
-/**
- * Home hero — the primary cinematic 3D scroll experience: a long pinned
- * section (not just a normal-height one) so the existing five-state brain
- * transformation (`hero-transformation.ts`) plays out across a genuinely
- * cinematic scroll distance instead of racing by in one viewport. The state
- * math itself is untouched — only the scroll distance it's read across
- * changed, which is what makes the journey feel continuous rather than five
- * quick cuts.
- *
- * The brain video is now a full-bleed background rather than a boxed side
- * panel — the copy overlays directly on top of it, with a radial vignette
- * for legibility, so this is a real full-viewport cinematic hero rather than
- * a light page with a video widget on the right.
- *
- * Reduced motion and low device tier both skip the pinned/scrubbed version
- * entirely (the same choice already made for the WhyUs and course-discovery
- * scroll sections) — a short, normal-flow Hero with the static brain
- * fallback instead, so nobody scrolls through 400+vh of nothing changing.
- */
+/** Faint aurora sheets drifting behind the copy. */
+function AuroraBackground() {
+  return (
+    <div className="absolute inset-0 overflow-hidden" aria-hidden="true">
+      <motion.div
+        className="absolute -left-1/4 top-1/2 h-[38rem] w-[38rem] -translate-y-1/2 rounded-full bg-[radial-gradient(circle_at_center,rgba(37,99,235,0.22),transparent_65%)] blur-2xl"
+        animate={{ x: [0, 60, 0], scale: [1, 1.15, 1] }}
+        transition={{ duration: 12, repeat: Infinity, ease: 'easeInOut' }}
+      />
+      <motion.div
+        className="absolute -right-1/4 bottom-1/4 h-[34rem] w-[34rem] rounded-full bg-[radial-gradient(circle_at_center,rgba(6,182,212,0.18),transparent_65%)] blur-2xl"
+        animate={{ x: [0, -50, 0], scale: [1.1, 1, 1.1] }}
+        transition={{ duration: 14, repeat: Infinity, ease: 'easeInOut' }}
+      />
+      <motion.div
+        className="absolute left-1/2 top-0 h-80 w-[40rem] -translate-x-1/2 rounded-full bg-[radial-gradient(ellipse_at_center,rgba(139,92,246,0.14),transparent_70%)] blur-2xl"
+        animate={{ y: [0, 40, 0], opacity: [0.6, 1, 0.6] }}
+        transition={{ duration: 10, repeat: Infinity, ease: 'easeInOut' }}
+      />
+    </div>
+  );
+}
+
 export function Hero() {
   const reducedMotion = useReducedMotion();
-  const { tier, isMobile } = useDeviceCapabilities();
-  const containerRef = useRef<HTMLElement>(null);
+  const { isMobile } = useDeviceCapabilities();
+  const sectionRef = useRef<HTMLElement>(null);
 
-  /* The hero's video-scrub loop and WebGL render loop otherwise run forever
-     once mounted — there was no visibility gating anywhere in this codebase,
-     so both kept consuming CPU/GPU on every single frame long after the
-     section scrolled out of view, stealing frame budget from scrolling
-     everywhere else on the page. A generous rootMargin keeps both loops warm
-     for a while before/after the section is actually on-screen, so pausing
-     and resuming is never visible as a pop. */
-  const [isInView, setIsInView] = useState(true);
-  useEffect(() => {
-    const node = containerRef.current;
-    if (!node || typeof IntersectionObserver === 'undefined') return;
-    const observer = new IntersectionObserver(([entry]) => setIsInView(entry.isIntersecting), {
-      rootMargin: '600px 0px 600px 0px',
-    });
-    observer.observe(node);
-    return () => observer.disconnect();
-  }, []);
-
-  /* Scroll progress is mirrored into a ref so the scene can read it every frame
-     without triggering a React render on each scroll event. Clamped to
-     MAX_IMPLEMENTED_PROGRESS so scrolling further never reveals a state that
-     hasn't been built and reviewed yet. */
-  const sceneProgress = useRef(0);
-  const { scrollYProgress: rawScrollYProgress } = useScroll({
-    target: containerRef,
-    offset: ['start start', 'end end'],
+  /* Gentle content parallax on scroll — subtle and smooth, far lighter than
+     the old pinned 3D journey. */
+  const { scrollYProgress } = useScroll({
+    target: sectionRef,
+    offset: ['start start', 'end start'],
   });
-  /* A little spring smoothing on the raw scroll value — the same technique
-     `Scroll3D` already uses elsewhere on this site — so every consumer below
-     (camera choreography, content fade, the video/WebGL progress ref) eases
-     rather than snaps on each wheel/trackpad tick, instead of each one
-     needing its own smoothing. */
-  const scrollYProgress = useSpring(rawScrollYProgress, {
-    stiffness: 210,
-    damping: 38,
-    mass: 0.3,
-    restDelta: 0.001,
-  });
-  useMotionValueEvent(scrollYProgress, 'change', (value) => {
-    sceneProgress.current = reducedMotion ? 0 : Math.min(Math.max(value, 0), MAX_IMPLEMENTED_PROGRESS);
-  });
-
-  /* The brain video's cool colour-grade tracks the same progress as the
-     cybernetic layer, so the two stay in lockstep without a second scroll listener. */
-  const gradeOpacity = useTransform(scrollYProgress, [0, 0.7, 1], [0, 0.28, 0.4]);
-
-  /* Camera choreography (spec section 7): a shared scale/x/y "dolly" applied
-     to the SAME wrapper that contains both the brain video and the WebGL
-     canvas, so the two layers move in lockstep and anchor alignment never
-     drifts. Amplitude is halved on mobile — small screens both amplify motion
-     sickness and have less room for lateral movement to read as intentional. */
-  const cameraAmplitude = isMobile ? 0.5 : 1;
-  const cameraScale = useTransform(
-    scrollYProgress,
-    [0, 0.2, 0.4, 0.6, 0.8, 0.9, 1],
-    [0.95, 1, 1, 1 + 0.03 * cameraAmplitude, 1 + 0.07 * cameraAmplitude, 1 + 0.09 * cameraAmplitude, 1 + 0.1 * cameraAmplitude],
-  );
-  const cameraX = useTransform(scrollYProgress, [0, 0.4, 0.6, 1], [0, 0, -14 * cameraAmplitude, 0]);
-  const cameraY = useTransform(scrollYProgress, [0, 0.6, 0.8, 1], [0, 0, -10 * cameraAmplitude, -18 * cameraAmplitude]);
-  const cameraStyle = { scale: cameraScale, x: cameraX, y: cameraY };
-
-  /* Hero content participation (spec section 17): fully visible early, recedes
-     while the brain becomes dominant mid-journey, re-emphasises toward the
-     close for the final-CTA moment, then exits right as the section releases.
-     Never reaches 0 mid-journey and pointer-events stay on throughout, so the
-     CTA/nav remain reachable at every scroll position (spec section 29). */
-  const contentOpacity = useTransform(scrollYProgress, [0, 0.2, 0.5, 0.8, 0.92, 1], [1, 1, 0.18, 0.18, 0.92, 0]);
-  const contentY = useTransform(scrollYProgress, [0, 0.2, 0.5, 0.8, 1], [0, 0, -22, -22, 10]);
-  const contentStyle = { y: contentY, opacity: contentOpacity };
-
-  // "Scroll to explore" cue fades out early — the pinned range is long, so it
-  // shouldn't linger for a large fraction of it.
-  const cueOpacity = useTransform(scrollYProgress, [0, 0.05], [1, 0]);
-
-  const useShortHero = reducedMotion || tier === 'low';
-
-  if (useShortHero) {
-    return (
-      <section
-        ref={containerRef}
-        className="relative isolate overflow-hidden bg-slate-950"
-        aria-labelledby="hero-heading"
-      >
-        <HeroVideoBackground
-          reducedMotion={reducedMotion}
-          gradeOpacity={gradeOpacity}
-          sceneProgress={sceneProgress}
-          scrubbingEnabled={false}
-          active={isInView}
-        />
-
-        <div className="container-page relative z-10 flex min-h-[42rem] items-center py-16 sm:py-20 lg:py-24">
-          <HeroCopy reducedMotion={reducedMotion} />
-        </div>
-      </section>
-    );
-  }
+  const contentY = useTransform(scrollYProgress, [0, 1], [0, 80]);
+  const contentOpacity = useTransform(scrollYProgress, [0, 0.6], [1, 0.25]);
 
   return (
     <section
-      ref={containerRef}
-      className="relative h-[560vh] w-full sm:h-[680vh] lg:h-[820vh]"
+      ref={sectionRef}
+      className="relative isolate flex min-h-screen items-center overflow-hidden bg-slate-950"
       aria-labelledby="hero-heading"
     >
-      <div className="sticky top-0 isolate h-screen w-full overflow-hidden bg-slate-950">
-        <HeroVideoBackground
-          reducedMotion={false}
-          gradeOpacity={gradeOpacity}
-          cameraStyle={cameraStyle}
-          sceneProgress={sceneProgress}
-          scrubbingEnabled
-          active={isInView}
-        />
-
-        <div className="container-page relative z-10 flex h-full items-center">
-          <HeroCopy reducedMotion={false} style={contentStyle} />
+      {/* ----- Background: brain video softly blended under a dark grade ----- */}
+      {!reducedMotion && !isMobile && (
+        <div className="absolute inset-0 opacity-30 md:opacity-40" aria-hidden="true">
+          <video
+            src={heroBrainVideo}
+            poster={heroBrainPoster}
+            muted
+            playsInline
+            loop
+            autoPlay
+            preload="auto"
+            className="h-full w-full scale-110 object-cover"
+          />
+          <div className="absolute inset-0 bg-gradient-to-t from-slate-950 via-slate-950/60 to-slate-950/80" />
         </div>
+      )}
 
-        {/* ---------------- Scroll cue ---------------- */}
+      <StarField />
+      <AuroraBackground />
+
+      {/* Faint blueprint grid */}
+      <div className="absolute inset-0 bg-[linear-gradient(rgba(255,255,255,0.025)_1px,transparent_1px),linear-gradient(90deg,rgba(255,255,255,0.025)_1px,transparent_1px)] bg-[size:44px_44px] [mask-image:radial-gradient(ellipse_70%_60%_at_50%_50%,black,transparent_75%)]" />
+
+      <motion.div
+        style={reducedMotion ? undefined : { y: contentY, opacity: contentOpacity }}
+        className="container-page relative z-10 w-full py-20 sm:py-24"
+      >
         <motion.div
-          style={{ opacity: cueOpacity }}
-          className="pointer-events-none absolute inset-x-0 bottom-6 z-10 hidden flex-col items-center gap-1.5 text-white/70 lg:flex"
+          variants={containerVariants}
+          initial="hidden"
+          animate="visible"
+          className="mx-auto grid max-w-6xl items-center gap-12 lg:grid-cols-[1.15fr_1fr] lg:gap-16"
         >
-          <span className="text-[10px] font-semibold uppercase tracking-[0.2em]">Scroll to explore</span>
-          <Icon name="chevron-down" size={18} className="animate-bounce" />
+          {/* ---------------- Copy column ---------------- */}
+          <motion.div variants={containerVariants} className="text-center lg:text-left">
+            <motion.span
+              variants={itemVariants}
+              className="inline-flex items-center gap-2 rounded-full border border-white/15 bg-white/[0.06] px-4 py-1.5 text-xs font-medium tracking-wide text-white/90 backdrop-blur-md"
+            >
+              <span className="relative flex h-1.5 w-1.5">
+                <span className="absolute inline-flex h-full w-full animate-ping rounded-full bg-cyan-300 opacity-75" />
+                <span className="relative inline-flex h-1.5 w-1.5 rounded-full bg-cyan-300" />
+              </span>
+              Tech Tycoon Academy
+            </motion.span>
+
+            <motion.h1
+              variants={itemVariants}
+              id="hero-heading"
+              className="mt-6 text-4xl font-extrabold leading-[1.04] tracking-[-0.03em] text-white sm:text-5xl xl:text-6xl"
+            >
+              Learn without limits,
+              <span className="mt-1 block bg-gradient-to-r from-brand-400 via-violet-300 to-cyan-200 bg-clip-text text-transparent">
+                build what&apos;s next.
+              </span>
+            </motion.h1>
+
+            <motion.p
+              variants={itemVariants}
+              className="mx-auto mt-6 max-w-xl text-base leading-relaxed text-slate-300 sm:text-lg lg:mx-0"
+            >
+              Expert-led courses, live batches and verified certificates — everything you need to
+              turn ambition into in-demand skills that matter.
+            </motion.p>
+
+            <motion.div
+              variants={itemVariants}
+              className="mt-9 flex flex-col items-center gap-4 sm:flex-row lg:justify-start"
+            >
+              <MagneticButton to="/courses" className="btn-primary px-8 py-4 text-base">
+                Explore Courses
+                <Icon name="arrow-right" size={18} />
+              </MagneticButton>
+              <a href="#categories" className="btn-secondary px-8 py-4 text-base">
+                Explore Topics
+              </a>
+            </motion.div>
+
+            <motion.div
+              variants={itemVariants}
+              className="mt-10 flex flex-wrap items-center justify-center gap-x-7 gap-y-3 lg:justify-start"
+            >
+              {TRUST_POINTS.map((point) => (
+                <span
+                  key={point.label}
+                  className="inline-flex items-center gap-2 text-sm text-slate-300/90"
+                >
+                  <span className="flex h-6 w-6 items-center justify-center rounded-full bg-white/5 ring-1 ring-white/10">
+                    <Icon name={point.icon} size={13} className="text-cyan-300" />
+                  </span>
+                  {point.label}
+                </span>
+              ))}
+            </motion.div>
+          </motion.div>
+
+          {/* ---------------- Visual column: elegant mosaic panel ---------------- */}
+          <motion.div
+            variants={itemVariants}
+            className="relative hidden lg:block"
+            aria-hidden="true"
+          >
+            <motion.div
+              animate={reducedMotion ? undefined : {
+                y: [0, -12, 0],
+                rotate: [-1.5, -1, -1.5],
+              }}
+              transition={{ duration: 9, repeat: Infinity, ease: 'easeInOut' }}
+              className="card-glass flex flex-col gap-4 rounded-[1.4rem] p-6 shadow-depth"
+            >
+              <div className="flex items-center gap-3">
+                <div className="flex h-11 w-11 items-center justify-center rounded-xl bg-gradient-to-br from-brand-500 to-cyan-500 text-white shadow-[0_8px_20px_rgba(37,99,235,0.35)]">
+                  <Icon name="sparkles" size={20} />
+                </div>
+                <div>
+                  <p className="text-sm font-semibold text-slate-900">AI-powered learning</p>
+                  <p className="text-xs text-slate-500">Personalized path, every day</p>
+                </div>
+              </div>
+              <div className="h-2 w-full rounded-full bg-slate-100">
+                <motion.div
+                  className="h-2 rounded-full bg-gradient-to-r from-brand-500 via-violet-500 to-cyan-400"
+                  initial={{ width: '0%' }}
+                  animate={{ width: '78%' }}
+                  transition={{ delay: 1, duration: 1.4, ease: 'easeOut' }}
+                />
+              </div>
+              <div className="flex items-center justify-between text-xs text-slate-500">
+                <span>Course progress</span>
+                <span className="font-semibold text-slate-800">78%</span>
+              </div>
+            </motion.div>
+
+            <motion.div
+              animate={reducedMotion ? undefined : { y: [0, 14, 0], rotate: [1.5, 1, 1.5] }}
+              transition={{ duration: 10, repeat: Infinity, ease: 'easeInOut', delay: 0.6 }}
+              className="card-glass absolute -left-10 top-6 flex items-center gap-3 rounded-2xl px-5 py-4 shadow-depth"
+            >
+              <div className="flex h-10 w-10 items-center justify-center rounded-full bg-cyan-500/15 text-cyan-600">
+                <Icon name="check-circle" size={20} />
+              </div>
+              <div>
+                <p className="text-lg font-bold leading-none text-slate-900">
+                  <CountUp value={4000} suffix="+" duration={1400} />
+                </p>
+                <p className="mt-1 text-xs text-slate-500">Learners growing with us</p>
+              </div>
+            </motion.div>
+
+            <motion.div
+              animate={reducedMotion ? undefined : { y: [0, -10, 0], rotate: [-1, -0.5, -1] }}
+              transition={{ duration: 11, repeat: Infinity, ease: 'easeInOut', delay: 1 }}
+              className="card-glass absolute -right-6 bottom-4 flex items-center gap-3 rounded-2xl px-5 py-4 shadow-depth"
+            >
+              <div className="flex h-10 w-10 items-center justify-center rounded-full bg-violet-500/15 text-violet-600">
+                <Icon name="award" size={20} />
+              </div>
+              <div>
+                <p className="text-sm font-bold leading-none text-slate-900">Verified certificates</p>
+                <p className="mt-1 text-xs text-slate-500">Recognized industry-wide</p>
+              </div>
+            </motion.div>
+
+            {/* Centerline accent */}
+            <div className="absolute left-1/2 top-1/2 h-40 w-40 -translate-x-1/2 -translate-y-1/2 rounded-full bg-gradient-to-br from-brand-500/20 to-cyan-500/20 blur-2xl" />
+          </motion.div>
         </motion.div>
-      </div>
+
+        {/* ---------------- Unified stats bar ---------------- */}
+        <motion.dl
+          variants={containerVariants}
+          initial="hidden"
+          animate="visible"
+          className="mx-auto mt-16 grid max-w-4xl grid-cols-3 gap-4 border-t border-white/10 pt-8 sm:gap-8"
+        >
+          {STATS.map((stat) => (
+            <motion.div key={stat.label} variants={itemVariants} className="text-center">
+              <dt className="flex items-center justify-center gap-2 text-xs font-medium uppercase tracking-wider text-slate-400 sm:hidden">
+                <Icon name={stat.icon} size={13} className="text-cyan-300" />
+              </dt>
+              <dd className="text-2xl font-bold text-white sm:text-3xl">
+                <CountUp value={stat.value} suffix={stat.suffix} duration={1500} />
+              </dd>
+              <dd className="mt-1 hidden text-xs text-slate-400 sm:flex sm:items-center sm:justify-center sm:gap-1.5">
+                <Icon name={stat.icon} size={13} className="text-cyan-300" />
+                {stat.label}
+              </dd>
+              <dd className="mt-1 text-xs text-slate-400 sm:hidden">{stat.label}</dd>
+            </motion.div>
+          ))}
+        </motion.dl>
+      </motion.div>
+
+      {/* ---------------- Scroll indicator ---------------- */}
+      <motion.div
+        initial={{ opacity: 0 }}
+        animate={{ opacity: 1 }}
+        transition={{ delay: 1.8, duration: 0.6 }}
+        className="absolute bottom-6 left-1/2 z-10 -translate-x-1/2 flex flex-col items-center gap-1.5 text-white/40"
+      >
+        <span className="text-[10px] font-medium uppercase tracking-[0.25em]">Scroll</span>
+        <motion.div
+          animate={{ y: [0, 6, 0] }}
+          transition={{ duration: 1.6, repeat: Infinity, ease: 'easeInOut' }}
+        >
+          <Icon name="chevron-down" size={16} />
+        </motion.div>
+      </motion.div>
     </section>
   );
 }

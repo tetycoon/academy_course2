@@ -7,6 +7,7 @@ import {
 } from '@nestjs/common';
 import { ConfigService } from '@nestjs/config';
 import { CertificateStatus, EnrollmentStatus, Prisma } from '@prisma/client';
+import { randomBytes } from 'crypto';
 import { PrismaService } from '../../prisma/prisma.service';
 import { NotificationsService } from '../notifications/notifications.service';
 import { GenerateCertificateDto } from './dto/generate-certificate.dto';
@@ -25,10 +26,6 @@ export type CertificateListQuery = {
   search?: string;
   courseId?: string;
 };
-
-type CertificateWithRelations = Awaited<
-  ReturnType<CertificatesService['findOne']>
->;
 
 interface CertificateRenderInput {
   customer: { name: string };
@@ -119,7 +116,7 @@ export class CertificatesService {
 
   async findAll(query: CertificateListQuery = {}, customerId?: string) {
     const page = query.page && query.page > 0 ? query.page : 1;
-    const pageSize = query.pageSize && query.pageSize > 0 ? query.pageSize : 10;
+    const pageSize = Math.min(query.pageSize && query.pageSize > 0 ? query.pageSize : 10, 100);
     const skip = (page - 1) * pageSize;
 
     const where: Prisma.CertificateWhereInput = {};
@@ -197,7 +194,6 @@ export class CertificatesService {
       issuedAt: certificate.issuedAt,
       customerName: certificate.customer.name,
       courseTitle: certificate.course.title,
-      certificateUrl: certificate.certificateUrl,
     };
   }
 
@@ -448,13 +444,7 @@ export class CertificatesService {
   }
 
   private generateCertificateId(): string {
-    const segments = [
-      Math.random().toString(36).toUpperCase().slice(2, 6),
-      Math.random().toString(36).toUpperCase().slice(2, 6),
-      Math.random().toString(36).toUpperCase().slice(2, 6),
-    ];
-
-    return `CERT-${segments.join('-')}`;
+    return `CERT-${randomBytes(12).toString('hex').toUpperCase()}`;
   }
 
   private async ensureExists(id: string) {

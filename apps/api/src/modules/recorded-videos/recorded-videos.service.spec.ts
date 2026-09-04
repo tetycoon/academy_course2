@@ -3,10 +3,14 @@ import { NotFoundException } from '@nestjs/common';
 import { RecordedVideosService } from './recorded-videos.service';
 import { PrismaService } from '../../prisma/prisma.service';
 import { EnrollmentAccessService } from '../../common/services/enrollment-access.service';
+import { EnrollmentsService } from '../enrollments/enrollments.service';
+import { ConfigService } from '@nestjs/config';
+import { R2StorageService } from '../storage/r2-storage.service';
 
 const mockPrismaService = {
   course: {
     findUnique: jest.fn(),
+    findFirst: jest.fn(),
   },
   recordedVideo: {
     findMany: jest.fn(),
@@ -19,11 +23,28 @@ const mockPrismaService = {
     findMany: jest.fn(),
     findUnique: jest.fn(),
     upsert: jest.fn(),
+    count: jest.fn(),
+  },
+  enrollment: {
+    findFirst: jest.fn(),
   },
 };
 
 const mockEnrollmentAccessService = {
   assertEnrolled: jest.fn(() => Promise.resolve({ id: 'enrollment-1' })),
+};
+
+const mockEnrollmentsService = {
+  complete: jest.fn(() => Promise.resolve()),
+};
+
+const mockR2StorageService = {
+  createVideoKey: jest.fn(() => 'courses/course-1/videos/random.mp4'),
+  signedUpload: jest.fn(() => Promise.resolve('https://signed-upload.example')),
+  signedDownload: jest.fn(() => Promise.resolve('https://signed-download.example')),
+  head: jest.fn(),
+  readPrefix: jest.fn(),
+  remove: jest.fn(() => Promise.resolve()),
 };
 
 const mockVideo = {
@@ -35,12 +56,15 @@ const mockVideo = {
   duration: '00:45:00',
   order: 1,
   isFree: false,
+  r2ObjectKey: null,
+  uploadStatus: 'READY',
 };
 
 describe('RecordedVideosService', () => {
   let service: RecordedVideosService;
   let prisma: typeof mockPrismaService;
   let access: typeof mockEnrollmentAccessService;
+  let enrollments: typeof mockEnrollmentsService;
 
   beforeEach(async () => {
     jest.clearAllMocks();
@@ -53,6 +77,9 @@ describe('RecordedVideosService', () => {
           provide: EnrollmentAccessService,
           useValue: mockEnrollmentAccessService,
         },
+        { provide: ConfigService, useValue: { getOrThrow: jest.fn(() => 'test-secret') } },
+        { provide: R2StorageService, useValue: mockR2StorageService },
+        { provide: EnrollmentsService, useValue: mockEnrollmentsService },
       ],
     }).compile();
 
@@ -63,6 +90,9 @@ describe('RecordedVideosService', () => {
     access = module.get<EnrollmentAccessService>(
       EnrollmentAccessService,
     ) as unknown as typeof mockEnrollmentAccessService;
+    enrollments = module.get<EnrollmentsService>(
+      EnrollmentsService,
+    ) as unknown as typeof mockEnrollmentsService;
   });
 
   it('should be defined', () => {
@@ -262,6 +292,119 @@ describe('RecordedVideosService', () => {
       ).rejects.toThrow(NotFoundException);
       expect(prisma.watchProgress.upsert).not.toHaveBeenCalled();
     });
+
+    it('should not let rewinding to re-watch a section lower the stored furthest-watched position', async () => {
+      // Customer had reached 330s, rewound to re-check something, and paused at 300s.
+      prisma.recordedVideo.findUnique.mockResolvedValue(mockVideo);
+      prisma.watchProgress.findUnique.mockResolvedValue({
+        customerId: 'customer-1', videoId: 'video-1', secondsWatched: 330, completed: false,
+      });
+      prisma.watchProgress.upsert.mockResolvedValue({
+        customerId: 'customer-1', videoId: 'video-1', secondsWatched: 330, completed: false,
+      });
+
+      await service.saveProgress('customer-1', 'video-1', { secondsWatched: 300 });
+
+      expect(prisma.watchProgress.upsert).toHaveBeenCalledWith(
+        expect.objectContaining({
+          update: expect.objectContaining({ secondsWatched: 330 }),
+          create: expect.objectContaining({ secondsWatched: 330 }),
+        }),
+      );
+    });
+
+    it('should allow seeking back to an already-reached point right after a rewind, without the earlier regression rejecting it', async () => {
+      prisma.recordedVideo.findUnique.mockResolvedValue(mockVideo);
+
+      // 1) Customer already reached 330s, then rewound to re-check something
+      //    and paused at 300s. Assert the persisted ceiling stays at 330s —
+      //    this is what the fix guarantees (a buggy implementation would
+      //    persist 300s here instead).
+      prisma.watchProgress.findUnique.mockResolvedValueOnce({
+        customerId: 'customer-1', videoId: 'video-1', secondsWatched: 330, completed: false,
+      });
+      prisma.watchProgress.upsert.mockImplementationOnce(async ({ update }) => ({
+        customerId: 'customer-1', videoId: 'video-1', secondsWatched: update.secondsWatched, completed: false,
+      }));
+      await service.saveProgress('customer-1', 'video-1', { secondsWatched: 300 });
+      const persistedAfterRewind = prisma.watchProgress.upsert.mock.calls[0][0].update.secondsWatched;
+      expect(persistedAfterRewind).toBe(330);
+
+      // 2) Customer seeks straight back to the 330s they'd already reached —
+      //    a 30s jump from their 300s pause, which exceeds the 20s anti-cheat
+      //    window if (and only if) the earlier save had regressed to 300s.
+      prisma.watchProgress.findUnique.mockResolvedValueOnce({
+        customerId: 'customer-1', videoId: 'video-1', secondsWatched: persistedAfterRewind, completed: false,
+      });
+      prisma.watchProgress.upsert.mockResolvedValueOnce({
+        customerId: 'customer-1', videoId: 'video-1', secondsWatched: 330, completed: false,
+      });
+
+      await expect(
+        service.saveProgress('customer-1', 'video-1', { secondsWatched: 330 }),
+      ).resolves.toEqual(expect.objectContaining({ secondsWatched: 330 }));
+    });
+
+    it('should auto-complete the enrollment when the last video of a course finishes', async () => {
+      prisma.recordedVideo.findUnique.mockResolvedValue(mockVideo);
+      prisma.watchProgress.findUnique.mockResolvedValue({
+        customerId: 'customer-1', videoId: 'video-1', secondsWatched: 2695, completed: false,
+      });
+      prisma.watchProgress.upsert.mockResolvedValue({
+        customerId: 'customer-1', videoId: 'video-1', secondsWatched: 2700, completed: true,
+      });
+      prisma.enrollment.findFirst.mockResolvedValue({ id: 'enrollment-1' });
+      prisma.recordedVideo.findMany.mockResolvedValue([{ id: 'video-1' }, { id: 'video-2' }]);
+      prisma.watchProgress.count.mockResolvedValue(2); // both videos now completed
+
+      await service.saveProgress('customer-1', 'video-1', {
+        secondsWatched: 2700,
+        completed: true,
+        durationSeconds: 2700,
+      });
+
+      expect(enrollments.complete).toHaveBeenCalledWith('enrollment-1');
+    });
+
+    it('should not auto-complete while other videos in the course are still unfinished', async () => {
+      prisma.recordedVideo.findUnique.mockResolvedValue(mockVideo);
+      prisma.watchProgress.findUnique.mockResolvedValue({
+        customerId: 'customer-1', videoId: 'video-1', secondsWatched: 2695, completed: false,
+      });
+      prisma.watchProgress.upsert.mockResolvedValue({
+        customerId: 'customer-1', videoId: 'video-1', secondsWatched: 2700, completed: true,
+      });
+      prisma.enrollment.findFirst.mockResolvedValue({ id: 'enrollment-1' });
+      prisma.recordedVideo.findMany.mockResolvedValue([{ id: 'video-1' }, { id: 'video-2' }]);
+      prisma.watchProgress.count.mockResolvedValue(1); // video-2 not completed yet
+
+      await service.saveProgress('customer-1', 'video-1', {
+        secondsWatched: 2700,
+        completed: true,
+        durationSeconds: 2700,
+      });
+
+      expect(enrollments.complete).not.toHaveBeenCalled();
+    });
+
+    it('should not fail the progress save if the auto-complete check errors', async () => {
+      prisma.recordedVideo.findUnique.mockResolvedValue(mockVideo);
+      prisma.watchProgress.findUnique.mockResolvedValue({
+        customerId: 'customer-1', videoId: 'video-1', secondsWatched: 2695, completed: false,
+      });
+      prisma.watchProgress.upsert.mockResolvedValue({
+        customerId: 'customer-1', videoId: 'video-1', secondsWatched: 2700, completed: true,
+      });
+      prisma.enrollment.findFirst.mockRejectedValue(new Error('db hiccup'));
+
+      await expect(
+        service.saveProgress('customer-1', 'video-1', {
+          secondsWatched: 2700,
+          completed: true,
+          durationSeconds: 2700,
+        }),
+      ).resolves.toEqual(expect.objectContaining({ completed: true }));
+    });
   });
 
   describe('getContinueWatching', () => {
@@ -276,6 +419,8 @@ describe('RecordedVideosService', () => {
           moduleName: null,
           duration: '00:10:00',
           videoUrl: 'https://cdn.example.com/v.mp4',
+          r2ObjectKey: null,
+          uploadStatus: 'READY',
           course: { id: `course-${index}`, title: `Course ${index}`, slug: 'c', banner: null },
         },
       }));
@@ -330,6 +475,61 @@ describe('RecordedVideosService', () => {
       prisma.recordedVideo.findUnique.mockResolvedValue(null);
 
       await expect(service.remove('missing')).rejects.toThrow(NotFoundException);
+    });
+  });
+
+  describe('private R2 lifecycle', () => {
+    it('creates one pending record and never accepts a client object key', async () => {
+      prisma.course.findFirst.mockResolvedValue({ id: 'course-1', deletedAt: null });
+      prisma.recordedVideo.create.mockResolvedValue({ ...mockVideo, r2ObjectKey: 'courses/course-1/videos/random.mp4', uploadStatus: 'PENDING' });
+
+      const result = await service.initiateR2Upload({
+        courseId: 'course-1', title: 'Private lesson', filename: 'lesson.mp4',
+        mimeType: 'video/mp4', fileSize: 1024,
+      });
+
+      expect(result).toEqual(expect.objectContaining({ videoId: 'video-1' }));
+      expect(prisma.recordedVideo.create).toHaveBeenCalledTimes(1);
+      expect(prisma.recordedVideo.create).toHaveBeenCalledWith(expect.objectContaining({
+        data: expect.objectContaining({ r2ObjectKey: 'courses/course-1/videos/random.mp4', uploadStatus: 'PENDING' }),
+      }));
+    });
+
+    it('marks a verified pending object READY and makes completion idempotent', async () => {
+      const pending = { ...mockVideo, r2ObjectKey: 'courses/course-1/videos/random.mp4', uploadStatus: 'PENDING', uploadMimeType: 'video/mp4', fileSize: 1024 };
+      prisma.recordedVideo.findUnique.mockResolvedValueOnce(pending).mockResolvedValueOnce({ ...pending, uploadStatus: 'READY' });
+      mockR2StorageService.head.mockResolvedValue({ ContentLength: 1024, ContentType: 'video/mp4' });
+      mockR2StorageService.readPrefix.mockResolvedValue(Buffer.from([0, 0, 0, 0, 0x66, 0x74, 0x79, 0x70]));
+      prisma.recordedVideo.update.mockResolvedValue({ ...pending, uploadStatus: 'READY' });
+
+      await expect(service.completeR2Upload('video-1')).resolves.toEqual({ id: 'video-1', status: 'READY' });
+      await expect(service.completeR2Upload('video-1')).resolves.toEqual({ id: 'video-1', status: 'READY' });
+    });
+
+    it('only issues a signed URL for a READY R2 video after enrollment is checked', async () => {
+      prisma.recordedVideo.findUnique.mockResolvedValue({ ...mockVideo, r2ObjectKey: 'courses/course-1/videos/random.mp4', uploadStatus: 'READY' });
+      mockR2StorageService.signedDownload.mockResolvedValue('https://signed-download.example');
+
+      await expect(service.playback('video-1', 'customer-1')).resolves.toEqual({ url: 'https://signed-download.example', expiresIn: 300 });
+      expect(access.assertEnrolled).toHaveBeenCalledWith('customer-1', 'course-1');
+    });
+
+    it('rejects PENDING R2 videos before enrollment or URL generation', async () => {
+      prisma.recordedVideo.findUnique.mockResolvedValue({ ...mockVideo, r2ObjectKey: 'courses/course-1/videos/random.mp4', uploadStatus: 'PENDING' });
+      await expect(service.playback('video-1', 'customer-1')).rejects.toThrow(NotFoundException);
+      expect(mockR2StorageService.signedDownload).not.toHaveBeenCalled();
+    });
+
+    it('does not expose private R2 object keys in catalog responses', async () => {
+      prisma.course.findUnique.mockResolvedValue({ id: 'course-1', deletedAt: null });
+      prisma.recordedVideo.findMany.mockResolvedValue([
+        { ...mockVideo, r2ObjectKey: 'courses/course-1/videos/random.mp4' },
+      ]);
+
+      const [result] = await service.findByCourse('course-1');
+      expect(result).toEqual(expect.objectContaining({ isR2Backed: true }));
+      expect(result).not.toHaveProperty('r2ObjectKey');
+      expect(result).not.toHaveProperty('videoUrl');
     });
   });
 });

@@ -17,6 +17,13 @@ describe('UploadsController', () => {
 
   beforeEach(() => {
     controller = new UploadsController();
+    const signatureValidator = controller as unknown as {
+      assertFileSignature: (
+        file: Express.Multer.File,
+        category: 'image' | 'file' | 'video',
+      ) => Promise<void>;
+    };
+    jest.spyOn(signatureValidator, 'assertFileSignature').mockResolvedValue(undefined);
   });
 
   it('should be defined', () => {
@@ -24,8 +31,8 @@ describe('UploadsController', () => {
   });
 
   describe('uploadImage', () => {
-    it('should return an image url with file metadata', () => {
-      const result = controller.uploadImage(mockFile());
+    it('should return an image url with file metadata', async () => {
+      const result = await controller.uploadImage(mockFile());
 
       expect(result).toEqual({
         url: '/uploads/images/1725000000000-123456789.png',
@@ -35,15 +42,15 @@ describe('UploadsController', () => {
       });
     });
 
-    it('should throw BadRequestException when no file is uploaded', () => {
-      expect(() => controller.uploadImage(undefined as unknown as Express.Multer.File))
-        .toThrow(BadRequestException);
+    it('should throw BadRequestException when no file is uploaded', async () => {
+      await expect(controller.uploadImage(undefined as unknown as Express.Multer.File))
+        .rejects.toThrow(BadRequestException);
     });
   });
 
   describe('uploadFile', () => {
-    it('should return a file url with file metadata', () => {
-      const result = controller.uploadFile(mockFile({ originalname: 'notes.pdf', mimetype: 'application/pdf' }));
+    it('should return a file url with file metadata', async () => {
+      const result = await controller.uploadFile(mockFile({ originalname: 'notes.pdf', mimetype: 'application/pdf' }));
 
       expect(result).toEqual({
         url: '/uploads/files/1725000000000-123456789.png',
@@ -53,9 +60,9 @@ describe('UploadsController', () => {
       });
     });
 
-    it('should throw BadRequestException when no file is uploaded', () => {
-      expect(() => controller.uploadFile(undefined as unknown as Express.Multer.File))
-        .toThrow(BadRequestException);
+    it('should throw BadRequestException when no file is uploaded', async () => {
+      await expect(controller.uploadFile(undefined as unknown as Express.Multer.File))
+        .rejects.toThrow(BadRequestException);
     });
   });
 });

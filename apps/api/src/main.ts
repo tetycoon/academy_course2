@@ -22,7 +22,15 @@ async function bootstrap() {
 
   app.setGlobalPrefix('api');
 
-  app.useStaticAssets(join(process.cwd(), 'uploads'), { prefix: '/uploads' });
+  const trustProxy = process.env.TRUST_PROXY;
+  if (trustProxy === '1' || trustProxy === 'true') {
+    // Production API traffic must arrive through the single Nginx hop.
+    app.set('trust proxy', 1);
+  }
+
+  // Course banners and trainer imagery are public. Materials and recorded
+  // videos are served through authorization-aware endpoints instead.
+  app.useStaticAssets(join(process.cwd(), 'uploads', 'images'), { prefix: '/uploads/images' });
 
   app.use(helmet());
 
@@ -41,8 +49,16 @@ async function bootstrap() {
 
   app.use(cookieParser());
 
+  const corsOrigins = (process.env.CORS_ORIGIN || (process.env.NODE_ENV === 'production' ? '' : 'http://localhost:3000'))
+    .split(',')
+    .map((origin) => origin.trim())
+    .filter(Boolean);
+  if (process.env.NODE_ENV === 'production' && corsOrigins.length === 0) {
+    throw new Error('CORS_ORIGIN must be configured in production');
+  }
+
   app.enableCors({
-    origin: process.env.CORS_ORIGIN || 'http://localhost:3000',
+    origin: corsOrigins,
     credentials: true,
     methods: ['GET', 'POST', 'PUT', 'PATCH', 'DELETE', 'OPTIONS'],
     allowedHeaders: ['Content-Type', 'Authorization', 'Accept'],
@@ -66,44 +82,27 @@ async function bootstrap() {
     new TransformInterceptor(),
   );
 
-  const config = new DocumentBuilder()
-    .setTitle('Antony Online Course API')
-    .setDescription('API for the Antony Online Course Software')
-    .setVersion('1.0')
-    .addBearerAuth(
-      {
-        type: 'http',
-        scheme: 'bearer',
-        bearerFormat: 'JWT',
-        name: 'JWT',
-        description: 'Enter JWT token',
-        in: 'header',
-      },
-      'JWT-auth',
-    )
-    .build();
-
-  const document = SwaggerModule.createDocument(app, config);
-  SwaggerModule.setup('api/docs', app, document, {
-    swaggerOptions: {
-      persistAuthorization: true,
-    },
-  });
+  if (process.env.NODE_ENV !== 'production') {
+    const config = new DocumentBuilder()
+      .setTitle('Antony Online Course API')
+      .setDescription('API for the Antony Online Course Software')
+      .setVersion('1.0')
+      .addBearerAuth({ type: 'http', scheme: 'bearer', bearerFormat: 'JWT', name: 'JWT', in: 'header' }, 'JWT-auth')
+      .build();
+    const document = SwaggerModule.createDocument(app, config);
+    SwaggerModule.setup('api/docs', app, document);
+  }
 
   const server = app.getHttpAdapter().getInstance() as express.Express;
   server.get('/api/health', (req, res) => {
-    res.json({
-      status: 'ok',
-      timestamp: new Date().toISOString(),
-      uptime: process.uptime(),
-    });
+    res.json({ status: 'ok' });
   });
 
   const port = process.env.API_PORT || process.env.PORT || 4000;
   await app.listen(port);
 
   logger.log(`Application is running on: http://localhost:${port}`);
-  logger.log(`Swagger UI: http://localhost:${port}/api/docs`);
+  if (process.env.NODE_ENV !== 'production') logger.log(`Swagger UI: http://localhost:${port}/api/docs`);
 }
 
 bootstrap();

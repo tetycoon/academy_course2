@@ -8,7 +8,6 @@ import { AuthModule } from './modules/auth/auth.module';
 import { CategoriesModule } from './modules/categories/categories.module';
 import { CoursesModule } from './modules/courses/courses.module';
 import { CoursePlansModule } from './modules/course-plans/course-plans.module';
-import { CourseBundlesModule } from './modules/course-bundles/course-bundles.module';
 import { TrainersModule } from './modules/trainers/trainers.module';
 import { RecordedVideosModule } from './modules/recorded-videos/recorded-videos.module';
 import { CustomersModule } from './modules/customers/customers.module';
@@ -21,6 +20,7 @@ import { CertificatesModule } from './modules/certificates/certificates.module';
 import { NotificationsModule } from './modules/notifications/notifications.module';
 import { AnalyticsModule } from './modules/analytics/analytics.module';
 import { UploadsModule } from './modules/uploads/uploads.module';
+import { StorageModule } from './modules/storage/storage.module';
 import { JwtAuthGuard } from './common/guards/jwt-auth.guard';
 import { RolesGuard } from './common/guards/roles.guard';
 
@@ -60,7 +60,6 @@ function buildRedisUrl(configService: ConfigService): string {
     CategoriesModule,
     CoursesModule,
     CoursePlansModule,
-    CourseBundlesModule,
     TrainersModule,
     RecordedVideosModule,
     CustomersModule,
@@ -73,6 +72,7 @@ function buildRedisUrl(configService: ConfigService): string {
     NotificationsModule,
     AnalyticsModule,
     UploadsModule,
+    StorageModule,
   ],
   providers: [
     {

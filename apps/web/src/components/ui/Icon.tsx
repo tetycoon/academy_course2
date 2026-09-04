@@ -31,6 +31,7 @@ export type IconName =
   | 'mail'
   | 'minimize'
   | 'palette'
+  | 'pause'
   | 'play'
   | 'search'
   | 'shield'
@@ -190,6 +191,12 @@ const PATHS: Record<IconName, ReactElement> = {
       <circle cx="8" cy="10" r="1" />
       <circle cx="12" cy="7.5" r="1" />
       <circle cx="16" cy="10" r="1" />
+    </>
+  ),
+  pause: (
+    <>
+      <path d="M8 6v12" />
+      <path d="M16 6v12" />
     </>
   ),
   play: <path d="M9 6.5 17.5 12 9 17.5v-11Z" />,

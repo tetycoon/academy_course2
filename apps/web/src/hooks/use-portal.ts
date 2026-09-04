@@ -35,7 +35,7 @@ export function useCustomerLogin() {
     mutationFn: (input: OtpLoginInput) =>
       customerHttpPost<CustomerLoginResult>('/auth/verify-otp', input),
     onSuccess: (data) => {
-      setSession(data.customer, data.accessToken, data.refreshToken);
+      setSession(data.customer, data.accessToken);
     },
   });
 }

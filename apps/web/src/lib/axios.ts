@@ -8,10 +8,65 @@ import type {
 import type { ApiResponse } from '@/types';
 
 export const ACCESS_TOKEN_KEY = 'antony_admin_token';
-export const REFRESH_TOKEN_KEY = 'antony_admin_refresh';
 
 export const CUSTOMER_ACCESS_TOKEN_KEY = 'antony_customer_token';
-export const CUSTOMER_REFRESH_TOKEN_KEY = 'antony_customer_refresh';
+
+export const AUTH_SESSION_EXPIRED_EVENT = 'antony:auth-session-expired';
+
+const configuredApiUrl = import.meta.env.VITE_API_URL;
+const isRemoteBrowser =
+  typeof window !== 'undefined' &&
+  !['localhost', '127.0.0.1', '[::1]'].includes(window.location.hostname);
+const pointsToLoopback = /^https?:\/\/(localhost|127\.0\.0\.1|\[::1\])(?::\d+)?(?:\/|$)/i.test(
+  configuredApiUrl ?? '',
+);
+
+// A development VITE_API_URL can be compiled into a deployed static bundle.
+// On a real host, route requests through the same-origin Nginx `/api` proxy
+// instead of attempting to reach the visitor's localhost.
+const apiBaseUrl = isRemoteBrowser && pointsToLoopback ? '/api' : configuredApiUrl || '/api';
+
+const accessTokens = new Map<string, string>();
+
+// Refresh tokens are single-use and are rotated by the API. Without a shared
+// request, several failed API calls can try to refresh at once: the first one
+// succeeds, while a later one reuses the previous token and invalidates the
+// entire session. Keep every pending retry behind one refresh operation.
+let refreshAccessTokenRequest: Promise<string> | null = null;
+
+function refreshAccessToken(baseURL: string | undefined): Promise<string> {
+  if (!refreshAccessTokenRequest) {
+    refreshAccessTokenRequest = axios
+      .post<ApiResponse<{ accessToken: string }>>(
+        `${baseURL}/auth/refresh`,
+        undefined,
+        { withCredentials: true },
+      )
+      .then(({ data }) => data.data.accessToken)
+      .finally(() => {
+        refreshAccessTokenRequest = null;
+      });
+  }
+
+  return refreshAccessTokenRequest;
+}
+
+function notifySessionExpired(accessKey: string) {
+  clearAccessToken(accessKey);
+  if (typeof window !== 'undefined') {
+    window.dispatchEvent(
+      new CustomEvent(AUTH_SESSION_EXPIRED_EVENT, { detail: { accessKey } }),
+    );
+  }
+}
+
+export function setAccessToken(key: string, token: string) {
+  accessTokens.set(key, token);
+}
+
+export function clearAccessToken(key: string) {
+  accessTokens.delete(key);
+}
 
 interface RetriableConfig extends InternalAxiosRequestConfig {
   _retry?: boolean;
@@ -51,13 +106,14 @@ export interface ApiClient {
   ) => Promise<T>;
 }
 
-export function createApiClient(accessKey: string, refreshKey: string): ApiClient {
+export function createApiClient(accessKey: string): ApiClient {
   const client = axios.create({
-    baseURL: import.meta.env.VITE_API_URL || '/api',
+    baseURL: apiBaseUrl,
+    withCredentials: true,
   });
 
   client.interceptors.request.use((config: InternalAxiosRequestConfig) => {
-    const token = localStorage.getItem(accessKey);
+    const token = accessTokens.get(accessKey);
     if (token) {
       config.headers.Authorization = `Bearer ${token}`;
     }
@@ -84,21 +140,13 @@ export function createApiClient(accessKey: string, refreshKey: string): ApiClien
       ) {
         originalRequest._retry = true;
 
-        const refreshToken = localStorage.getItem(refreshKey);
-        if (refreshToken) {
-          try {
-            const { data } = await axios.post<ApiResponse<{ accessToken: string }>>(
-              `${client.defaults.baseURL}/auth/refresh`,
-              { refreshToken },
-            );
-            const newToken = data.data.accessToken;
-            localStorage.setItem(accessKey, newToken);
+        try {
+            const newToken = await refreshAccessToken(client.defaults.baseURL);
+            setAccessToken(accessKey, newToken);
             originalRequest.headers.Authorization = `Bearer ${newToken}`;
             return client(originalRequest);
-          } catch {
-            localStorage.removeItem(accessKey);
-            localStorage.removeItem(refreshKey);
-          }
+        } catch {
+            notifySessionExpired(accessKey);
         }
       }
 
@@ -129,7 +177,7 @@ export function createApiClient(accessKey: string, refreshKey: string): ApiClien
   };
 }
 
-const adminClient = createApiClient(ACCESS_TOKEN_KEY, REFRESH_TOKEN_KEY);
+const adminClient = createApiClient(ACCESS_TOKEN_KEY);
 
 export const api = adminClient.api;
 export const httpGet = adminClient.httpGet;

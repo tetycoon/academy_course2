@@ -1,8 +1,8 @@
 import { Test, TestingModule } from '@nestjs/testing';
 import { BadRequestException, ConflictException, NotFoundException } from '@nestjs/common';
 import { CourseStatus } from '@prisma/client';
-import { CourseBundlesService } from './course-bundles.service';
-import { PrismaService } from '../../prisma/prisma.service';
+import { BundlesService } from './bundles.service';
+import { PrismaService } from '../../../prisma/prisma.service';
 
 const mockPrismaService = {
   course: {
@@ -38,8 +38,8 @@ const mockCreateDto = {
   items: [{ courseId: 'course-1', planId: 'plan-1' }],
 };
 
-describe('CourseBundlesService', () => {
-  let service: CourseBundlesService;
+describe('BundlesService', () => {
+  let service: BundlesService;
   let prisma: typeof mockPrismaService;
 
   beforeEach(async () => {
@@ -47,12 +47,12 @@ describe('CourseBundlesService', () => {
 
     const module: TestingModule = await Test.createTestingModule({
       providers: [
-        CourseBundlesService,
+        BundlesService,
         { provide: PrismaService, useValue: mockPrismaService },
       ],
     }).compile();
 
-    service = module.get<CourseBundlesService>(CourseBundlesService);
+    service = module.get<BundlesService>(BundlesService);
     prisma = module.get<PrismaService>(
       PrismaService,
     ) as unknown as typeof mockPrismaService;

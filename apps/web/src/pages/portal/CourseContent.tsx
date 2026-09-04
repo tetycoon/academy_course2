@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useRef, useState } from 'react';
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { Link, useParams } from 'react-router-dom';
 import { motion } from 'framer-motion';
 import { StatusBadge } from '@/components/admin/StatusBadge';
@@ -17,6 +17,7 @@ import {
   useSaveWatchProgress,
 } from '@/hooks/use-portal';
 import { formatDateTime, resolveMediaUrl } from '@/lib/format';
+import { customerHttpGet } from '@/lib/customer-axios';
 
 type Tab = 'videos' | 'sessions' | 'materials';
 
@@ -25,6 +26,16 @@ const TABS: { value: Tab; label: string; icon: IconName }[] = [
   { value: 'sessions', label: 'Live sessions', icon: 'calendar' },
   { value: 'materials', label: 'Materials', icon: 'download' },
 ];
+
+function formatPlaybackTime(seconds: number): string {
+  if (!Number.isFinite(seconds) || seconds < 0) return '0:00';
+  const total = Math.floor(seconds);
+  const hrs = Math.floor(total / 3600);
+  const mins = Math.floor((total % 3600) / 60);
+  const secs = total % 60;
+  const paddedSecs = secs.toString().padStart(2, '0');
+  return hrs > 0 ? `${hrs}:${mins.toString().padStart(2, '0')}:${paddedSecs}` : `${mins}:${paddedSecs}`;
+}
 
 /** Maps a material type to an icon so the list reads at a glance. */
 function materialIcon(type: string | null): IconName {
@@ -54,6 +65,34 @@ function youtubeEmbedUrl(url: string) {
   }
 }
 
+/** Safari (desktop + iOS) still only exposes the vendor-prefixed Fullscreen API. */
+interface PrefixedFullscreenDocument extends Document {
+  webkitFullscreenElement?: Element | null;
+  webkitExitFullscreen?: () => Promise<void>;
+}
+interface PrefixedFullscreenElement extends HTMLElement {
+  webkitRequestFullscreen?: () => Promise<void>;
+}
+
+function fullscreenElement(): Element | null {
+  const doc = document as PrefixedFullscreenDocument;
+  return doc.fullscreenElement ?? doc.webkitFullscreenElement ?? null;
+}
+
+function exitFullscreen(): Promise<void> {
+  const doc = document as PrefixedFullscreenDocument;
+  if (doc.exitFullscreen) return doc.exitFullscreen();
+  if (doc.webkitExitFullscreen) return doc.webkitExitFullscreen();
+  return Promise.reject(new Error('Fullscreen is not supported'));
+}
+
+function requestFullscreen(element: HTMLElement | null): Promise<void> {
+  const el = element as PrefixedFullscreenElement | null;
+  if (el?.requestFullscreen) return el.requestFullscreen();
+  if (el?.webkitRequestFullscreen) return el.webkitRequestFullscreen();
+  return Promise.reject(new Error('Fullscreen is not supported'));
+}
+
 export default function CourseContent() {
   const { id = '' } = useParams<{ id: string }>();
   const toast = useToast();
@@ -73,9 +112,18 @@ export default function CourseContent() {
   const [selectedVideoId, setSelectedVideoId] = useState<string | null>(null);
   const videoRef = useRef<HTMLVideoElement | null>(null);
   const videoFrameRef = useRef<HTMLDivElement | null>(null);
-  const lastAllowedTimeRef = useRef(0);
+  // Highest playback position ever reached for this video — only ever grows.
+  // Rewinding to re-watch a section and then seeking forward again is always
+  // allowed up to this mark; only jumping into never-watched territory blocks.
+  const furthestWatchedRef = useRef(0);
   const lastSavedTimeRef = useRef(0);
+  const lastBlockedSeekToastRef = useRef(0);
   const [isFullscreen, setIsFullscreen] = useState(false);
+  const [isPlaying, setIsPlaying] = useState(false);
+  const [currentTime, setCurrentTime] = useState(0);
+  const [duration, setDuration] = useState(0);
+  const [playbackUrl, setPlaybackUrl] = useState('');
+  const [playbackError, setPlaybackError] = useState(false);
 
   const videoList = useMemo(() => videos.data?.data ?? [], [videos.data]);
   const selectedVideo = useMemo(
@@ -83,6 +131,10 @@ export default function CourseContent() {
     [videoList, selectedVideoId],
   );
   const selectedYoutubeEmbed = selectedVideo ? youtubeEmbedUrl(selectedVideo.videoUrl) : null;
+  const selectedVideoUnavailable = Boolean(
+    selectedVideo?.uploadStatus && selectedVideo.uploadStatus !== 'READY',
+  );
+  const activeVideoId = selectedVideo?.id;
 
   useEffect(() => {
     if (!selectedVideo && videoList.length > 0) {
@@ -100,7 +152,30 @@ export default function CourseContent() {
     }
   }, [selectedVideo]);
 
-  const handleSaveProgress = (secondsWatched: number, completed = false) => {
+  useEffect(() => {
+    let active = true;
+    setPlaybackUrl('');
+    setPlaybackError(false);
+    setIsPlaying(false);
+    setCurrentTime(0);
+    setDuration(0);
+    if (!activeVideoId || selectedVideoUnavailable || selectedYoutubeEmbed) return;
+    customerHttpGet<{ url: string }>(`/recorded-videos/${activeVideoId}/playback`)
+      .then((result) => { if (active) setPlaybackUrl(result.url); })
+      .catch(() => { if (active) setPlaybackError(true); });
+    return () => { active = false; };
+  }, [activeVideoId, selectedVideoUnavailable, selectedYoutubeEmbed]);
+
+  // A single drag or a held arrow key re-triggers the forward-seek block many
+  // times a second — cool down so the user sees one toast, not a stack of them.
+  const notifyForwardSeekBlocked = useCallback(() => {
+    const now = Date.now();
+    if (now - lastBlockedSeekToastRef.current < 2000) return;
+    lastBlockedSeekToastRef.current = now;
+    toast.error('You can rewatch anything up to where you left off — skipping ahead of that is disabled.');
+  }, [toast]);
+
+  const handleSaveProgress = useCallback((secondsWatched: number, completed = false) => {
     if (!courseId || !selectedVideoId) {
       return;
     }
@@ -117,7 +192,7 @@ export default function CourseContent() {
         onError: () => toast.error('Failed to save progress'),
       },
     );
-  };
+  }, [courseId, saveProgress, selectedVideoId, toast]);
 
   useEffect(() => {
     const video = videoRef.current;
@@ -135,7 +210,7 @@ export default function CourseContent() {
 
     video.addEventListener('timeupdate', saveCheckpoint);
     return () => video.removeEventListener('timeupdate', saveCheckpoint);
-  }, [selectedVideoId]);
+  }, [handleSaveProgress, selectedVideoId]);
 
   const groupedVideos = useMemo(() => {
     const groups = new Map<string, typeof videoList>();
@@ -158,19 +233,72 @@ export default function CourseContent() {
 
   useEffect(() => {
     const handleFullscreenChange = () => {
-      setIsFullscreen(document.fullscreenElement === videoFrameRef.current);
+      const active = fullscreenElement();
+      setIsFullscreen(active === videoFrameRef.current || active === videoRef.current);
     };
-    document.addEventListener('fullscreenchange', handleFullscreenChange);
-    return () => document.removeEventListener('fullscreenchange', handleFullscreenChange);
+    ['fullscreenchange', 'webkitfullscreenchange'].forEach((event) =>
+      document.addEventListener(event, handleFullscreenChange),
+    );
+    return () => {
+      ['fullscreenchange', 'webkitfullscreenchange'].forEach((event) =>
+        document.removeEventListener(event, handleFullscreenChange),
+      );
+    };
   }, []);
 
   const toggleFullscreen = () => {
-    if (document.fullscreenElement) {
-      void document.exitFullscreen();
-    } else {
-      void videoFrameRef.current?.requestFullscreen();
+    if (fullscreenElement()) {
+      void exitFullscreen().catch(() => toast.error('Could not exit fullscreen.'));
+      return;
     }
+    // iOS Safari can't fullscreen an arbitrary <div> — it only supports the
+    // dedicated webkitEnterFullscreen API on the <video> element itself.
+    const videoEl = videoRef.current as (HTMLVideoElement & { webkitEnterFullscreen?: () => void }) | null;
+    if (videoEl?.webkitEnterFullscreen && !videoFrameRef.current?.requestFullscreen) {
+      videoEl.webkitEnterFullscreen();
+      return;
+    }
+    void requestFullscreen(videoFrameRef.current).catch(() =>
+      toast.error('Fullscreen is not available on this device.'),
+    );
   };
+
+  // Space to play/pause, arrows to seek — skipped while a real form field has
+  // focus so typing " " or arrow keys elsewhere on the page still works normally.
+  useEffect(() => {
+    if (!activeVideoId || selectedYoutubeEmbed) return;
+
+    const isTypingTarget = (target: EventTarget | null) => {
+      if (!(target instanceof HTMLElement)) return false;
+      return target.tagName === 'INPUT' || target.tagName === 'TEXTAREA' || target.isContentEditable;
+    };
+
+    const handleKeydown = (event: KeyboardEvent) => {
+      const video = videoRef.current;
+      if (!video || isTypingTarget(event.target)) return;
+
+      if (event.code === 'Space') {
+        event.preventDefault();
+        if (video.paused) void video.play();
+        else video.pause();
+      } else if (event.code === 'ArrowLeft') {
+        event.preventDefault();
+        video.currentTime = Math.max(0, video.currentTime - 5);
+      } else if (event.code === 'ArrowRight') {
+        event.preventDefault();
+        const requested = video.currentTime + 5;
+        if (requested > furthestWatchedRef.current + 1) {
+          notifyForwardSeekBlocked();
+          video.currentTime = furthestWatchedRef.current;
+        } else {
+          video.currentTime = requested;
+        }
+      }
+    };
+
+    document.addEventListener('keydown', handleKeydown);
+    return () => document.removeEventListener('keydown', handleKeydown);
+  }, [activeVideoId, selectedYoutubeEmbed, notifyForwardSeekBlocked]);
 
   const handleDownload = (materialId: string) => {
     download.mutate(materialId, {
@@ -329,12 +457,15 @@ export default function CourseContent() {
               <Skeleton className="aspect-video w-full rounded-surface" variant="rectangular" />
             ) : selectedVideo ? (
               <div className="space-y-4">
-                {/* Glass frame around a completely standard HTML5 player */}
+                {/* Glass frame around a custom-controls HTML5 player — no native
+                    seekbar, so completion-tracked lessons can't be skipped ahead. */}
                 <div
                   ref={videoFrameRef}
-                  className="overflow-hidden rounded-surface border border-slate-900/10 bg-slate-950 p-1.5 shadow-depth [&:fullscreen]:flex [&:fullscreen]:items-center [&:fullscreen]:rounded-none [&:fullscreen]:border-0 [&:fullscreen]:p-0"
+                  className="relative overflow-hidden rounded-surface border border-slate-900/10 bg-slate-950 p-1.5 shadow-depth [&:fullscreen]:flex [&:fullscreen]:items-center [&:fullscreen]:rounded-none [&:fullscreen]:border-0 [&:fullscreen]:p-0"
                 >
-                  {selectedYoutubeEmbed ? (
+                  {selectedVideoUnavailable ? (
+                    <div className="flex aspect-video items-center justify-center text-sm text-white/75">This video is not available yet.</div>
+                  ) : selectedYoutubeEmbed ? (
                     <iframe
                       src={selectedYoutubeEmbed}
                       title={selectedVideo.title}
@@ -342,35 +473,147 @@ export default function CourseContent() {
                       allow="accelerometer; autoplay; encrypted-media; picture-in-picture"
                       allowFullScreen
                     />
+                  ) : playbackError ? (
+                    <div className="flex aspect-video items-center justify-center text-sm text-white/75">This video is unavailable.</div>
+                  ) : !playbackUrl ? (
+                    <div className="flex aspect-video items-center justify-center text-sm text-white/75">Preparing secure playback…</div>
                   ) : (
+                  <>
                   <video
                     key={selectedVideo.id}
                     ref={videoRef}
-                    src={resolveMediaUrl(selectedVideo.videoUrl)}
+                    src={resolveMediaUrl(playbackUrl)}
                     playsInline
-                    className="aspect-video w-full rounded-panel bg-black"
+                    className="aspect-video w-full rounded-panel bg-black [&:fullscreen]:h-full [&:fullscreen]:w-auto"
+                    onClick={() => {
+                      const el = videoRef.current;
+                      if (!el) return;
+                      if (el.paused) void el.play();
+                      else el.pause();
+                    }}
                     onLoadedMetadata={(event) => {
                       const saved = selectedVideo.watchProgress?.secondsWatched ?? 0;
                       event.currentTarget.currentTime = saved;
-                      lastAllowedTimeRef.current = saved;
+                      furthestWatchedRef.current = saved;
                       lastSavedTimeRef.current = saved;
+                      setCurrentTime(saved);
+                      setDuration(event.currentTarget.duration);
                     }}
                     onTimeUpdate={(event) => {
-                      lastAllowedTimeRef.current = event.currentTarget.currentTime;
+                      if (event.currentTarget.currentTime > furthestWatchedRef.current) {
+                        furthestWatchedRef.current = event.currentTarget.currentTime;
+                      }
+                      setCurrentTime(event.currentTarget.currentTime);
                     }}
                     onSeeking={(event) => {
-                      if (event.currentTarget.currentTime > lastAllowedTimeRef.current + 1) {
-                        event.currentTarget.currentTime = lastAllowedTimeRef.current;
-                        toast.error('Forward seeking is disabled for completion-tracked lessons.');
+                      if (event.currentTarget.currentTime > furthestWatchedRef.current + 1) {
+                        event.currentTarget.currentTime = furthestWatchedRef.current;
+                        notifyForwardSeekBlocked();
                       }
                     }}
-                    onPause={(event) =>
-                      handleSaveProgress(Math.floor(event.currentTarget.currentTime), false)
-                    }
-                    onEnded={(event) =>
-                      handleSaveProgress(Math.floor(event.currentTarget.currentTime), true)
-                    }
+                    onPlay={() => setIsPlaying(true)}
+                    onPause={(event) => {
+                      setIsPlaying(false);
+                      handleSaveProgress(Math.floor(event.currentTarget.currentTime), false);
+                    }}
+                    onEnded={(event) => {
+                      setIsPlaying(false);
+                      handleSaveProgress(Math.floor(event.currentTarget.currentTime), true);
+                    }}
                   />
+                  {!isPlaying && (
+                    <button
+                      type="button"
+                      aria-label="Play"
+                      onClick={() => void videoRef.current?.play()}
+                      className="absolute inset-0 flex items-center justify-center bg-black/20 transition-colors hover:bg-black/30"
+                    >
+                      <span className="flex h-16 w-16 items-center justify-center rounded-full bg-white/90 text-slate-900 shadow-depth">
+                        <Icon name="play" size={28} />
+                      </span>
+                    </button>
+                  )}
+
+                  {/* All player controls live inside the video frame itself. */}
+                  <div className="absolute inset-x-0 bottom-0 flex flex-col gap-1 bg-gradient-to-t from-black/80 via-black/50 to-transparent px-3 pb-2 pt-6">
+                    <div className="flex items-center gap-2">
+                      <span className="w-10 shrink-0 text-right text-[11px] tabular-nums text-white/80">
+                        {formatPlaybackTime(currentTime)}
+                      </span>
+                      <input
+                        type="range"
+                        className="video-seek-range"
+                        min={0}
+                        max={duration || 0}
+                        step={0.1}
+                        value={Math.min(currentTime, duration || 0)}
+                        aria-label="Video position"
+                        onChange={(event) => {
+                          const el = videoRef.current;
+                          if (!el) return;
+                          const requested = Number(event.target.value);
+                          if (requested > furthestWatchedRef.current + 1) {
+                            el.currentTime = furthestWatchedRef.current;
+                            setCurrentTime(furthestWatchedRef.current);
+                            notifyForwardSeekBlocked();
+                            return;
+                          }
+                          el.currentTime = requested;
+                          setCurrentTime(requested);
+                        }}
+                      />
+                      <span className="w-10 shrink-0 text-[11px] tabular-nums text-white/80">
+                        {formatPlaybackTime(duration)}
+                      </span>
+                    </div>
+                    <div className="flex items-center gap-1.5">
+                    <button
+                      type="button"
+                      aria-label={isPlaying ? 'Pause' : 'Play'}
+                      onClick={() => {
+                        const el = videoRef.current;
+                        if (!el) return;
+                        if (el.paused) void el.play();
+                        else el.pause();
+                      }}
+                      className="video-control-btn"
+                    >
+                      <Icon name={isPlaying ? 'pause' : 'play'} size={15} />
+                    </button>
+                    <button
+                      type="button"
+                      onClick={() => {
+                        if (videoRef.current) {
+                          videoRef.current.currentTime = Math.max(0, videoRef.current.currentTime - 10);
+                        }
+                      }}
+                      className="video-control-btn px-2.5 text-xs font-medium"
+                    >
+                      Back 10s
+                    </button>
+                    <button
+                      type="button"
+                      onClick={() => {
+                        if (videoRef.current) {
+                          videoRef.current.currentTime = 0;
+                          void videoRef.current.play();
+                        }
+                      }}
+                      className="video-control-btn px-2.5 text-xs font-medium"
+                    >
+                      Restart
+                    </button>
+                    <button
+                      type="button"
+                      onClick={toggleFullscreen}
+                      aria-label={isFullscreen ? 'Exit fullscreen' : 'Enter fullscreen'}
+                      className="video-control-btn ml-auto"
+                    >
+                      <Icon name={isFullscreen ? 'minimize' : 'expand'} size={15} />
+                    </button>
+                    </div>
+                  </div>
+                  </>
                   )}
                 </div>
 
@@ -388,46 +631,9 @@ export default function CourseContent() {
                       )}
                     </p>
                   </div>
-                  <div className="flex items-center gap-2">
-                    {selectedYoutubeEmbed ? (
-                      <p className="text-xs text-amber-700">YouTube videos can be viewed here, but must be uploaded as course video files for verified, no-skip certificate completion.</p>
-                    ) : (
-                      <>
-                        <button
-                          type="button"
-                          onClick={() => {
-                            if (videoRef.current) {
-                              videoRef.current.currentTime = Math.max(0, videoRef.current.currentTime - 10);
-                            }
-                          }}
-                          className="btn-secondary px-4 py-2 text-xs"
-                        >
-                          Back 10s
-                        </button>
-                        <button
-                          type="button"
-                          onClick={() => {
-                            if (videoRef.current) {
-                              videoRef.current.currentTime = 0;
-                              void videoRef.current.play();
-                            }
-                          }}
-                          className="btn-secondary px-4 py-2 text-xs"
-                        >
-                          Restart
-                        </button>
-                      </>
-                    )}
-                    <button
-                      type="button"
-                      onClick={toggleFullscreen}
-                      className="btn-secondary flex items-center gap-1.5 px-4 py-2 text-xs"
-                      aria-label={isFullscreen ? 'Exit fullscreen' : 'Enter fullscreen'}
-                    >
-                      <Icon name={isFullscreen ? 'minimize' : 'expand'} size={14} />
-                      {isFullscreen ? 'Exit fullscreen' : 'Fullscreen'}
-                    </button>
-                  </div>
+                  {selectedYoutubeEmbed && (
+                    <p className="text-xs text-amber-700">YouTube videos can be viewed here, but must be uploaded as course video files for verified, no-skip certificate completion.</p>
+                  )}
                 </div>
               </div>
             ) : (
@@ -450,6 +656,9 @@ export default function CourseContent() {
                     const isCurrent = selectedVideoId === video.id;
                     const isCompleted = Boolean(video.watchProgress?.completed);
                     const isStarted = Boolean(video.watchProgress);
+                    const isUnavailable = Boolean(
+                      video.uploadStatus && video.uploadStatus !== 'READY',
+                    );
 
                     return (
                       <li key={video.id} className="relative">
@@ -463,12 +672,16 @@ export default function CourseContent() {
                         <button
                           type="button"
                           onClick={() => {
+                            if (isUnavailable) return;
                             setSelectedVideoId(video.id);
                             setTab('videos');
                           }}
+                          disabled={isUnavailable}
                           aria-current={isCurrent ? 'true' : undefined}
                           className={`flex w-full items-center gap-3 rounded-soft px-2 py-2.5 text-left transition-colors ${
-                            isCurrent ? 'bg-brand-50' : 'hover:bg-slate-50'
+                            isUnavailable
+                              ? 'cursor-not-allowed opacity-55'
+                              : isCurrent ? 'bg-brand-50' : 'hover:bg-slate-50'
                           }`}
                         >
                           <span
@@ -492,7 +705,9 @@ export default function CourseContent() {
                             >
                               {video.title}
                             </p>
-                            <p className="text-xs text-slate-400">{video.duration ?? '—'}</p>
+                            <p className="text-xs text-slate-400">
+                              {isUnavailable ? 'Unavailable' : video.duration ?? '—'}
+                            </p>
                           </div>
                           {isCurrent && (
                             <Icon name="play" size={13} className="shrink-0 text-violet-500" />
@@ -612,7 +827,11 @@ export default function CourseContent() {
             </div>
           ) : materials.data && materials.data.length > 0 ? (
             <ul className="divide-y divide-slate-100">
-              {materials.data.map((material) => (
+              {materials.data.map((material) => {
+                const isUnavailable = Boolean(
+                  material.uploadStatus && material.uploadStatus !== 'READY',
+                );
+                return (
                 <li
                   key={material.id}
                   className="flex flex-wrap items-center justify-between gap-3 px-5 py-4 transition-colors hover:bg-brand-50/40"
@@ -634,14 +853,15 @@ export default function CourseContent() {
                   <button
                     type="button"
                     onClick={() => handleDownload(material.id)}
-                    disabled={download.isPending}
+                    disabled={download.isPending || isUnavailable}
                     className="btn-soft shrink-0"
                   >
                     <Icon name="download" size={15} />
-                    {download.isPending ? 'Preparing…' : 'Download'}
+                    {isUnavailable ? 'Unavailable' : download.isPending ? 'Preparing…' : 'Download'}
                   </button>
                 </li>
-              ))}
+                );
+              })}
             </ul>
           ) : (
             <p className="p-12 text-center text-sm text-slate-500">

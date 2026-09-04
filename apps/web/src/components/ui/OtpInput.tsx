@@ -70,7 +70,7 @@ export function OtpInput({
   };
 
   const handleChange = (index: number, digit: string) => {
-    const sanitized = digit.replace(/\D/g, '');
+    const sanitized = digit.replace(/\D/g, '').slice(-1);
     if (!sanitized) {
       return;
     }
@@ -85,7 +85,7 @@ export function OtpInput({
   };
 
   const handleKeyDown = (index: number, event: KeyboardEvent<HTMLInputElement>) => {
-    if (event.key !== 'Backspace') {
+    if (event.key !== 'Backspace' && event.key !== 'Delete') {
       return;
     }
     event.preventDefault();
@@ -161,7 +161,7 @@ export function OtpInput({
                     inputMode="numeric"
                     autoComplete="one-time-code"
                     aria-label={`Digit ${index + 1} of ${length}`}
-                    maxLength={2}
+                    maxLength={1}
                     value={digit}
                     disabled={disabled}
                     onChange={(event) => handleChange(index, event.target.value)}

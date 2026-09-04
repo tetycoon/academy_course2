@@ -6,7 +6,6 @@ const QUICK_LINKS = [
   { to: '/', label: 'Home' },
   { to: '/courses', label: 'All Courses' },
   { to: '/portal/login', label: 'Student Login' },
-  { to: '/login', label: 'Admin Login' },
 ];
 
 const TOPICS = ['Web Development', 'Data Science', 'Mobile Development', 'Cloud & DevOps'];

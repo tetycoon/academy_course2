@@ -42,6 +42,12 @@ export class CustomersService {
         take: pageSize,
         include: {
           _count: { select: { enrollments: true, payments: true } },
+          registrationInterest: {
+            include: {
+              selectedCourse: { select: { id: true, title: true, slug: true } },
+              selectedBundle: { select: { id: true, name: true, slug: true } },
+            },
+          },
         },
         orderBy: { createdAt: 'desc' },
       }),
@@ -70,6 +76,12 @@ export class CustomersService {
           orderBy: { enrolledAt: 'desc' },
         },
         payments: { orderBy: { createdAt: 'desc' } },
+        registrationInterest: {
+          include: {
+            selectedCourse: { select: { id: true, title: true, slug: true } },
+            selectedBundle: { select: { id: true, name: true, slug: true } },
+          },
+        },
       },
     });
 

@@ -2,6 +2,7 @@ import { useEffect, useState } from 'react';
 import { useSearchParams } from 'react-router-dom';
 import { AdminPageHeader } from '@/components/admin/AdminPageHeader';
 import { CourseFormModal } from '@/components/admin/courses/CourseFormModal';
+import { CourseBundlesPanel } from '@/pages/AdminBundles';
 import { ConfirmDialog } from '@/components/admin/ConfirmDialog';
 import { Skeleton } from '@/components/ui/Skeleton';
 import { useToast } from '@/components/ui/Toast';
@@ -28,6 +29,7 @@ export default function AdminCourses() {
   const [status, setStatus] = useState('');
   const [page, setPage] = useState(1);
   const [formOpen, setFormOpen] = useState(false);
+  const [view, setView] = useState<'courses' | 'bundles'>('courses');
   const [editing, setEditing] = useState<AdminCourseListItem | null>(null);
   const [confirmTarget, setConfirmTarget] = useState<{
     course: AdminCourseListItem;
@@ -92,21 +94,46 @@ export default function AdminCourses() {
   return (
     <div>
       <AdminPageHeader
-        title="Courses"
-        subtitle="Create, edit, publish and manage courses."
+        title="Course management"
+        subtitle="Manage individual courses, pricing plans, and course bundles in one place."
         actions={
-          <button
-            type="button"
-            onClick={() => {
-              setEditing(null);
-              setFormOpen(true);
-            }}
-            className="btn-primary px-4 py-2"
-          >
-            Add Course
-          </button>
+          view === 'courses' ? (
+            <button
+              type="button"
+              onClick={() => {
+                setEditing(null);
+                setFormOpen(true);
+              }}
+              className="btn-primary px-4 py-2"
+            >
+              Add Course
+            </button>
+          ) : undefined
         }
       />
+
+      <div className="mb-6 flex gap-2 border-b border-slate-200" role="tablist" aria-label="Course management sections">
+        <button
+          type="button"
+          role="tab"
+          aria-selected={view === 'courses'}
+          onClick={() => setView('courses')}
+          className={`border-b-2 px-4 py-2.5 text-sm font-semibold transition-colors ${view === 'courses' ? 'border-brand-600 text-brand-700' : 'border-transparent text-slate-500 hover:text-slate-800'}`}
+        >
+          Courses
+        </button>
+        <button
+          type="button"
+          role="tab"
+          aria-selected={view === 'bundles'}
+          onClick={() => setView('bundles')}
+          className={`border-b-2 px-4 py-2.5 text-sm font-semibold transition-colors ${view === 'bundles' ? 'border-brand-600 text-brand-700' : 'border-transparent text-slate-500 hover:text-slate-800'}`}
+        >
+          Course bundles
+        </button>
+      </div>
+
+      {view === 'bundles' ? <CourseBundlesPanel /> : <>
 
       <div className="mb-6 grid gap-4 sm:grid-cols-2">
         <input
@@ -300,6 +327,7 @@ export default function AdminCourses() {
         confirmLabel={confirmTarget?.kind === 'delete' ? 'Delete' : 'Archive'}
         isPending={mutations.deleteCourse.isPending}
       />
+      </>}
     </div>
   );
 }

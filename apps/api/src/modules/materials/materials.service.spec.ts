@@ -4,6 +4,8 @@ import { MaterialType } from '@prisma/client';
 import { MaterialsService } from './materials.service';
 import { PrismaService } from '../../prisma/prisma.service';
 import { EnrollmentAccessService } from '../../common/services/enrollment-access.service';
+import { ConfigService } from '@nestjs/config';
+import { R2StorageService } from '../storage/r2-storage.service';
 
 const mockPrismaService = {
   course: {
@@ -23,6 +25,15 @@ const mockEnrollmentAccessService = {
   assertEnrolled: jest.fn(() => Promise.resolve({ id: 'enrollment-1' })),
 };
 
+const mockR2StorageService = {
+  createMaterialKey: jest.fn(() => 'courses/course-1/materials/random.pdf'),
+  signedUpload: jest.fn(() => Promise.resolve('https://signed-upload.example')),
+  signedDownload: jest.fn(() => Promise.resolve('https://signed-download.example')),
+  head: jest.fn(),
+  readPrefix: jest.fn(),
+  remove: jest.fn(() => Promise.resolve()),
+};
+
 const mockMaterial = {
   id: 'material-1',
   courseId: 'course-1',
@@ -31,6 +42,8 @@ const mockMaterial = {
   type: MaterialType.PDF,
   fileSize: 204800,
   order: 1,
+  r2ObjectKey: null,
+  uploadStatus: 'READY',
 };
 
 describe('MaterialsService', () => {
@@ -49,6 +62,8 @@ describe('MaterialsService', () => {
           provide: EnrollmentAccessService,
           useValue: mockEnrollmentAccessService,
         },
+        { provide: ConfigService, useValue: { getOrThrow: jest.fn(() => 'test-secret') } },
+        { provide: R2StorageService, useValue: mockR2StorageService },
       ],
     }).compile();
 
@@ -234,6 +249,71 @@ describe('MaterialsService', () => {
       prisma.material.findUnique.mockResolvedValue(null);
 
       await expect(service.remove('missing')).rejects.toThrow(NotFoundException);
+    });
+  });
+
+  describe('private R2 lifecycle', () => {
+    it('creates exactly one pending material record from server-generated storage data', async () => {
+      prisma.course.findFirst.mockResolvedValue({ id: 'course-1', deletedAt: null });
+      prisma.material.create.mockResolvedValue({ ...mockMaterial, r2ObjectKey: 'courses/course-1/materials/random.pdf', uploadStatus: 'PENDING' });
+
+      const result = await service.initiateR2Upload({
+        courseId: 'course-1', title: 'Private notes', filename: 'notes.pdf',
+        mimeType: 'application/pdf', fileSize: 1024,
+      });
+
+      expect(result).toEqual(expect.objectContaining({ materialId: 'material-1' }));
+      expect(prisma.material.create).toHaveBeenCalledTimes(1);
+      expect(prisma.material.create).toHaveBeenCalledWith(expect.objectContaining({
+        data: expect.objectContaining({ r2ObjectKey: 'courses/course-1/materials/random.pdf', uploadStatus: 'PENDING' }),
+      }));
+    });
+
+    it('marks a verified pending material READY and permits idempotent completion', async () => {
+      const pending = { ...mockMaterial, r2ObjectKey: 'courses/course-1/materials/random.pdf', uploadStatus: 'PENDING', uploadMimeType: 'application/pdf', fileSize: 1024 };
+      prisma.material.findUnique.mockResolvedValueOnce(pending).mockResolvedValueOnce({ ...pending, uploadStatus: 'READY' });
+      mockR2StorageService.head.mockResolvedValue({ ContentLength: 1024, ContentType: 'application/pdf' });
+      mockR2StorageService.readPrefix.mockResolvedValue(Buffer.from('%PDF-1.7'));
+      prisma.material.update.mockResolvedValue({ ...pending, uploadStatus: 'READY' });
+
+      await expect(service.completeR2Upload('material-1')).resolves.toEqual({ id: 'material-1', status: 'READY' });
+      await expect(service.completeR2Upload('material-1')).resolves.toEqual({ id: 'material-1', status: 'READY' });
+    });
+
+    it('only issues a signed URL for a READY R2 material after enrollment is checked', async () => {
+      prisma.material.findFirst.mockResolvedValue({
+        ...mockMaterial,
+        r2ObjectKey: 'courses/course-1/materials/random.pdf',
+        uploadStatus: 'READY',
+        course: { id: 'course-1', title: 'Web Dev' },
+      });
+      mockR2StorageService.signedDownload.mockResolvedValue('https://signed-download.example');
+
+      await expect(service.getDownload('material-1', 'customer-1')).resolves.toEqual(expect.objectContaining({ fileUrl: 'https://signed-download.example' }));
+      expect(access.assertEnrolled).toHaveBeenCalledWith('customer-1', 'course-1');
+    });
+
+    it('rejects PENDING R2 materials before signed URL generation', async () => {
+      prisma.material.findFirst.mockResolvedValue({
+        ...mockMaterial,
+        r2ObjectKey: 'courses/course-1/materials/random.pdf',
+        uploadStatus: 'PENDING',
+        course: { id: 'course-1', title: 'Web Dev' },
+      });
+      await expect(service.getDownload('material-1', 'customer-1')).rejects.toThrow(NotFoundException);
+      expect(mockR2StorageService.signedDownload).not.toHaveBeenCalled();
+    });
+
+    it('does not expose private R2 object keys to learners', async () => {
+      prisma.course.findFirst.mockResolvedValue({ id: 'course-1', deletedAt: null });
+      prisma.material.findMany.mockResolvedValue([
+        { ...mockMaterial, r2ObjectKey: 'courses/course-1/materials/random.pdf' },
+      ]);
+
+      const [result] = await service.findByCourse('course-1', 'customer-1');
+      expect(result).toEqual(expect.objectContaining({ isR2Backed: true }));
+      expect(result).not.toHaveProperty('r2ObjectKey');
+      expect(result).not.toHaveProperty('fileUrl');
     });
   });
 });

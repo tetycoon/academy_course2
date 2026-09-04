@@ -11,12 +11,18 @@ interface ModalProps {
   title?: string;
   children: ReactNode;
   maxWidth?: string;
+  bodyClassName?: string;
 }
 
-export function Modal({ open, onClose, title, children, maxWidth = 'max-w-md' }: ModalProps) {
+export function Modal({ open, onClose, title, children, maxWidth = 'max-w-md', bodyClassName = '' }: ModalProps) {
   const reducedMotion = useReducedMotion();
   const panelRef = useRef<HTMLDivElement>(null);
+  const onCloseRef = useRef(onClose);
   const titleId = useId();
+
+  // Consumers commonly create onClose inline. Keep the newest callback without
+  // treating that identity change as a reason to reset dialog focus.
+  onCloseRef.current = onClose;
 
   useEffect(() => {
     if (!open) {
@@ -25,7 +31,7 @@ export function Modal({ open, onClose, title, children, maxWidth = 'max-w-md' }:
 
     const onKey = (event: KeyboardEvent) => {
       if (event.key === 'Escape') {
-        onClose();
+        onCloseRef.current();
       }
     };
 
@@ -40,7 +46,7 @@ export function Modal({ open, onClose, title, children, maxWidth = 'max-w-md' }:
       document.body.style.overflow = '';
       window.clearTimeout(focusTimer);
     };
-  }, [open, onClose]);
+  }, [open]);
 
   /* Rendered into <body> so the overlay is never trapped inside a transformed
      ancestor (page transitions, tilt cards) — `position: fixed` is relative to
@@ -86,7 +92,7 @@ export function Modal({ open, onClose, title, children, maxWidth = 'max-w-md' }:
                 </button>
               </div>
             )}
-            <div className="overflow-y-auto px-6 py-5">{children}</div>
+            <div className={`overflow-y-auto px-6 py-5 ${bodyClassName}`}>{children}</div>
           </motion.div>
         </div>
       )}

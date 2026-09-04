@@ -14,8 +14,8 @@
         box-sizing: border-box;
       }
       body {
-        font-family: 'Segoe UI', Arial, Helvetica, sans-serif;
-        color: #1e293b;
+        font-family: 'Cambria', 'Georgia', 'Times New Roman', serif;
+        color: #12294d;
         -webkit-print-color-adjust: exact;
         print-color-adjust: exact;
       }
@@ -27,50 +27,93 @@
         height: 210mm;
         position: relative;
         overflow: hidden;
-        padding: 6mm;
-        background: linear-gradient(135deg, #bcd6ff 0%, #e9f1ff 35%, #ffffff 55%, #cfe0ff 100%);
+        padding: 5mm;
+        background: #f6f0df;
       }
       .card {
         position: relative;
         width: 100%;
         height: 100%;
         overflow: hidden;
-        background: #ffffff;
-        border: 0.6mm solid #0f172a;
+        background: #faf6ec;
+        border: 0.9mm solid #c9962f;
+      }
+      .card-frame {
+        position: absolute;
+        top: 4mm;
+        left: 4mm;
+        right: 4mm;
+        bottom: 4mm;
+        border: 0.35mm solid #c9962f;
+        z-index: 2;
+        pointer-events: none;
       }
 
-      /* ---------- Ribbon + medallion (top-left) ---------- */
-      .ribbon {
+      /* ---------- Corner ribbon accents ---------- */
+      .corner {
         position: absolute;
-        top: 0;
-        left: 16mm;
-        width: 15mm;
-        height: 147mm;
-        background: linear-gradient(180deg, #38bdf8 0%, #1d4ed8 55%, #1e3a8a 100%);
-        clip-path: polygon(0 0, 100% 0, 100% 94%, 50% 100%, 0 94%);
+        width: 62mm;
+        height: 62mm;
         z-index: 1;
+        pointer-events: none;
+        background: repeating-linear-gradient(
+          -45deg,
+          #12294d 0mm 5.4mm,
+          #d9a63c 5.4mm 6.2mm,
+          #12294d 6.2mm 11.6mm,
+          #d9a63c 11.6mm 12.4mm
+        );
       }
-      .medallion {
+      .corner-tl {
+        top: -1mm;
+        left: -1mm;
+        clip-path: polygon(0 0, 62% 0, 0 62%);
+      }
+      .corner-br {
+        bottom: -1mm;
+        right: -1mm;
+        width: 40mm;
+        height: 40mm;
+        clip-path: polygon(100% 100%, 30% 100%, 100% 30%);
+      }
+
+      /* ---------- Emblem: seal + ribbon (top-left) ---------- */
+      .emblem {
         position: absolute;
-        top: 8mm;
-        left: 9mm;
-        width: 30mm;
-        height: 26.3mm;
-        z-index: 2;
+        top: 4mm;
+        left: 12mm;
+        width: 27mm;
+        height: 80mm;
+        z-index: 3;
       }
-      .medallion img {
+      .emblem img {
         width: 100%;
         height: 100%;
         display: block;
       }
 
-      /* ---------- Logo (top-right) ---------- */
-      .logo {
+      /* ---------- Issue date + logo (top-right) ---------- */
+      .top-right {
         position: absolute;
-        top: 10mm;
+        top: 9mm;
         right: 16mm;
-        width: 34mm;
         z-index: 2;
+        text-align: center;
+      }
+      .issue-date {
+        font-size: 3.1mm;
+        letter-spacing: 2px;
+        color: #12294d;
+        text-transform: uppercase;
+      }
+      .issue-date .value {
+        display: block;
+        margin-top: 0.8mm;
+        font-weight: 700;
+      }
+      .logo {
+        width: 26mm;
+        margin: 3mm auto 0;
       }
       .logo img {
         width: 100%;
@@ -80,8 +123,8 @@
       /* ---------- Content ---------- */
       .content {
         position: absolute;
-        top: 32mm;
-        bottom: 46mm;
+        top: 15mm;
+        bottom: 42mm;
         left: 0;
         right: 0;
         z-index: 2;
@@ -90,52 +133,85 @@
         justify-content: center;
         align-items: center;
         text-align: center;
-        padding: 0 32mm;
+        padding: 0 34mm;
+      }
+      .tagline {
+        font-size: 3.4mm;
+        letter-spacing: 4px;
+        color: #12294d;
+        text-transform: uppercase;
+      }
+      .divider {
+        margin-top: 3mm;
+        display: flex;
+        align-items: center;
+        gap: 3mm;
+        width: 90mm;
+      }
+      .divider .line {
+        flex: 1;
+        height: 0.28mm;
+        background: #c9962f;
+      }
+      .divider .diamond {
+        width: 2.2mm;
+        height: 2.2mm;
+        background: #c9962f;
+        transform: rotate(45deg);
       }
       .title {
-        font-size: 15mm;
-        font-weight: 800;
-        letter-spacing: 3px;
-        color: #0f172a;
+        margin-top: 5mm;
+        font-size: 15.5mm;
+        font-weight: 700;
+        letter-spacing: 2px;
+        color: #12294d;
         text-transform: uppercase;
+      }
+      .title-sub-row {
+        margin-top: 2mm;
+        display: flex;
+        align-items: center;
+        gap: 4mm;
+      }
+      .title-sub-row .line {
+        width: 14mm;
+        height: 0.28mm;
+        background: #c9962f;
       }
       .title-sub {
-        margin-top: 1mm;
-        font-size: 5mm;
-        font-weight: 500;
+        font-size: 5.4mm;
+        font-weight: 700;
         letter-spacing: 3px;
         text-transform: uppercase;
-        color: #334155;
+        color: #b8802a;
       }
       .presented {
-        margin-top: 8mm;
-        font-family: 'Consolas', 'Courier New', monospace;
-        font-size: 3.6mm;
+        margin-top: 7mm;
+        font-size: 3.8mm;
         letter-spacing: 1.5px;
-        color: #334155;
+        color: #12294d;
         text-transform: uppercase;
       }
       .name-line {
-        margin: 8mm auto 0;
+        margin: 7mm auto 0;
         width: 130mm;
-        border-bottom: 0.4mm solid #0f172a;
-        min-height: 11mm;
+        border-bottom: 0.35mm solid #12294d;
+        min-height: 10mm;
         display: flex;
         align-items: flex-end;
         justify-content: center;
         padding-bottom: 1.5mm;
       }
       .name {
-        font-size: 9mm;
+        font-size: 8.5mm;
         font-weight: 700;
-        color: #1d4ed8;
+        color: #12294d;
       }
       .body-text {
-        margin-top: 6mm;
-        font-family: 'Consolas', 'Courier New', monospace;
-        font-size: 3.6mm;
+        margin-top: 5.5mm;
+        font-size: 3.7mm;
         line-height: 1.7;
-        color: #334155;
+        color: #2c3e5c;
         text-transform: uppercase;
         max-width: 210mm;
         margin-left: auto;
@@ -143,57 +219,82 @@
       }
       .body-text .course {
         font-weight: 700;
-        color: #0f172a;
+        color: #12294d;
       }
       .body-text .mode {
         font-weight: 700;
         text-decoration: underline;
       }
 
-      /* ---------- Footer / signature ---------- */
-      .footer {
+      /* ---------- Bottom row: cert number / seal / signature ---------- */
+      .bottom-row {
         position: absolute;
-        bottom: 12mm;
-        right: 20mm;
-        text-align: center;
+        bottom: 10mm;
+        left: 16mm;
+        right: 16mm;
         z-index: 2;
+        display: flex;
+        align-items: flex-end;
+        justify-content: space-between;
+      }
+      .cert-number {
+        text-align: left;
+        max-width: 70mm;
+      }
+      .cert-number .divider {
+        width: 55mm;
+        margin: 0 0 2.5mm;
+      }
+      .cert-number .label {
+        font-size: 2.9mm;
+        letter-spacing: 1.5px;
+        color: #12294d;
+        text-transform: uppercase;
+      }
+      .cert-number .value {
+        margin-top: 0.8mm;
+        font-family: 'Consolas', 'Courier New', monospace;
+        font-size: 3mm;
+        font-weight: 700;
+        color: #b8802a;
+      }
+      .cert-number .verify {
+        margin-top: 1.5mm;
+        font-family: 'Consolas', 'Courier New', monospace;
+        font-size: 2.3mm;
+        color: #8a97ac;
+      }
+      .seal-badge {
+        width: 26mm;
+        height: 26mm;
+        flex-shrink: 0;
+      }
+      .footer {
+        text-align: center;
+        max-width: 70mm;
       }
       .signature img {
-        width: 46mm;
+        width: 40mm;
         display: block;
         margin: 0 auto;
       }
       .sign-line {
-        width: 46mm;
-        border-top: 0.4mm solid #0f172a;
+        width: 40mm;
+        border-top: 0.35mm solid #12294d;
         margin: 0 auto;
       }
       .sign-name {
         margin-top: 2mm;
-        font-size: 4.4mm;
+        font-size: 4.2mm;
         font-weight: 700;
-        color: #0f172a;
+        color: #12294d;
       }
       .sign-role {
         margin-top: 0.6mm;
-        font-size: 3mm;
-        font-style: italic;
-        color: #475569;
-      }
-
-      .verify {
-        position: absolute;
-        bottom: 12mm;
-        left: 20mm;
-        font-size: 2.6mm;
-        color: #94a3b8;
-        letter-spacing: 0.5px;
-        z-index: 2;
-      }
-      .verify .id {
-        font-family: 'Consolas', 'Courier New', monospace;
-        color: #1d4ed8;
-        font-weight: 600;
+        font-size: 2.7mm;
+        letter-spacing: 1px;
+        text-transform: uppercase;
+        color: #5a6b85;
       }
 
       .revoked {
@@ -215,18 +316,38 @@
   <body>
     <div class="page">
       <div class="card">
-        <div class="ribbon"></div>
-        <div class="medallion">
-          <img src="{{medallionImg}}" alt="" />
+        <div class="corner corner-tl"></div>
+        <div class="corner corner-br"></div>
+        <div class="card-frame"></div>
+
+        <div class="emblem">
+          <img src="{{sealImg}}" alt="" />
         </div>
 
-        <div class="logo">
-          <img src="{{logoImg}}" alt="Tech Tycoon" />
+        <div class="top-right">
+          <div class="issue-date">
+            Issue Date
+            <span class="value">{{issuedAt}}</span>
+          </div>
+          <div class="logo">
+            <img src="{{logoImg}}" alt="Tech Tycoon" />
+          </div>
         </div>
 
         <div class="content">
+          <div class="tagline">Learn &bull; Build &bull; Grow Together</div>
+          <div class="divider">
+            <span class="line"></span>
+            <span class="diamond"></span>
+            <span class="line"></span>
+          </div>
+
           <div class="title">Certificate</div>
-          <div class="title-sub">of Completion</div>
+          <div class="title-sub-row">
+            <span class="line"></span>
+            <span class="title-sub">of Completion</span>
+            <span class="line"></span>
+          </div>
 
           <div class="presented">We proudly present this to</div>
           <div class="name-line">
@@ -242,18 +363,56 @@
           </div>
         </div>
 
-        <div class="verify">
-          Certificate ID <span class="id">{{certificateId}}</span><br />
-          verify at {{verifyUrl}}
-        </div>
-
-        <div class="footer">
-          <div class="signature">
-            <img src="{{signatureImg}}" alt="Signature" />
+        <div class="bottom-row">
+          <div class="cert-number">
+            <div class="divider">
+              <span class="line"></span>
+              <span class="diamond"></span>
+              <span class="line"></span>
+            </div>
+            <div class="label">Certificate Number</div>
+            <div class="value">{{certificateId}}</div>
+            <div class="verify">verify at {{verifyUrl}}</div>
           </div>
-          <div class="sign-line"></div>
-          <div class="sign-name">{{issuerName}}</div>
-          <div class="sign-role">{{issuerTitle}}</div>
+
+          <svg class="seal-badge" viewBox="0 0 220 220" xmlns="http://www.w3.org/2000/svg">
+            <defs>
+              <path id="arcTop" d="M 39.3,77 A 78,78 0 0,1 180.7,77" fill="none" />
+              <linearGradient id="badgeGold" x1="0" y1="0" x2="1" y2="1">
+                <stop offset="0%" stop-color="#f3d47c" />
+                <stop offset="45%" stop-color="#c9962f" />
+                <stop offset="100%" stop-color="#8a611c" />
+              </linearGradient>
+            </defs>
+
+            <circle cx="110" cy="110" r="104" fill="#12294d" />
+            <circle cx="110" cy="110" r="96" fill="none" stroke="url(#badgeGold)" stroke-width="2.4" />
+            <circle cx="110" cy="110" r="86" fill="#faf6ec" />
+            <circle cx="110" cy="110" r="86" fill="none" stroke="url(#badgeGold)" stroke-width="1" />
+
+            <text font-family="Cambria, Georgia, serif" font-size="11" font-weight="700" letter-spacing="1.5" fill="#12294d">
+              <textPath href="#arcTop" startOffset="50%" text-anchor="middle">TECH TYCOON ACADEMY</textPath>
+            </text>
+
+            <text x="46" y="103" font-family="Georgia, serif" font-size="10" fill="#c9962f">&#9733;</text>
+            <text x="164" y="103" font-family="Georgia, serif" font-size="10" fill="#c9962f">&#9733;</text>
+
+            <text x="110" y="115" text-anchor="middle" font-family="Cambria, Georgia, serif" font-size="18" font-weight="700" fill="#12294d">TECH TYCOON</text>
+            <line x1="84" y1="122" x2="136" y2="122" stroke="#c9962f" stroke-width="0.8" />
+            <text x="110" y="132" text-anchor="middle" font-family="Cambria, Georgia, serif" font-size="6.5" letter-spacing="1" fill="#5a6b85">EMPOWERING MINDS</text>
+            <text x="110" y="140" text-anchor="middle" font-family="Cambria, Georgia, serif" font-size="6.5" letter-spacing="1" fill="#5a6b85">BUILDING FUTURES</text>
+
+            <text x="110" y="162" text-anchor="middle" font-family="Cambria, Georgia, serif" font-size="8" font-weight="700" letter-spacing="1.2" fill="#12294d">LEARN &bull; BUILD &bull; GROW</text>
+          </svg>
+
+          <div class="footer">
+            <div class="signature">
+              <img src="{{signatureImg}}" alt="Signature" />
+            </div>
+            <div class="sign-line"></div>
+            <div class="sign-name">{{issuerName}}</div>
+            <div class="sign-role">{{issuerTitle}}</div>
+          </div>
         </div>
 
         {{#if revoked}}

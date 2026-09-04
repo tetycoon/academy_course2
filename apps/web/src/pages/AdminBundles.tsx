@@ -1,6 +1,5 @@
 import { useEffect, useState } from 'react';
 import { useSearchParams } from 'react-router-dom';
-import { AdminPageHeader } from '@/components/admin/AdminPageHeader';
 import { BundleFormModal } from '@/components/admin/bundles/BundleFormModal';
 import { ConfirmDialog } from '@/components/admin/ConfirmDialog';
 import { Skeleton } from '@/components/ui/Skeleton';
@@ -16,7 +15,8 @@ const STATUS_STYLES: Record<CourseStatus, string> = {
   ARCHIVED: 'bg-slate-100 text-slate-600',
 };
 
-export default function AdminBundles() {
+/** Bundle management rendered inside the Courses admin workspace. */
+export function CourseBundlesPanel() {
   const [searchParams, setSearchParams] = useSearchParams();
   const toast = useToast();
   const mutations = useAdminBundleMutations();
@@ -87,23 +87,25 @@ export default function AdminBundles() {
   };
 
   return (
-    <div>
-      <AdminPageHeader
-        title="Bundles"
-        subtitle="Combine courses into offers with a single price."
-        actions={
-          <button
-            type="button"
-            onClick={() => {
-              setEditing(null);
-              setFormOpen(true);
-            }}
-            className="btn-primary px-4 py-2"
-          >
-            Add Bundle
-          </button>
-        }
-      />
+    <section aria-label="Course bundles">
+      <div className="mb-6 flex flex-wrap items-end justify-between gap-4">
+        <div>
+          <h2 className="text-lg font-bold text-slate-900">Course bundles</h2>
+          <p className="mt-1 text-sm text-slate-600">
+            Select existing courses, choose the plan granted for each, and set one separate bundle price.
+          </p>
+        </div>
+        <button
+          type="button"
+          onClick={() => {
+            setEditing(null);
+            setFormOpen(true);
+          }}
+          className="btn-primary px-4 py-2"
+        >
+          Create course bundle
+        </button>
+      </div>
 
       <div className="mb-6 grid gap-4 sm:grid-cols-2">
         <input
@@ -273,6 +275,6 @@ export default function AdminBundles() {
         confirmLabel={confirmTarget?.kind === 'delete' ? 'Delete' : 'Archive'}
         isPending={mutations.deleteBundle.isPending}
       />
-    </div>
+    </section>
   );
 }

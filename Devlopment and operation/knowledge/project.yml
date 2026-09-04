@@ -19,7 +19,8 @@ project:
   overall_progress_percent: 95
 
   business_rules:
-    - "Unpaid visitors are NOT stored in the Customer table by checkout"
+    - "Checkout does not create a Customer until verified successful payment; verified Home registration may create/update a Customer and its independent registration interest"
+    - "Registration interest is separate from Payment and Enrollment: it stores one selected published COURSE or BUNDLE and never grants access"
     - "Customer record auto-created on FIRST successful portal OTP login (verifyOtpAndLogin) if none exists — name derived from email (Session 11 change)"
     - "Checkout (otp/verify) NEVER creates a Customer — only a successful payment capture does"
     - "Course access is locked until enrollment is confirmed post-payment"
@@ -110,14 +111,14 @@ modules:
     name: "Auth"
     file: "01-Auth-Module.md"
     purpose: "Email OTP authentication, JWT access/refresh tokens"
-    tables: ["OTPSession"]
-    endpoints: 4
+    tables: ["OTPSession", "CustomerRegistrationInterest"]
+    endpoints: 5
 
   - id: 2
     name: "Customers"
     file: "02-Customers-Module.md"
-    purpose: "Paid customer records (created only post-payment)"
-    tables: ["Customer"]
+    purpose: "Customer accounts, profile data, and verified product-interest visibility"
+    tables: ["Customer", "CustomerRegistrationInterest"]
     endpoints: 5
 
   - id: 3
@@ -265,7 +266,7 @@ phases:
     modules_involved: [1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14]
 
 # =============================================================================
-# DATABASE SCHEMA (14 tables)
+# DATABASE SCHEMA (15 tables)
 # =============================================================================
 database:
   provider: "postgresql"
@@ -274,7 +275,7 @@ database:
 
   tables:
     - name: "Customer"
-      description: "Paid customer records — created ONLY after successful payment"
+      description: "Customer account records created by verified portal/login/registration flows or payment capture"
       key_fields:
         - "id (UUID, PK)"
         - "name (String)"
@@ -285,6 +286,19 @@ database:
         - "createdAt (DateTime)"
         - "lastLoginAt (DateTime?)"
       indexes: ["email", "mobile", "createdAt"]
+
+    - name: "CustomerRegistrationInterest"
+      description: "Verified customer's selected course or bundle interest; never a payment or enrollment"
+      key_fields:
+        - "id (UUID, PK)"
+        - "customerId (FK → Customer, UNIQUE)"
+        - "productType (COURSE | BUNDLE)"
+        - "selectedCourseId (FK → Course, nullable)"
+        - "selectedBundleId (FK → CourseBundle, nullable)"
+        - "createdAt (DateTime)"
+        - "updatedAt (DateTime)"
+      indexes: ["productType", "selectedCourseId", "selectedBundleId"]
+      constraints: ["UNIQUE(customerId)", "registration API writes exactly one selected product relation"]
 
     - name: "Course"
       description: "Course content — syllabus stored as JSON"
@@ -472,6 +486,7 @@ database:
 # =============================================================================
 api_endpoints:
   auth:
+    - "POST /api/auth/registration/complete" # Public — verify OTP, save customer + course/bundle interest, issue customer session
     - "POST /api/auth/send-otp"           # Public — send OTP email
     - "POST /api/auth/verify-otp"         # Public — verify OTP, issue JWT
     - "POST /api/auth/refresh"            # Cookie — refresh access token

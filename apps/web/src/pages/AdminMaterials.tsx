@@ -1,4 +1,5 @@
 import { useEffect, useState } from 'react';
+import axios from 'axios';
 import { AdminPageHeader } from '@/components/admin/AdminPageHeader';
 import { Select } from '@/components/admin/Select';
 import { StatusBadge } from '@/components/admin/StatusBadge';
@@ -9,12 +10,26 @@ import { Skeleton } from '@/components/ui/Skeleton';
 import { Icon, type IconName } from '@/components/ui/Icon';
 import { useToast } from '@/components/ui/Toast';
 import { useAdminCourses } from '@/hooks/use-admin-courses';
-import { useAdminCourseVideos, useAdminVideoMutations } from '@/hooks/use-admin-videos';
 import {
+  completeVideoR2Upload,
+  initiateVideoR2Upload,
+  putVideoToR2,
+  retryVideoR2Upload,
+  useAdminCourseVideos,
+  useAdminVideoMutations,
+  type R2VideoUploadOperation,
+} from '@/hooks/use-admin-videos';
+import {
+  completeMaterialR2Upload,
+  initiateMaterialR2Upload,
+  putMaterialToR2,
+  retryMaterialR2Upload,
   useAdminCourseMaterials,
   useAdminMaterialMutations,
+  type R2MaterialUploadOperation,
 } from '@/hooks/use-admin-materials';
 import { FileUploadInput } from '@/components/admin/FileUploadInput';
+import { httpPost } from '@/lib/axios';
 import { resolveMediaUrl } from '@/lib/format';
 import type {
   AdminMaterial,
@@ -23,6 +38,13 @@ import type {
   CreateVideoInput,
   MaterialTypeType,
 } from '@/types';
+
+// Private media storage (R2) is optional — local dev typically runs without
+// it configured. When initiating a presigned upload 503s for that reason,
+// fall back to the plain disk-upload endpoint instead of failing outright.
+function isPrivateStorageUnavailable(error: unknown): boolean {
+  return axios.isAxiosError(error) && error.response?.status === 503;
+}
 
 type Tab = 'videos' | 'materials';
 
@@ -154,27 +176,28 @@ export default function AdminMaterials() {
                       <th className="px-5 py-3.5">Duration</th>
                       <th className="px-5 py-3.5">Order</th>
                       <th className="px-5 py-3.5">Access</th>
+                      <th className="px-5 py-3.5">Media status</th>
                       <th className="px-5 py-3 text-right font-medium text-slate-600">Actions</th>
                     </tr>
                   </thead>
                   <tbody>
                     {videos.isLoading && (
                       <tr>
-                        <td colSpan={6} className="px-5 py-4">
+                        <td colSpan={7} className="px-5 py-4">
                           <Skeleton className="h-5 w-full" />
                         </td>
                       </tr>
                     )}
                     {videos.isError && (
                       <tr>
-                        <td colSpan={6} className="px-5 py-10 text-center text-slate-500">
+                        <td colSpan={7} className="px-5 py-10 text-center text-slate-500">
                           Failed to load videos.
                         </td>
                       </tr>
                     )}
                     {!videos.isLoading && !videos.isError && videos.data && videos.data.length === 0 && (
                       <EmptyState
-                        colSpan={6}
+                          colSpan={7}
                         icon="video"
                         title="No lessons yet"
                         message="Add the first recorded video for this course."
@@ -190,14 +213,24 @@ export default function AdminMaterials() {
                               </span>
                               <div className="min-w-0">
                                 <p className="truncate font-medium text-slate-900">{video.title}</p>
-                                <a
-                                  href={resolveMediaUrl(video.videoUrl)}
-                                  target="_blank"
-                                  rel="noreferrer"
-                                  className="text-xs text-brand-600 hover:underline"
-                                >
-                                  Open
-                                </a>
+                                {video.isR2Backed ? (
+                                  <p className="text-xs text-slate-500">
+                                    {video.uploadStatus === 'READY'
+                                      ? 'Private learner media'
+                                      : video.uploadStatus === 'FAILED'
+                                        ? 'Upload failed'
+                                        : 'Upload pending'}
+                                  </p>
+                                ) : video.videoUrl ? (
+                                  <a
+                                    href={resolveMediaUrl(video.videoUrl)}
+                                    target="_blank"
+                                    rel="noreferrer"
+                                    className="text-xs text-brand-600 hover:underline"
+                                  >
+                                    Open
+                                  </a>
+                                ) : null}
                               </div>
                             </div>
                           </td>
@@ -214,6 +247,13 @@ export default function AdminMaterials() {
                                 <Icon name="lock" size={12} />
                                 Enrolled only
                               </span>
+                            )}
+                          </td>
+                          <td className="px-5 py-4">
+                            {video.isR2Backed ? (
+                              <StatusBadge status={video.uploadStatus ?? 'PENDING'} />
+                            ) : (
+                              <span className="text-xs text-slate-400">Legacy media</span>
                             )}
                           </td>
                           <td className="px-5 py-4">
@@ -253,20 +293,21 @@ export default function AdminMaterials() {
                       <th className="px-5 py-3.5">Type</th>
                       <th className="px-5 py-3.5">Size</th>
                       <th className="px-5 py-3.5">Order</th>
+                      <th className="px-5 py-3.5">Media status</th>
                       <th className="px-5 py-3 text-right font-medium text-slate-600">Actions</th>
                     </tr>
                   </thead>
                   <tbody>
                     {materials.isLoading && (
                       <tr>
-                        <td colSpan={5} className="px-5 py-4">
+                        <td colSpan={6} className="px-5 py-4">
                           <Skeleton className="h-5 w-full" />
                         </td>
                       </tr>
                     )}
                     {materials.isError && (
                       <tr>
-                        <td colSpan={5} className="px-5 py-10 text-center text-slate-500">
+                        <td colSpan={6} className="px-5 py-10 text-center text-slate-500">
                           Failed to load materials.
                         </td>
                       </tr>
@@ -276,7 +317,7 @@ export default function AdminMaterials() {
                       materials.data &&
                       materials.data.length === 0 && (
                         <EmptyState
-                          colSpan={5}
+                          colSpan={6}
                           icon="download"
                           title="No materials yet"
                           message="Add downloadable notes, slides, or resources for this course."
@@ -292,14 +333,24 @@ export default function AdminMaterials() {
                               </span>
                               <div className="min-w-0">
                                 <p className="truncate font-medium text-slate-900">{material.title}</p>
-                                <a
-                                  href={resolveMediaUrl(material.fileUrl)}
-                                  target="_blank"
-                                  rel="noreferrer"
-                                  className="text-xs text-brand-600 hover:underline"
-                                >
-                                  Open
-                                </a>
+                                {material.isR2Backed ? (
+                                  <p className="text-xs text-slate-500">
+                                    {material.uploadStatus === 'READY'
+                                      ? 'Private learner material'
+                                      : material.uploadStatus === 'FAILED'
+                                        ? 'Upload failed'
+                                        : 'Upload pending'}
+                                  </p>
+                                ) : material.fileUrl ? (
+                                  <a
+                                    href={resolveMediaUrl(material.fileUrl)}
+                                    target="_blank"
+                                    rel="noreferrer"
+                                    className="text-xs text-brand-600 hover:underline"
+                                  >
+                                    Open
+                                  </a>
+                                ) : null}
                               </div>
                             </div>
                           </td>
@@ -317,6 +368,13 @@ export default function AdminMaterials() {
                           </td>
                           <td className="px-5 py-4 text-slate-600">
                             {material.order ?? '—'}
+                          </td>
+                          <td className="px-5 py-4">
+                            {material.isR2Backed ? (
+                              <StatusBadge status={material.uploadStatus ?? 'PENDING'} />
+                            ) : (
+                              <span className="text-xs text-slate-400">Legacy media</span>
+                            )}
                           </td>
                           <td className="px-5 py-4">
                             <div className="flex items-center justify-end gap-3">
@@ -425,13 +483,21 @@ function VideoFormModal({ courseId, video, onClose }: VideoFormModalProps) {
     order: '',
     isFree: false,
   });
+  const [privateFile, setPrivateFile] = useState<File | null>(null);
+  const [uploading, setUploading] = useState(false);
+  const [legacyUploading, setLegacyUploading] = useState(false);
+  const [uploadProgress, setUploadProgress] = useState(0);
+  const [uploadError, setUploadError] = useState('');
+  const [r2Operation, setR2Operation] = useState<R2VideoUploadOperation | null>(null);
+  const [objectUploaded, setObjectUploaded] = useState(false);
+  const [uploadStage, setUploadStage] = useState<'idle' | 'initiating' | 'uploading' | 'completing' | 'failed'>('idle');
 
   useEffect(() => {
     if (video) {
       setForm({
         moduleName: video.moduleName ?? '',
         title: video.title,
-        videoUrl: video.videoUrl,
+        videoUrl: video.videoUrl ?? '',
         duration: video.duration ?? '',
         order: video.order != null ? String(video.order) : '',
         isFree: video.isFree,
@@ -448,9 +514,9 @@ function VideoFormModal({ courseId, video, onClose }: VideoFormModalProps) {
     }
   }, [video]);
 
-  const isPending = mutations.createVideo.isPending || mutations.updateVideo.isPending;
+  const isPending = uploading || legacyUploading || mutations.createVideo.isPending || mutations.updateVideo.isPending;
 
-  const handleSubmit = (event: React.FormEvent) => {
+  const handleSubmit = async (event: React.FormEvent) => {
     event.preventDefault();
 
     const input: CreateVideoInput = {
@@ -469,11 +535,127 @@ function VideoFormModal({ courseId, video, onClose }: VideoFormModalProps) {
     };
     const onError = () => toast.error('Something went wrong. Please try again.');
 
-    if (video) {
-      mutations.updateVideo.mutate({ id: video.id, input }, { onSuccess, onError });
+    if (!video && privateFile) {
+      await submitPrivateVideo(false);
+    } else if (video) {
+      // A private/R2 video has no public video URL. Sending its empty form
+      // value fails the backend's URL validation and prevents metadata edits.
+      // courseId is intentionally immutable for an existing video as well.
+      const { courseId: _courseId, videoUrl, ...updateInput } = input;
+      mutations.updateVideo.mutate(
+        {
+          id: video.id,
+          input: {
+            ...updateInput,
+            ...(videoUrl ? { videoUrl } : {}),
+          },
+        },
+        { onSuccess, onError },
+      );
     } else {
       mutations.createVideo.mutate(input, { onSuccess, onError });
     }
+  };
+
+  const submitPrivateVideo = async (isRetry: boolean) => {
+    if (!privateFile || uploading) return;
+    if (privateFile.size > 500 * 1024 * 1024) {
+      setUploadError('Video files must be 500 MB or smaller.');
+      return;
+    }
+
+    const input = {
+      courseId,
+      title: form.title,
+      moduleName: form.moduleName || undefined,
+      duration: form.duration || undefined,
+      order: form.order ? Number(form.order) : undefined,
+      isFree: form.isFree,
+      filename: privateFile.name,
+      mimeType: privateFile.type,
+      fileSize: privateFile.size,
+    };
+
+    setUploading(true);
+    setUploadError('');
+    let uploaded = objectUploaded;
+    try {
+      let operation = r2Operation;
+      if (objectUploaded && operation) {
+        setUploadStage('completing');
+        await completeVideoR2Upload(operation.videoId);
+      } else {
+        if (!operation) {
+          setUploadStage('initiating');
+          try {
+            operation = await initiateVideoR2Upload(input);
+          } catch (initiateError) {
+            if (!isRetry && isPrivateStorageUnavailable(initiateError)) {
+              await uploadVideoToLocalDisk();
+              return;
+            }
+            throw initiateError;
+          }
+          setR2Operation(operation);
+        } else if (isRetry) {
+          setUploadStage('initiating');
+          operation = await retryVideoR2Upload(operation.videoId);
+          setR2Operation(operation);
+        }
+        setUploadStage('uploading');
+        await putVideoToR2(operation.uploadUrl, privateFile, setUploadProgress);
+        setObjectUploaded(true);
+        uploaded = true;
+        setUploadStage('completing');
+        await completeVideoR2Upload(operation.videoId);
+      }
+      setUploadStage('idle');
+      setR2Operation(null);
+      setObjectUploaded(false);
+      mutations.invalidate();
+      toast.success('Video uploaded');
+      onClose();
+    } catch {
+      setUploadStage('failed');
+      setUploadError(
+        uploaded
+          ? 'Upload completed, but verification failed. Retry verification.'
+          : 'Upload failed. Retry using the existing pending upload.',
+      );
+    } finally {
+      setUploading(false);
+    }
+  };
+
+  const uploadVideoToLocalDisk = async () => {
+    if (!privateFile) return;
+    setUploadStage('uploading');
+    const formData = new FormData();
+    formData.append('file', privateFile);
+    const { url } = await httpPost<{ url: string }>('/uploads/video', formData, {
+      headers: { 'Content-Type': 'multipart/form-data' },
+      onUploadProgress: (event) => {
+        if (event.total) setUploadProgress(Math.round((event.loaded * 100) / event.total));
+      },
+    });
+    setUploadStage('completing');
+    await new Promise<void>((resolve, reject) => {
+      mutations.createVideo.mutate(
+        {
+          courseId,
+          moduleName: form.moduleName || undefined,
+          title: form.title,
+          videoUrl: url,
+          duration: form.duration || undefined,
+          order: form.order ? Number(form.order) : undefined,
+          isFree: form.isFree,
+        },
+        { onSuccess: () => resolve(), onError: reject },
+      );
+    });
+    setUploadStage('idle');
+    toast.success('Video uploaded');
+    onClose();
   };
 
   return (
@@ -510,7 +692,35 @@ function VideoFormModal({ courseId, video, onClose }: VideoFormModalProps) {
           onChange={(url) => setForm((prev) => ({ ...prev, videoUrl: url }))}
           accept="video/*"
           kind="video"
+          onUploadingChange={setLegacyUploading}
+          privateUploadProgress={uploadProgress}
+          privateUploadState={uploadStage}
+          privateUploadError={uploadError}
+          onFileSelected={!video ? (file) => {
+            setPrivateFile(file);
+            setR2Operation(null);
+            setObjectUploaded(false);
+            setUploadStage('idle');
+            setUploadError('');
+            setUploadProgress(0);
+          } : undefined}
         />
+        {privateFile && (
+          <p className="text-xs text-slate-500">
+            {privateFile.name}
+            {uploading ? ` — ${uploadProgress}% (${uploadStage})` : ''}
+          </p>
+        )}
+        {uploadError && (
+          <div className="flex items-center gap-3">
+            <p className="input-error">{uploadError}</p>
+            {!video && privateFile && r2Operation && (
+              <button type="button" className="text-xs font-medium text-brand-600 hover:underline" onClick={() => void submitPrivateVideo(true)}>
+                Retry
+              </button>
+            )}
+          </div>
+        )}
         <div className="grid gap-4 sm:grid-cols-2">
           <div>
             <label htmlFor="video-duration" className="input-label">
@@ -584,12 +794,20 @@ function MaterialFormModal({ courseId, material, onClose }: MaterialFormModalPro
     type: '' as '' | MaterialTypeType,
     order: '',
   });
+  const [privateFile, setPrivateFile] = useState<File | null>(null);
+  const [uploading, setUploading] = useState(false);
+  const [legacyUploading, setLegacyUploading] = useState(false);
+  const [uploadProgress, setUploadProgress] = useState(0);
+  const [uploadError, setUploadError] = useState('');
+  const [r2Operation, setR2Operation] = useState<R2MaterialUploadOperation | null>(null);
+  const [objectUploaded, setObjectUploaded] = useState(false);
+  const [uploadStage, setUploadStage] = useState<'idle' | 'initiating' | 'uploading' | 'completing' | 'failed'>('idle');
 
   useEffect(() => {
     if (material) {
       setForm({
         title: material.title,
-        fileUrl: material.fileUrl,
+        fileUrl: material.fileUrl ?? '',
         type: material.type ?? '',
         order: material.order != null ? String(material.order) : '',
       });
@@ -599,9 +817,9 @@ function MaterialFormModal({ courseId, material, onClose }: MaterialFormModalPro
   }, [material]);
 
   const isPending =
-    mutations.createMaterial.isPending || mutations.updateMaterial.isPending;
+    uploading || legacyUploading || mutations.createMaterial.isPending || mutations.updateMaterial.isPending;
 
-  const handleSubmit = (event: React.FormEvent) => {
+  const handleSubmit = async (event: React.FormEvent) => {
     event.preventDefault();
 
     const input: CreateMaterialInput = {
@@ -618,11 +836,109 @@ function MaterialFormModal({ courseId, material, onClose }: MaterialFormModalPro
     };
     const onError = () => toast.error('Something went wrong. Please try again.');
 
-    if (material) {
+    if (!material && privateFile) {
+      await submitPrivateMaterial(false);
+    } else if (material) {
       mutations.updateMaterial.mutate({ id: material.id, input }, { onSuccess, onError });
     } else {
       mutations.createMaterial.mutate(input, { onSuccess, onError });
     }
+  };
+
+  const submitPrivateMaterial = async (isRetry: boolean) => {
+    if (!privateFile || uploading) return;
+    if (privateFile.size > 20 * 1024 * 1024) {
+      setUploadError('Material files must be 20 MB or smaller.');
+      return;
+    }
+
+    const input = {
+      courseId,
+      title: form.title,
+      filename: privateFile.name,
+      mimeType: privateFile.type,
+      fileSize: privateFile.size,
+      order: form.order ? Number(form.order) : undefined,
+    };
+
+    setUploading(true);
+    setUploadError('');
+    let uploaded = objectUploaded;
+    try {
+      let operation = r2Operation;
+      if (objectUploaded && operation) {
+        setUploadStage('completing');
+        await completeMaterialR2Upload(operation.materialId);
+      } else {
+        if (!operation) {
+          setUploadStage('initiating');
+          try {
+            operation = await initiateMaterialR2Upload(input);
+          } catch (initiateError) {
+            if (!isRetry && isPrivateStorageUnavailable(initiateError)) {
+              await uploadMaterialToLocalDisk();
+              return;
+            }
+            throw initiateError;
+          }
+          setR2Operation(operation);
+        } else if (isRetry) {
+          setUploadStage('initiating');
+          operation = await retryMaterialR2Upload(operation.materialId);
+          setR2Operation(operation);
+        }
+        setUploadStage('uploading');
+        await putMaterialToR2(operation.uploadUrl, privateFile, setUploadProgress);
+        setObjectUploaded(true);
+        uploaded = true;
+        setUploadStage('completing');
+        await completeMaterialR2Upload(operation.materialId);
+      }
+      setUploadStage('idle');
+      setR2Operation(null);
+      setObjectUploaded(false);
+      mutations.invalidate();
+      toast.success('Material uploaded');
+      onClose();
+    } catch {
+      setUploadStage('failed');
+      setUploadError(
+        uploaded
+          ? 'Upload completed, but verification failed. Retry verification.'
+          : 'Upload failed. Retry using the existing pending upload.',
+      );
+    } finally {
+      setUploading(false);
+    }
+  };
+
+  const uploadMaterialToLocalDisk = async () => {
+    if (!privateFile) return;
+    setUploadStage('uploading');
+    const formData = new FormData();
+    formData.append('file', privateFile);
+    const { url } = await httpPost<{ url: string }>('/uploads/file', formData, {
+      headers: { 'Content-Type': 'multipart/form-data' },
+      onUploadProgress: (event) => {
+        if (event.total) setUploadProgress(Math.round((event.loaded * 100) / event.total));
+      },
+    });
+    setUploadStage('completing');
+    await new Promise<void>((resolve, reject) => {
+      mutations.createMaterial.mutate(
+        {
+          courseId,
+          title: form.title,
+          fileUrl: url,
+          type: form.type || undefined,
+          order: form.order ? Number(form.order) : undefined,
+        },
+        { onSuccess: () => resolve(), onError: reject },
+      );
+    });
+    setUploadStage('idle');
+    toast.success('Material uploaded');
+    onClose();
   };
 
   return (
@@ -650,8 +966,36 @@ function MaterialFormModal({ courseId, material, onClose }: MaterialFormModalPro
           label="File URL"
           value={form.fileUrl}
           onChange={(url) => setForm((prev) => ({ ...prev, fileUrl: url }))}
-          accept=".pdf,.doc,.docx,.zip,.txt"
+          accept=".pdf,.doc,.docx,.txt"
+          onUploadingChange={setLegacyUploading}
+          privateUploadProgress={uploadProgress}
+          privateUploadState={uploadStage}
+          privateUploadError={uploadError}
+          onFileSelected={!material ? (file) => {
+            setPrivateFile(file);
+            setR2Operation(null);
+            setObjectUploaded(false);
+            setUploadStage('idle');
+            setUploadError('');
+            setUploadProgress(0);
+          } : undefined}
         />
+        {privateFile && (
+          <p className="text-xs text-slate-500">
+            {privateFile.name}
+            {uploading ? ` — ${uploadProgress}% (${uploadStage})` : ''}
+          </p>
+        )}
+        {uploadError && (
+          <div className="flex items-center gap-3">
+            <p className="input-error">{uploadError}</p>
+            {!material && privateFile && r2Operation && (
+              <button type="button" className="text-xs font-medium text-brand-600 hover:underline" onClick={() => void submitPrivateMaterial(true)}>
+                Retry
+              </button>
+            )}
+          </div>
+        )}
         <div className="grid gap-4 sm:grid-cols-2">
           <div>
             <label htmlFor="material-type" className="input-label">

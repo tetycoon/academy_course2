@@ -25,6 +25,16 @@
     "pnpm": ">=9.0.0"
   },
   "packageManager": "pnpm@9.15.4",
+  "pnpm": {
+    "overrides": {
+      "@nestjs/platform-express>multer": "2.2.0",
+      "js-yaml": "4.3.1",
+      "lodash": "4.18.0",
+      "body-parser": "1.20.6",
+      "qs": "6.15.2",
+      "rimraf@5>glob": "10.5.0"
+    }
+  },
   "devDependencies": {
     "@prisma/client": "5.22.0",
     "husky": "^9.1.0",

@@ -1,13 +1,13 @@
 {
   "repoPath": "D:\\antony_course\\Antony-course-selling",
-  "lastCommit": "4efdf379232ffc0d914d5c88da210f746d9e47a5",
-  "indexedAt": "2026-08-24T06:31:47.690Z",
+  "lastCommit": "fbd1908a5e7e3c4c84220ea133d0b80791d160d2",
+  "indexedAt": "2026-09-01T12:19:35.610Z",
   "stats": {
-    "files": 376,
-    "nodes": 1992,
-    "edges": 4528,
-    "communities": 136,
-    "processes": 72,
+    "files": 406,
+    "nodes": 2144,
+    "edges": 5158,
+    "communities": 144,
+    "processes": 107,
     "embeddings": 0
   }
 }

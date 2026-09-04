@@ -376,16 +376,13 @@ describe('PaymentsService', () => {
   });
 
   describe('handleWebhook', () => {
-    it('should skip signature check when secret is not configured', async () => {
+    it('should reject webhooks when secret is not configured', async () => {
       config.get.mockReturnValue(undefined);
 
-      const result = await service.handleWebhook(
+      await expect(service.handleWebhook(
         Buffer.from(JSON.stringify({ event: 'payment.failed' })),
         'whatever',
-      );
-
-      expect(razorpay.validateWebhookSignature).not.toHaveBeenCalled();
-      expect(result).toEqual({ success: true });
+      )).rejects.toThrow(UnauthorizedException);
     });
 
     it('should reject invalid signature when secret is configured', async () => {
@@ -401,7 +398,8 @@ describe('PaymentsService', () => {
     });
 
     it('should throw BadRequestException on invalid payload', async () => {
-      config.get.mockReturnValue(undefined);
+      config.get.mockReturnValue('webhook-secret');
+      razorpay.validateWebhookSignature.mockReturnValue(true);
 
       await expect(
         service.handleWebhook(Buffer.from('not-json'), 'sig'),
@@ -409,7 +407,8 @@ describe('PaymentsService', () => {
     });
 
     it('should mark payment FAILED on payment.failed event', async () => {
-      config.get.mockReturnValue(undefined);
+      config.get.mockReturnValue('webhook-secret');
+      razorpay.validateWebhookSignature.mockReturnValue(true);
       prisma.payment.findFirst.mockResolvedValue(mockCreatedPayment);
       prisma.payment.update.mockResolvedValue({
         ...mockCreatedPayment,
@@ -442,7 +441,8 @@ describe('PaymentsService', () => {
     });
 
     it('should ignore webhook for unknown payment', async () => {
-      config.get.mockReturnValue(undefined);
+      config.get.mockReturnValue('webhook-secret');
+      razorpay.validateWebhookSignature.mockReturnValue(true);
       prisma.payment.findFirst.mockResolvedValue(null);
 
       const result = await service.handleWebhook(

@@ -42,3 +42,32 @@ This project is indexed by GitNexus as **Antony-course-selling** (1950 symbols, 
 | Index, status, clean, wiki CLI commands | `.claude/skills/gitnexus/gitnexus-cli/SKILL.md` |
 
 <!-- gitnexus:end -->
+
+## Security Guidelines
+
+### Secrets Management
+
+- **NEVER commit real secrets.** The tracked `.env.development` is a template with placeholder values only; keep real values in ignored local files.
+- `.gitignore` covers `.env`, `.env.local`, `.env.development`, `.env.development.local`, `.env.production.local`, `.env.test.local`.
+- If you modify `packages/config/src/index.ts`, never introduce a fallback default for secrets (`JWT_SECRET`, `DATABASE_URL`, etc.) — throw or leave `undefined` and let the caller fail fast.
+
+### Auth & Brute-Force Protection
+
+- Admin login lockout: 5 failed password attempts → 15-minute account lock (`lockedUntil`). Constants live in `apps/api/src/modules/auth/auth.service.ts`.
+- OTP verification lockout: 3 attempts / 5-minute window per email.
+- Do not bypass these protections; keep them wired into `app.module.ts` and the auth controller's rate limiters on top of the global throttler (60 req/min/IP).
+
+### Container Security
+
+- Dockerfiles run as a non-root user (`appuser`) in production. Preserve the `USER appuser` directive and `chown -R appuser:appgroup /app` before the `CMD`.
+
+### Payment Webhook Verification
+
+- Every Razorpay webhook and payment-confirm signature is verified with HMAC-SHA256 in `apps/api/src/modules/payments/payments.service.ts` and `razorpay.service.ts`. Never log or store the raw webhook secret; use `configService.getOrThrow` in secret-dependent paths.
+
+### Known Configuration Rules
+
+- Development database/Redis credentials are referenced via env vars in `infrastructure/compose/docker-compose.dev.yml` (the `antony123` dev password is intentional for local dev only — do not use in production compose).
+- Prisma schema is the single source of truth: after changing schema fields (e.g., `Admin.failedAttempts`), regenerate the client (`pnpm prisma generate`) before running the API.
+
+<!-- gitnexus:end -->

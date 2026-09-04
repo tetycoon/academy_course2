@@ -6,7 +6,7 @@ import {
   NotFoundException,
 } from '@nestjs/common';
 import { CourseStatus, Prisma } from '@prisma/client';
-import { PrismaService } from '../../prisma/prisma.service';
+import { PrismaService } from '../../../prisma/prisma.service';
 import { CreateCourseBundleDto } from './dto/create-course-bundle.dto';
 import { UpdateCourseBundleDto } from './dto/update-course-bundle.dto';
 
@@ -33,7 +33,7 @@ const ITEM_INCLUDE = {
 
 const PUBLIC_DETAIL_INCLUDE = {
   items: {
-    where: { course: { deletedAt: null } },
+    where: { course: { deletedAt: null, status: CourseStatus.PUBLISHED } },
     orderBy: { order: 'asc' as const },
     include: ITEM_INCLUDE,
   },
@@ -62,18 +62,14 @@ type ValidatedItem = {
 };
 
 @Injectable()
-export class CourseBundlesService {
-  private readonly logger = new Logger(CourseBundlesService.name);
+export class BundlesService {
+  private readonly logger = new Logger(BundlesService.name);
 
   constructor(private prismaService: PrismaService) {}
 
   // ──────────────────────────── Public ────────────────────────────
 
   async findAll(query: BundleListQuery = {}) {
-    const page = query.page && query.page > 0 ? query.page : 1;
-    const pageSize = query.pageSize && query.pageSize > 0 ? query.pageSize : 9;
-    const skip = (page - 1) * pageSize;
-
     const where: Prisma.CourseBundleWhereInput = { ...PUBLIC_CONDITION };
 
     if (query.search) {
@@ -83,26 +79,11 @@ export class CourseBundlesService {
       ];
     }
 
-    const [data, total] = await Promise.all([
-      this.prismaService.courseBundle.findMany({
-        where,
-        skip,
-        take: pageSize,
-        include: PUBLIC_DETAIL_INCLUDE,
-        orderBy: { createdAt: 'desc' },
-      }),
-      this.prismaService.courseBundle.count({ where }),
-    ]);
-
-    return {
-      data,
-      meta: {
-        total,
-        page,
-        pageSize,
-        pageCount: Math.ceil(total / pageSize),
-      },
-    };
+    return this.prismaService.courseBundle.findMany({
+      where,
+      include: PUBLIC_DETAIL_INCLUDE,
+      orderBy: { createdAt: 'desc' },
+    });
   }
 
   async findOne(slug: string) {
@@ -322,7 +303,7 @@ export class CourseBundlesService {
         seen.add(item.courseId);
 
         const course = await this.prismaService.course.findFirst({
-          where: { id: item.courseId, deletedAt: null },
+        where: { id: item.courseId, deletedAt: null, status: CourseStatus.PUBLISHED },
         });
 
         if (!course) {

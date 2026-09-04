@@ -2,9 +2,11 @@ import { Module } from '@nestjs/common';
 import { MaterialsController } from './materials.controller';
 import { MaterialsService } from './materials.service';
 import { EnrollmentAccessService } from '../../common/services/enrollment-access.service';
+import { StorageModule } from '../storage/storage.module';
 
 @Module({
   controllers: [MaterialsController],
+  imports: [StorageModule],
   providers: [MaterialsService, EnrollmentAccessService],
   exports: [MaterialsService],
 })

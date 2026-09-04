@@ -1,37 +1,93 @@
-import { useState } from 'react';
+import { useEffect, useState } from 'react';
 import { Link, useLocation, useNavigate } from 'react-router-dom';
-import { useAdminLogin } from '@/hooks/use-auth';
+import { AnimatePresence, motion } from 'framer-motion';
+import { OtpInput, OTP_SUCCESS_HOLD_MS } from '@/components/ui/OtpInput';
+import { useAdminLoginOtp, useSendOtp } from '@/hooks/use-auth';
 import { useToast } from '@/components/ui/Toast';
+import { getApiError } from '@/lib/api-error';
 import { Seo } from '@/components/ui/Seo';
 import { AuthShell } from '@/components/layout/AuthShell';
 import { Icon } from '@/components/ui/Icon';
 import { IconField } from '@/components/ui/IconField';
+import { useReducedMotion } from '@/hooks/use-reduced-motion';
+
+const RESEND_SECONDS = 30;
 
 export default function Login() {
   const navigate = useNavigate();
   const location = useLocation();
   const toast = useToast();
-  const login = useAdminLogin();
+  const sendOtp = useSendOtp();
+  const login = useAdminLoginOtp();
+  const reducedMotion = useReducedMotion();
+
   const [email, setEmail] = useState('');
-  const [password, setPassword] = useState('');
-  const [showPassword, setShowPassword] = useState(false);
+  const [otp, setOtp] = useState('');
+  const [otpStep, setOtpStep] = useState(false);
+  const [countdown, setCountdown] = useState(0);
 
   const from = (location.state as { from?: { pathname?: string } } | null)?.from?.pathname;
 
-  const handleSubmit = async (event: React.FormEvent) => {
-    event.preventDefault();
-    login.mutate(
-      { email, password },
+  useEffect(() => {
+    if (countdown <= 0) {
+      return;
+    }
+    const timer = window.setInterval(() => {
+      setCountdown((value) => {
+        if (value <= 1) {
+          window.clearInterval(timer);
+          return 0;
+        }
+        return value - 1;
+      });
+    }, 1000);
+    return () => window.clearInterval(timer);
+  }, [countdown]);
+
+  const sendOtpForEmail = () => {
+    if (!email) {
+      return;
+    }
+    sendOtp.mutate(
+      { email },
       {
         onSuccess: () => {
-          toast.success('Logged in successfully');
-          navigate(from ?? '/dashboard', { replace: true });
+          setOtpStep(true);
+          setCountdown(RESEND_SECONDS);
+          toast.success(`OTP sent to ${email}`);
         },
-        onError: () => {
-          toast.error('Invalid email or password');
+        onError: (error) => {
+          toast.error(getApiError(error) ?? 'Failed to send OTP. Please try again.');
         },
       },
     );
+  };
+
+  const handleSendOtp = async (event: React.FormEvent) => {
+    event.preventDefault();
+    sendOtpForEmail();
+  };
+
+  const handleVerifyOtp = async (event: React.FormEvent) => {
+    event.preventDefault();
+    login.mutate(
+      { email, otp },
+      {
+        onSuccess: () => {
+          toast.success('Logged in successfully');
+          window.setTimeout(() => navigate(from ?? '/dashboard', { replace: true }), OTP_SUCCESS_HOLD_MS);
+        },
+        onError: (error) => {
+          toast.error(getApiError(error) ?? 'Invalid or expired OTP. Please try again.');
+        },
+      },
+    );
+  };
+
+  const hasOtp = otpStep;
+  const stepTransition = {
+    duration: reducedMotion ? 0 : 0.32,
+    ease: [0.16, 1, 0.3, 1] as const,
   };
 
   return (
@@ -43,8 +99,12 @@ export default function Login() {
 
       <AuthShell
         badge="Administrator"
-        title="Admin login"
-        subtitle="Sign in to manage courses, learners, batches and payments."
+        title={hasOtp ? 'Check your inbox' : 'Admin login'}
+        subtitle={
+          hasOtp
+            ? `Enter the 6-digit code we sent to ${email}.`
+            : 'Enter your registered admin email and we will send you a one-time password.'
+        }
         highlights={[
           { icon: 'chart', text: 'Live revenue and enrolment analytics' },
           { icon: 'users', text: 'Learner, trainer and batch management' },
@@ -59,49 +119,120 @@ export default function Login() {
           </>
         }
       >
-        <form onSubmit={handleSubmit} className="space-y-5">
-          <IconField
-            id="login-email"
-            label="Email"
-            icon="mail"
-            type="email"
-            required
-            value={email}
-            onChange={setEmail}
-            placeholder="admin@example.com"
-            autoComplete="email"
-            disabled={login.isPending}
-          />
+        {/* Two-step progress */}
+        <ol className="mb-7 flex items-center gap-3" aria-label="Login steps">
+          {['Email', 'Verify'].map((label, index) => {
+            const isDone = index === 0 && hasOtp;
+            const isCurrent = index === (hasOtp ? 1 : 0);
+            return (
+              <li key={label} className="flex flex-1 items-center gap-2">
+                <span
+                  className={`flex h-7 w-7 shrink-0 items-center justify-center rounded-full text-xs font-bold transition-colors ${
+                    isDone
+                      ? 'bg-emerald-500 text-white'
+                      : isCurrent
+                        ? 'bg-brand-600 text-white'
+                        : 'bg-slate-100 text-slate-400'
+                  }`}
+                >
+                  {isDone ? <Icon name="check" size={13} /> : index + 1}
+                </span>
+                <span
+                  className={`text-xs font-medium ${isCurrent ? 'text-slate-900' : 'text-slate-400'}`}
+                >
+                  {label}
+                </span>
+                {index === 0 && (
+                  <span
+                    className={`ml-1 h-px flex-1 transition-colors ${
+                      hasOtp ? 'bg-emerald-300' : 'bg-slate-200'
+                    }`}
+                  />
+                )}
+              </li>
+            );
+          })}
+        </ol>
 
-          <IconField
-            id="login-password"
-            label="Password"
-            icon="lock"
-            type={showPassword ? 'text' : 'password'}
-            required
-            value={password}
-            onChange={setPassword}
-            placeholder="Enter your password"
-            autoComplete="current-password"
-            disabled={login.isPending}
-            rightAction={
-              <button
-                type="button"
-                onClick={() => setShowPassword((value) => !value)}
-                className="rounded-full p-1.5 text-slate-400 transition-colors hover:text-brand-600"
-                aria-label={showPassword ? 'Hide password' : 'Show password'}
-                tabIndex={-1}
-              >
-                <Icon name={showPassword ? 'eye-off' : 'eye'} size={17} />
+        <AnimatePresence mode="wait" initial={false}>
+          {!hasOtp ? (
+            <motion.form
+              key="email-step"
+              onSubmit={handleSendOtp}
+              className="space-y-5"
+              initial={reducedMotion ? false : { opacity: 0, x: -14 }}
+              animate={{ opacity: 1, x: 0 }}
+              exit={reducedMotion ? undefined : { opacity: 0, x: 14 }}
+              transition={stepTransition}
+            >
+              <IconField
+                id="login-email"
+                label="Email"
+                icon="mail"
+                type="email"
+                required
+                value={email}
+                onChange={setEmail}
+                placeholder="admin@example.com"
+                autoComplete="email"
+                disabled={sendOtp.isPending}
+              />
+
+              <button type="submit" disabled={sendOtp.isPending} className="btn-primary w-full py-3">
+                {sendOtp.isPending ? 'Sending…' : 'Send OTP'}
+                {!sendOtp.isPending && <Icon name="arrow-right" size={16} />}
               </button>
-            }
-          />
+            </motion.form>
+          ) : (
+            <motion.form
+              key="otp-step"
+              onSubmit={handleVerifyOtp}
+              className="space-y-5"
+              initial={reducedMotion ? false : { opacity: 0, x: 14 }}
+              animate={{ opacity: 1, x: 0 }}
+              exit={reducedMotion ? undefined : { opacity: 0, x: -14 }}
+              transition={stepTransition}
+            >
+              <OtpInput
+                value={otp}
+                onChange={setOtp}
+                disabled={login.isPending}
+                error={login.isError}
+                success={login.isSuccess}
+              />
 
-          <button type="submit" disabled={login.isPending} className="btn-primary w-full py-3">
-            {login.isPending ? 'Signing in…' : 'Sign In'}
-            {!login.isPending && <Icon name="arrow-right" size={16} />}
-          </button>
-        </form>
+              <button
+                type="submit"
+                disabled={login.isPending || otp.length !== 6}
+                className="btn-primary w-full py-3"
+              >
+                {login.isPending ? 'Verifying…' : 'Verify & Login'}
+              </button>
+
+              <div className="flex items-center justify-between text-sm">
+                <button
+                  type="button"
+                  onClick={() => {
+                    setOtp('');
+                    setOtpStep(false);
+                    setCountdown(0);
+                  }}
+                  className="font-medium text-brand-600 hover:underline"
+                >
+                  Change email
+                </button>
+                <button
+                  type="button"
+                  onClick={sendOtpForEmail}
+                  disabled={sendOtp.isPending || countdown > 0}
+                  className="font-medium text-brand-600 hover:underline disabled:opacity-50"
+                >
+                  {countdown > 0 ? `Resend in ${countdown}s` : 'Resend OTP'}
+                </button>
+              </div>
+            </motion.form>
+          )}
+        </AnimatePresence>
       </AuthShell>
     </>
   );

@@ -17,16 +17,16 @@ import {
   ApiTags,
 } from '@nestjs/swagger';
 import { CourseStatus, Role } from '@prisma/client';
-import { CourseBundlesService } from './course-bundles.service';
+import { BundlesService } from './bundles.service';
 import { CreateCourseBundleDto } from './dto/create-course-bundle.dto';
 import { UpdateCourseBundleDto } from './dto/update-course-bundle.dto';
-import { Public } from '../../common/decorators/public.decorator';
-import { Roles } from '../../common/decorators/roles.decorator';
+import { Public } from '../../../common/decorators/public.decorator';
+import { Roles } from '../../../common/decorators/roles.decorator';
 
 @ApiTags('Course Bundles')
 @Controller('bundles')
-export class CourseBundlesController {
-  constructor(private readonly courseBundlesService: CourseBundlesService) {}
+export class BundlesController {
+  constructor(private readonly bundlesService: BundlesService) {}
 
   @Public()
   @Get()
@@ -40,21 +40,11 @@ export class CourseBundlesController {
     @Query('pageSize') pageSize?: string,
     @Query('search') search?: string,
   ) {
-    return this.courseBundlesService.findAll({
+    return this.bundlesService.findAll({
       page: page ? parseInt(page, 10) : undefined,
       pageSize: pageSize ? parseInt(pageSize, 10) : undefined,
       search,
     });
-  }
-
-  @Public()
-  @Get(':slug')
-  @HttpCode(HttpStatus.OK)
-  @ApiOperation({ summary: 'Get a published bundle by slug' })
-  @ApiResponse({ status: 200, description: 'Bundle found' })
-  @ApiResponse({ status: 404, description: 'Bundle not found' })
-  findOne(@Param('slug') slug: string) {
-    return this.courseBundlesService.findOne(slug);
   }
 
   @Roles(Role.ADMIN)
@@ -71,7 +61,7 @@ export class CourseBundlesController {
     @Query('search') search?: string,
     @Query('status') status?: CourseStatus,
   ) {
-    return this.courseBundlesService.adminFindAll({
+    return this.bundlesService.adminFindAll({
       page: page ? parseInt(page, 10) : undefined,
       pageSize: pageSize ? parseInt(pageSize, 10) : undefined,
       search,
@@ -86,7 +76,17 @@ export class CourseBundlesController {
   @ApiResponse({ status: 200, description: 'Bundle found' })
   @ApiResponse({ status: 404, description: 'Bundle not found' })
   adminFindOne(@Param('id') id: string) {
-    return this.courseBundlesService.adminFindOne(id);
+    return this.bundlesService.adminFindOne(id);
+  }
+
+  @Public()
+  @Get(':slug')
+  @HttpCode(HttpStatus.OK)
+  @ApiOperation({ summary: 'Get a published bundle by slug' })
+  @ApiResponse({ status: 200, description: 'Bundle found' })
+  @ApiResponse({ status: 404, description: 'Bundle not found' })
+  findOne(@Param('slug') slug: string) {
+    return this.bundlesService.findOne(slug);
   }
 
   @Roles(Role.ADMIN)
@@ -96,7 +96,7 @@ export class CourseBundlesController {
   @ApiResponse({ status: 201, description: 'Bundle created' })
   @ApiResponse({ status: 409, description: 'Slug already exists' })
   create(@Body() dto: CreateCourseBundleDto) {
-    return this.courseBundlesService.create(dto);
+    return this.bundlesService.create(dto);
   }
 
   @Roles(Role.ADMIN)
@@ -106,7 +106,7 @@ export class CourseBundlesController {
   @ApiResponse({ status: 200, description: 'Bundle updated' })
   @ApiResponse({ status: 404, description: 'Bundle not found' })
   update(@Param('id') id: string, @Body() dto: UpdateCourseBundleDto) {
-    return this.courseBundlesService.update(id, dto);
+    return this.bundlesService.update(id, dto);
   }
 
   @Roles(Role.ADMIN)
@@ -114,7 +114,7 @@ export class CourseBundlesController {
   @HttpCode(HttpStatus.OK)
   @ApiOperation({ summary: '[Admin] Publish a course bundle' })
   publish(@Param('id') id: string) {
-    return this.courseBundlesService.publish(id);
+    return this.bundlesService.publish(id);
   }
 
   @Roles(Role.ADMIN)
@@ -122,7 +122,7 @@ export class CourseBundlesController {
   @HttpCode(HttpStatus.OK)
   @ApiOperation({ summary: '[Admin] Archive a course bundle' })
   archive(@Param('id') id: string) {
-    return this.courseBundlesService.archive(id);
+    return this.bundlesService.archive(id);
   }
 
   @Roles(Role.ADMIN)
@@ -132,6 +132,6 @@ export class CourseBundlesController {
   @ApiResponse({ status: 200, description: 'Bundle deleted' })
   @ApiResponse({ status: 404, description: 'Bundle not found' })
   remove(@Param('id') id: string) {
-    return this.courseBundlesService.remove(id);
+    return this.bundlesService.remove(id);
   }
 }

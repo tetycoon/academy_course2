@@ -1,56 +1,70 @@
 import { create } from 'zustand';
 import type { AdminUser } from '@/types';
-import { ACCESS_TOKEN_KEY, REFRESH_TOKEN_KEY } from '@/lib/axios';
+import {
+  ACCESS_TOKEN_KEY,
+  AUTH_SESSION_EXPIRED_EVENT,
+  clearAccessToken,
+  httpPost,
+  setAccessToken,
+} from '@/lib/axios';
 
 const ADMIN_SESSION_KEY = 'antony_admin_session';
 
 interface AdminState {
   admin: AdminUser | null;
   isHydrated: boolean;
-  setSession: (admin: AdminUser, accessToken: string, refreshToken: string) => void;
+  setSession: (admin: AdminUser, accessToken: string) => void;
   clearSession: () => void;
-  hydrate: () => void;
+  hydrate: () => Promise<void>;
 }
 
 export const useAdminStore = create<AdminState>((set) => ({
   admin: null,
   isHydrated: false,
-  setSession: (admin, accessToken, refreshToken) => {
+  setSession: (admin, accessToken) => {
     localStorage.setItem(ADMIN_SESSION_KEY, JSON.stringify(admin));
-    localStorage.setItem(ACCESS_TOKEN_KEY, accessToken);
-    localStorage.setItem(REFRESH_TOKEN_KEY, refreshToken);
+    setAccessToken(ACCESS_TOKEN_KEY, accessToken);
     set({ admin, isHydrated: true });
   },
   clearSession: () => {
     localStorage.removeItem(ADMIN_SESSION_KEY);
-    localStorage.removeItem(ACCESS_TOKEN_KEY);
-    localStorage.removeItem(REFRESH_TOKEN_KEY);
+    clearAccessToken(ACCESS_TOKEN_KEY);
     set({ admin: null, isHydrated: true });
   },
-  hydrate: () => {
+  hydrate: async () => {
     const stored = localStorage.getItem(ADMIN_SESSION_KEY);
-    const token = localStorage.getItem(ACCESS_TOKEN_KEY);
-    if (stored && token) {
+    localStorage.removeItem(ACCESS_TOKEN_KEY);
+    if (stored) {
       try {
         const admin = JSON.parse(stored) as AdminUser;
         if (admin?.id && admin?.email) {
+          const { accessToken } = await httpPost<{ accessToken: string }>('/auth/refresh');
+          setAccessToken(ACCESS_TOKEN_KEY, accessToken);
           set({ admin, isHydrated: true });
           return;
         }
       } catch {
-        // corrupt storage, fall through to cleanup
+        // The stored profile is corrupt or its HTTP-only refresh session expired.
       }
     }
     localStorage.removeItem(ADMIN_SESSION_KEY);
-    localStorage.removeItem(ACCESS_TOKEN_KEY);
-    localStorage.removeItem(REFRESH_TOKEN_KEY);
+    clearAccessToken(ACCESS_TOKEN_KEY);
     set({ admin: null, isHydrated: true });
   },
 }));
 
+if (typeof window !== 'undefined') {
+  window.addEventListener(AUTH_SESSION_EXPIRED_EVENT, (event) => {
+    const { accessKey } = (event as CustomEvent<{ accessKey?: string }>).detail ?? {};
+    if (accessKey === ACCESS_TOKEN_KEY) {
+      useAdminStore.getState().clearSession();
+    }
+  });
+}
+
 export const isAdminAuthenticated = (): boolean => {
   const { admin } = useAdminStore.getState();
-  return !!admin && !!localStorage.getItem(ACCESS_TOKEN_KEY);
+  return !!admin;
 };
 
 interface OtpState {

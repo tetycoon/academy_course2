@@ -5,10 +5,10 @@ import {
   MaxLength,
   IsInt,
   IsBoolean,
-  IsUrl,
   IsUUID,
 } from 'class-validator';
 import { ApiProperty, ApiPropertyOptional } from '@nestjs/swagger';
+import { IsMediaUrl } from '../../../common/decorators/is-media-url.decorator';
 
 export class CreateRecordedVideoDto {
   @ApiProperty({ example: 'uuid-of-course' })
@@ -28,7 +28,7 @@ export class CreateRecordedVideoDto {
   title: string;
 
   @ApiProperty({ example: 'https://example.com/video.mp4' })
-  @IsUrl()
+  @IsMediaUrl('/uploads/videos/')
   videoUrl: string;
 
   @ApiPropertyOptional({ example: '2:15:30' })

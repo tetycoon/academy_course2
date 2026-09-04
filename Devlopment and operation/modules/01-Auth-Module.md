@@ -3,6 +3,16 @@
 ## Purpose
 Handle customer authentication using Email OTP-based login. No password-based authentication. Manages OTP generation, verification, JWT token issuance, and token refresh lifecycle.
 
+## Current Session Behaviour
+
+- Customer authentication uses email OTP; the admin console uses email/password authentication.
+- Access tokens are held in memory. The rotating refresh token is stored in the HTTP-only `refresh_token` cookie,
+  scoped to `/api/auth/refresh`.
+- The browser hydrates a saved profile by refreshing its session before treating it as authenticated.
+- All concurrent 401 retries share one refresh request. This is required because a refresh token is single-use:
+  parallel refresh calls would otherwise reuse the old token and revoke the session.
+- If refresh fails, the relevant admin or customer Zustand session is cleared; the user must sign in again.
+
 ## Frontend
 
 ### Components
@@ -35,10 +45,11 @@ Handle customer authentication using Email OTP-based login. No password-based au
 
 | Method | Endpoint | Auth | Description |
 |--------|----------|------|-------------|
-| `POST` | `/api/auth/send-otp` | Public | Send 6-digit OTP to email |
-| `POST` | `/api/auth/verify-otp` | Public | Verify OTP, issue tokens |
+| `POST` | `/api/auth/otp/send` | Public | Send 6-digit OTP to email |
+| `POST` | `/api/auth/otp/verify` | Public | Verify OTP, issue tokens |
+| `POST` | `/api/auth/login` | Public | Admin email/password login |
 | `POST` | `/api/auth/refresh` | Cookie | Refresh access token |
-| `POST` | `/api/auth/logout` | JWT | Invalidate refresh token |
+| `POST` | `/api/auth/logout` | JWT | Revoke the active auth session |
 
 ### DTOs
 
@@ -64,8 +75,8 @@ Handle customer authentication using Email OTP-based login. No password-based au
 |--------|-------------|
 | `sendOtp(email)` | Generate 6-digit OTP, hash, store in OTPSession with 5-min TTL, send email |
 | `verifyOtp(email, otp)` | Find latest OTPSession, verify hash, mark verified, issue JWT pair |
-| `refreshToken(refreshToken)` | Verify refresh token from cookie, issue new access token |
-| `logout(refreshToken)` | Delete refresh token from Redis |
+| `refresh(refreshToken)` | Verify and rotate the database-backed refresh session, then issue a new access token |
+| `logout(sessionId)` | Revoke the active database-backed auth session |
 
 ### Guards
 | Guard | Scope | Logic |

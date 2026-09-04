@@ -28,6 +28,8 @@ Manage recorded video content for courses. Admin uploads and organizes videos in
 - **Watching**: Video player with progress bar
 - **Completed**: Green checkmark overlay on video thumbnail
 - **Edge Cases**: Large video uploads handled via presigned URLs; external video URLs (YouTube/Vimeo) supported
+- **Edit behaviour**: A video's course is immutable. For a private/R2-backed video, the edit form omits an empty
+  public `videoUrl` so metadata-only edits preserve the private media object and pass URL validation.
 
 ## Backend API
 
@@ -35,11 +37,13 @@ Manage recorded video content for courses. Admin uploads and organizes videos in
 
 | Method | Endpoint | Auth | Description |
 |--------|----------|------|-------------|
-| `POST` | `/api/recorded-videos` | Admin | Create video record |
+| `POST` | `/api/videos` | Admin | Create video record with a public URL |
 | `GET` | `/api/recorded-videos/course/:courseId` | Enrollment | List videos for course |
 | `GET` | `/api/recorded-videos/:id` | Enrollment | Single video detail + watch URL |
-| `PATCH` | `/api/recorded-videos/:id` | Admin | Update metadata |
-| `DELETE` | `/api/recorded-videos/:id` | Admin | Delete video |
+| `PATCH` | `/api/videos/:id` | Admin | Update metadata; course association is not changed |
+| `DELETE` | `/api/videos/:id` | Admin | Delete video |
+| `POST` | `/api/recorded-videos/upload/initiate` | Admin | Create a private/R2 upload operation |
+| `POST` | `/api/recorded-videos/:id/upload/complete` | Admin | Mark a completed private upload ready |
 | `POST` | `/api/recorded-videos/:id/progress` | Customer | Save watch progress (seconds watched) |
 | `GET` | `/api/recorded-videos/continue-watching` | Customer | Resume data for all enrolled courses |
 

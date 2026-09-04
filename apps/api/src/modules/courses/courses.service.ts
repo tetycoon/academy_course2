@@ -200,7 +200,6 @@ export class CoursesService {
             id: true,
             moduleName: true,
             title: true,
-            videoUrl: true,
             duration: true,
             order: true,
             isFree: true,

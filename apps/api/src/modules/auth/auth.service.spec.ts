@@ -33,6 +33,12 @@ const mockPrismaService = {
     findUnique: jest.fn(),
     update: jest.fn(),
   },
+  authSession: {
+    findUnique: jest.fn(),
+    create: jest.fn(),
+    update: jest.fn(),
+    updateMany: jest.fn(),
+  },
 };
 
 const mockJwtService = {
@@ -44,6 +50,7 @@ const mockConfigService = {
   get: jest.fn().mockImplementation(
     (_key: string, defaultValue?: unknown) => defaultValue,
   ),
+  getOrThrow: jest.fn(() => 'test-jwt-secret'),
 };
 
 const mockNotificationsService = {
@@ -57,6 +64,8 @@ const mockAdmin = {
   role: Role.ADMIN,
   passwordHash: 'hashed-password',
   lastLoginAt: null,
+  failedAttempts: 0,
+  lockedUntil: null,
 };
 
 const mockOtpSession = {
@@ -271,17 +280,31 @@ describe('AuthService', () => {
     });
   });
 
-  describe('adminLogin', () => {
-    it('should return admin and tokens when credentials are valid', async () => {
-      mockPrismaService.admin.findUnique.mockResolvedValue(mockAdmin);
+  describe('adminLoginWithOtp', () => {
+    const mockAdminOtpSession = {
+      ...mockOtpSession,
+      id: 'otp-admin-1',
+      email: 'admin@antonycourses.com',
+    };
+
+    it('should return admin and tokens for a valid OTP and registered admin email', async () => {
+      jest.useFakeTimers();
+      jest.setSystemTime(new Date('2026-08-01T10:01:00Z'));
+
+      mockPrismaService.oTPSession.findFirst.mockResolvedValue(mockAdminOtpSession);
       bcryptMock.compare.mockResolvedValue(true as never);
+      mockPrismaService.oTPSession.update.mockResolvedValue(mockAdminOtpSession);
+      mockPrismaService.admin.findUnique.mockResolvedValue(mockAdmin);
       mockJwtService.signAsync.mockResolvedValue('signed-token');
       mockPrismaService.admin.update.mockResolvedValue(mockAdmin);
+      mockPrismaService.authSession.create.mockResolvedValue({ id: 'session-1' });
 
-      const result = await service.adminLogin({
+      const result = await service.adminLoginWithOtp({
         email: 'ADMIN@AntonyCourses.com',
-        password: 'admin123',
+        otp: '123456',
       });
+
+      jest.useRealTimers();
 
       expect(mockPrismaService.admin.findUnique).toHaveBeenCalledWith({
         where: { email: 'admin@antonycourses.com' },
@@ -300,70 +323,82 @@ describe('AuthService', () => {
       });
     });
 
-    it('should throw UnauthorizedException when admin does not exist', async () => {
-      mockPrismaService.admin.findUnique.mockResolvedValue(null);
+    it('should throw UnauthorizedException when the OTP is invalid', async () => {
+      jest.useFakeTimers();
+      jest.setSystemTime(new Date('2026-08-01T10:01:00Z'));
 
-      await expect(
-        service.adminLogin({ email: 'nobody@example.com', password: 'admin123' }),
-      ).rejects.toThrow(UnauthorizedException);
-    });
-
-    it('should throw UnauthorizedException when password is incorrect', async () => {
-      mockPrismaService.admin.findUnique.mockResolvedValue(mockAdmin);
+      mockPrismaService.oTPSession.findFirst.mockResolvedValue(mockAdminOtpSession);
       bcryptMock.compare.mockResolvedValue(false as never);
 
       await expect(
-        service.adminLogin({
-          email: 'admin@antonycourses.com',
-          password: 'wrong-password',
-        }),
+        service.adminLoginWithOtp({ email: 'admin@antonycourses.com', otp: '999999' }),
       ).rejects.toThrow(UnauthorizedException);
+
+      jest.useRealTimers();
+      expect(mockPrismaService.admin.findUnique).not.toHaveBeenCalled();
+    });
+
+    it('should throw UnauthorizedException when the email is not a registered admin', async () => {
+      jest.useFakeTimers();
+      jest.setSystemTime(new Date('2026-08-01T10:01:00Z'));
+
+      mockPrismaService.oTPSession.findFirst.mockResolvedValue({
+        ...mockAdminOtpSession,
+        email: 'nobody@example.com',
+      });
+      bcryptMock.compare.mockResolvedValue(true as never);
+      mockPrismaService.oTPSession.update.mockResolvedValue(mockAdminOtpSession);
+      mockPrismaService.admin.findUnique.mockResolvedValue(null);
+
+      await expect(
+        service.adminLoginWithOtp({ email: 'nobody@example.com', otp: '123456' }),
+      ).rejects.toThrow(UnauthorizedException);
+
+      jest.useRealTimers();
     });
   });
 
   describe('refresh', () => {
     it('should issue new tokens for a valid refresh token', async () => {
-      mockJwtService.verify.mockReturnValue({
-        sub: 'admin-1',
-        email: 'admin@antonycourses.com',
-        role: Role.ADMIN,
+      mockPrismaService.authSession.findUnique.mockResolvedValue({
+        id: 'session-1', userId: 'admin-1', role: Role.ADMIN,
+        refreshTokenHash: 'hash', previousRefreshTokenHash: null,
+        revokedAt: null, expiresAt: new Date(Date.now() + 60_000), absoluteExpiresAt: new Date(Date.now() + 60_000),
       });
       mockPrismaService.admin.findUnique.mockResolvedValue(mockAdmin);
       mockJwtService.signAsync.mockResolvedValue('signed-token');
+      bcryptMock.compare.mockResolvedValue(true as never);
 
-      const result = await service.refresh('valid-refresh-token');
+      const result = await service.refresh('session-1.valid-secret');
 
       expect(result.accessToken).toBe('signed-token');
-      expect(result.refreshToken).toBe('signed-token');
+      expect(result.refreshToken).toMatch(/^session-1\./);
     });
 
     it('should throw UnauthorizedException when refresh token is invalid', async () => {
-      mockJwtService.verify.mockImplementation(() => {
-        throw new Error('invalid token');
-      });
-
       await expect(service.refresh('bad-token')).rejects.toThrow(
         UnauthorizedException,
       );
     });
 
     it('should throw UnauthorizedException when admin no longer exists', async () => {
-      mockJwtService.verify.mockReturnValue({
-        sub: 'admin-1',
-        email: 'admin@antonycourses.com',
-        role: Role.ADMIN,
+      mockPrismaService.authSession.findUnique.mockResolvedValue({
+        id: 'session-1', userId: 'admin-1', role: Role.ADMIN,
+        refreshTokenHash: 'hash', previousRefreshTokenHash: null,
+        revokedAt: null, expiresAt: new Date(Date.now() + 60_000), absoluteExpiresAt: new Date(Date.now() + 60_000),
       });
+      bcryptMock.compare.mockResolvedValue(true as never);
       mockPrismaService.admin.findUnique.mockResolvedValue(null);
 
-      await expect(service.refresh('valid-token')).rejects.toThrow(
+      await expect(service.refresh('session-1.valid-secret')).rejects.toThrow(
         UnauthorizedException,
       );
     });
   });
 
   describe('logout', () => {
-    it('should return a success message', () => {
-      expect(service.logout()).toEqual({
+    it('should return a success message', async () => {
+      await expect(service.logout()).resolves.toEqual({
         message: 'Logged out successfully',
       });
     });
