@@ -1,0 +1,36 @@
+# Dependencies (installed fresh inside the image)
+node_modules
+**/node_modules
+
+# Build outputs (rebuilt inside the image)
+**/dist
+**/.next
+**/build
+
+# Version control
+.git
+.gitnexus
+
+# Local dev artifacts
+apps/api/uploads
+*.log
+npm-debug.log*
+pnpm-debug.log*
+
+# Env files — real secrets are injected at runtime via env_file, never baked
+# into the image
+.env
+.env.*
+!.env.example
+!.env.production.example
+
+# Editor / OS
+.vscode
+.idea
+.DS_Store
+Thumbs.db
+
+# Docs and project knowledge (not needed inside the image)
+Devlopment and operation
+*.md
+!README.md

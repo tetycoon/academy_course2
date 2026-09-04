@@ -1,5 +1,10 @@
 generator client {
-  provider = "prisma-client-js"
+  provider      = "prisma-client-js"
+  // "native" keeps local dev (Windows/macOS/glibc Linux) working exactly as
+  // before; the musl-openssl-3.0.x target matches the production Docker
+  // image (node:20-alpine, which ships OpenSSL 3 — Prisma's default
+  // "linux-musl" target is built for 1.1 and fails to load on it).
+  binaryTargets = ["native", "linux-musl-openssl-3.0.x"]
 }
 
 datasource db {

@@ -12,7 +12,9 @@ docker compose -f "${COMPOSE_FILE}" up -d
 echo "[Step 2/3] Verifying rollback..."
 sleep 10
 docker compose -f "${COMPOSE_FILE}" ps
-curl -f http://localhost:4000/health
+# The api port isn't published to the host — only nginx's 80/443 are — so
+# this checks over the Docker network via the container itself.
+docker compose -f "${COMPOSE_FILE}" exec -T api curl -f http://localhost:4000/api/health
 
 echo "[Step 3/3] Notifying..."
 echo "Rollback completed successfully!"
