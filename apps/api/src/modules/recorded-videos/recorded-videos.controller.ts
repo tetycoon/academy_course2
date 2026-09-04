@@ -20,6 +20,7 @@ import { SaveWatchProgressDto } from './dto/save-watch-progress.dto';
 import { Public } from '../../common/decorators/public.decorator';
 import { Roles } from '../../common/decorators/roles.decorator';
 import { CurrentUser } from '../../common/decorators/current-user.decorator';
+import { SkipAudit } from '../../common/decorators/skip-audit.decorator';
 import { Role } from '@prisma/client';
 import { InitiateR2UploadDto } from './dto/initiate-r2-upload.dto';
 
@@ -109,6 +110,7 @@ export class RecordedVideosController {
   }
 
   @Roles(Role.CUSTOMER)
+  @SkipAudit()
   @Post('recorded-videos/:id/progress')
   @HttpCode(HttpStatus.OK)
   @ApiBearerAuth('JWT-auth')

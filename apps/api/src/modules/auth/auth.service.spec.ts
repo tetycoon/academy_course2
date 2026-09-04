@@ -11,6 +11,7 @@ import { Role } from '@prisma/client';
 import { AuthService } from './auth.service';
 import { PrismaService } from '../../prisma/prisma.service';
 import { NotificationsService } from '../notifications/notifications.service';
+import { AuditLogService } from '../audit-log/audit-log.service';
 
 jest.mock('bcrypt', () => ({
   hash: jest.fn(),
@@ -57,6 +58,10 @@ const mockNotificationsService = {
   sendOtpEmail: jest.fn(() => Promise.resolve()),
 };
 
+const mockAuditLogService = {
+  record: jest.fn(() => Promise.resolve()),
+};
+
 const mockAdmin = {
   id: 'admin-1',
   email: 'admin@antonycourses.com',
@@ -93,6 +98,7 @@ describe('AuthService', () => {
         { provide: JwtService, useValue: mockJwtService },
         { provide: ConfigService, useValue: mockConfigService },
         { provide: NotificationsService, useValue: mockNotificationsService },
+        { provide: AuditLogService, useValue: mockAuditLogService },
       ],
     }).compile();
 

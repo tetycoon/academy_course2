@@ -4,10 +4,11 @@ import {
   BadRequestException,
   Logger,
 } from '@nestjs/common';
-import { EnrollmentStatus, Prisma } from '@prisma/client';
+import { EnrollmentStatus, Prisma, Role } from '@prisma/client';
 import { PrismaService } from '../../prisma/prisma.service';
 import { NotificationsService } from '../notifications/notifications.service';
 import { CertificatesService } from '../certificates/certificates.service';
+import { AuditLogService } from '../audit-log/audit-log.service';
 
 export type EnrollmentListQuery = {
   page?: number;
@@ -27,6 +28,7 @@ export class EnrollmentsService {
     private prismaService: PrismaService,
     private notificationsService: NotificationsService,
     private certificatesService: CertificatesService,
+    private auditLogService: AuditLogService,
   ) {}
 
   async findAll(query: EnrollmentListQuery = {}) {
@@ -391,6 +393,22 @@ export class EnrollmentsService {
         courseTitle: updated.course.title,
       }),
     );
+
+    // Watch-progress ticks are excluded from the generic audit interceptor
+    // (too high-frequency to be meaningful), so course completion — the
+    // milestone that actually matters — is logged explicitly here. This
+    // covers both a student finishing the last video and an admin manually
+    // completing an enrollment, since both paths call this method.
+    void this.auditLogService.record({
+      actorId: updated.customer.id,
+      actorRole: Role.CUSTOMER,
+      actorEmail: updated.customer.email,
+      actorName: updated.customer.name,
+      action: 'COURSE_COMPLETED',
+      resourceType: 'enrollment',
+      resourceId: updated.id,
+      metadata: { courseId: updated.course.id, courseTitle: updated.course.title },
+    });
 
     this.safeDispatch(() =>
       this.certificatesService.issueAndSendForCompletedEnrollment(updated.id),

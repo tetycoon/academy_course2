@@ -17,7 +17,8 @@ import {
   ApiResponse,
   ApiBearerAuth,
 } from '@nestjs/swagger';
-import { AuthService } from './auth.service';
+import { Role } from '@prisma/client';
+import { AuthService, RequestContext } from './auth.service';
 import { SendOtpDto, VerifyOtpDto } from './dto/otp.dto';
 import { CompleteRegistrationDto } from './dto/complete-registration.dto';
 import { Public } from '../../common/decorators/public.decorator';
@@ -57,8 +58,15 @@ export class AuthController {
   @ApiOperation({ summary: 'Verify OTP and log in a customer' })
   @ApiResponse({ status: 200, description: 'Customer logged in successfully' })
   @ApiResponse({ status: 401, description: 'Invalid OTP or no account found' })
-  async verifyOtpAndLogin(@Body() dto: VerifyOtpDto, @Res({ passthrough: true }) response: Response) {
-    return this.withRefreshCookie(response, await this.authService.verifyOtpAndLogin(dto));
+  async verifyOtpAndLogin(
+    @Body() dto: VerifyOtpDto,
+    @Req() request: Request,
+    @Res({ passthrough: true }) response: Response,
+  ) {
+    return this.withRefreshCookie(
+      response,
+      await this.authService.verifyOtpAndLogin(dto, this.requestContext(request)),
+    );
   }
 
   @Public()
@@ -77,8 +85,15 @@ export class AuthController {
   @ApiOperation({ summary: 'Verify OTP and log in an admin' })
   @ApiResponse({ status: 200, description: 'Admin logged in successfully' })
   @ApiResponse({ status: 401, description: 'Invalid OTP or not an admin email' })
-  async adminVerifyOtpAndLogin(@Body() dto: VerifyOtpDto, @Res({ passthrough: true }) response: Response) {
-    return this.withRefreshCookie(response, await this.authService.adminLoginWithOtp(dto));
+  async adminVerifyOtpAndLogin(
+    @Body() dto: VerifyOtpDto,
+    @Req() request: Request,
+    @Res({ passthrough: true }) response: Response,
+  ) {
+    return this.withRefreshCookie(
+      response,
+      await this.authService.adminLoginWithOtp(dto, this.requestContext(request)),
+    );
   }
 
   @Public()
@@ -100,9 +115,12 @@ export class AuthController {
   @ApiBearerAuth('JWT-auth')
   @ApiOperation({ summary: 'Logout (client-side token discard)' })
   @ApiResponse({ status: 200, description: 'Logout successful' })
-  async logout(@CurrentUser() user: { sessionId?: string }, @Res({ passthrough: true }) response: Response) {
+  async logout(
+    @CurrentUser() user: { id: string; email: string; name: string; role: Role; sessionId?: string },
+    @Res({ passthrough: true }) response: Response,
+  ) {
     response.clearCookie('refresh_token', this.refreshCookieOptions());
-    return this.authService.logout(user.sessionId);
+    return this.authService.logout(user.sessionId, user);
   }
 
   @UseGuards(JwtAuthGuard)
@@ -121,6 +139,13 @@ export class AuthController {
     delete body.refreshToken;
     delete body.refreshExpiresAt;
     return body;
+  }
+
+  private requestContext(request: Request): RequestContext {
+    return {
+      ipAddress: request.ip ?? request.socket?.remoteAddress,
+      userAgent: request.headers?.['user-agent'],
+    };
   }
 
   private refreshCookieOptions() {

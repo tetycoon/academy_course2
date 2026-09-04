@@ -180,6 +180,33 @@ model AuthSession {
   @@index([expiresAt])
 }
 
+// Actor fields are denormalized (no FK to Admin/Customer) so the audit trail
+// survives account deletion and stays intact even for failed-login attempts
+// against emails that don't resolve to any account.
+model AuditLog {
+  id           String   @id @default(uuid())
+  actorId      String?
+  actorRole    Role?
+  actorEmail   String?
+  actorName    String?
+  action       String
+  method       String?
+  path         String?
+  resourceType String?
+  resourceId   String?
+  statusCode   Int?
+  success      Boolean  @default(true)
+  ipAddress    String?
+  userAgent    String?
+  metadata     Json?
+  createdAt    DateTime @default(now())
+
+  @@index([actorId])
+  @@index([actorRole])
+  @@index([action])
+  @@index([createdAt])
+}
+
 model CustomerRegistrationInterest {
   id               String              @id @default(uuid())
   customerId       String              @unique

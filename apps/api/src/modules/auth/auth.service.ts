@@ -14,6 +14,7 @@ import { AuthSessionRevocationReason } from '@prisma/client';
 import { randomInt, randomBytes } from 'crypto';
 import { PrismaService } from '../../prisma/prisma.service';
 import { NotificationsService } from '../notifications/notifications.service';
+import { AuditLogService } from '../audit-log/audit-log.service';
 import { SendOtpDto, VerifyOtpDto } from './dto/otp.dto';
 import { CompleteRegistrationDto } from './dto/complete-registration.dto';
 import { JwtPayload } from './strategies/jwt.strategy';
@@ -21,6 +22,11 @@ import { JwtPayload } from './strategies/jwt.strategy';
 export const OTP_TTL_MS = 5 * 60 * 1000;
 export const OTP_MAX_VERIFY_ATTEMPTS = 3;
 export const OTP_LOCK_MS = 5 * 60 * 1000;
+
+export interface RequestContext {
+  ipAddress?: string;
+  userAgent?: string;
+}
 
 @Injectable()
 export class AuthService {
@@ -31,6 +37,7 @@ export class AuthService {
     private jwtService: JwtService,
     private configService: ConfigService,
     private notificationsService: NotificationsService,
+    private auditLogService: AuditLogService,
   ) {}
 
   async sendOtp(dto: SendOtpDto) {
@@ -90,53 +97,77 @@ export class AuthService {
     };
   }
 
-  async verifyOtpAndLogin(dto: VerifyOtpDto) {
+  async verifyOtpAndLogin(dto: VerifyOtpDto, context: RequestContext = {}) {
     const email = dto.email.toLowerCase().trim();
 
-    const session = await this.findValidSession(email);
+    try {
+      const session = await this.findValidSession(email);
 
-    await this.markAttemptOrLock(session, dto.otp);
+      await this.markAttemptOrLock(session, dto.otp);
 
-    let customer = await this.prismaService.customer.findFirst({
-      where: { email, deletedAt: null },
-    });
-
-    if (!customer) {
-      customer = await this.prismaService.customer.create({
-        data: {
-          name: this.displayNameFromEmail(email),
-          email,
-        },
+      let customer = await this.prismaService.customer.findFirst({
+        where: { email, deletedAt: null },
       });
-      this.logger.log(
-        `Auto-created customer account for verified email: ${email}`,
+
+      if (!customer) {
+        customer = await this.prismaService.customer.create({
+          data: {
+            name: this.displayNameFromEmail(email),
+            email,
+          },
+        });
+        this.logger.log(
+          `Auto-created customer account for verified email: ${email}`,
+        );
+      }
+
+      const tokens = await this.generateTokens(
+        customer.id,
+        customer.email,
+        Role.CUSTOMER,
       );
+
+      await this.prismaService.customer.update({
+        where: { id: customer.id },
+        data: { lastLoginAt: new Date() },
+      });
+
+      this.logger.log(`Customer logged in: ${customer.email}`);
+
+      void this.auditLogService.record({
+        actorId: customer.id,
+        actorRole: Role.CUSTOMER,
+        actorEmail: customer.email,
+        actorName: customer.name,
+        action: 'LOGIN_SUCCESS',
+        success: true,
+        ipAddress: context.ipAddress,
+        userAgent: context.userAgent,
+      });
+
+      return {
+        customer: {
+          id: customer.id,
+          name: customer.name,
+          email: customer.email,
+          mobile: customer.mobile,
+          city: customer.city,
+          state: customer.state,
+        },
+        ...tokens,
+      };
+    } catch (error) {
+      void this.auditLogService.record({
+        actorEmail: email,
+        actorRole: Role.CUSTOMER,
+        action: 'LOGIN_FAILED',
+        success: false,
+        ipAddress: context.ipAddress,
+        userAgent: context.userAgent,
+        metadata: { reason: (error as Error).message },
+      });
+      throw error;
     }
-
-    const tokens = await this.generateTokens(
-      customer.id,
-      customer.email,
-      Role.CUSTOMER,
-    );
-
-    await this.prismaService.customer.update({
-      where: { id: customer.id },
-      data: { lastLoginAt: new Date() },
-    });
-
-    this.logger.log(`Customer logged in: ${customer.email}`);
-
-    return {
-      customer: {
-        id: customer.id,
-        name: customer.name,
-        email: customer.email,
-        mobile: customer.mobile,
-        city: customer.city,
-        state: customer.state,
-      },
-      ...tokens,
-    };
   }
 
   async completeRegistration(dto: CompleteRegistrationDto) {
@@ -183,38 +214,62 @@ export class AuthService {
     };
   }
 
-  async adminLoginWithOtp(dto: VerifyOtpDto) {
+  async adminLoginWithOtp(dto: VerifyOtpDto, context: RequestContext = {}) {
     const email = dto.email.toLowerCase().trim();
 
-    const session = await this.findValidSession(email);
-    await this.markAttemptOrLock(session, dto.otp);
+    try {
+      const session = await this.findValidSession(email);
+      await this.markAttemptOrLock(session, dto.otp);
 
-    const admin = await this.prismaService.admin.findUnique({
-      where: { email },
-    });
+      const admin = await this.prismaService.admin.findUnique({
+        where: { email },
+      });
 
-    if (!admin) {
-      throw new UnauthorizedException('This email is not registered as an admin');
+      if (!admin) {
+        throw new UnauthorizedException('This email is not registered as an admin');
+      }
+
+      const tokens = await this.generateTokens(admin.id, admin.email, admin.role);
+
+      await this.prismaService.admin.update({
+        where: { id: admin.id },
+        data: { lastLoginAt: new Date() },
+      });
+
+      this.logger.log(`Admin logged in: ${admin.email}`);
+
+      void this.auditLogService.record({
+        actorId: admin.id,
+        actorRole: Role.ADMIN,
+        actorEmail: admin.email,
+        actorName: admin.name,
+        action: 'LOGIN_SUCCESS',
+        success: true,
+        ipAddress: context.ipAddress,
+        userAgent: context.userAgent,
+      });
+
+      return {
+        admin: {
+          id: admin.id,
+          email: admin.email,
+          name: admin.name,
+          role: admin.role,
+        },
+        ...tokens,
+      };
+    } catch (error) {
+      void this.auditLogService.record({
+        actorEmail: email,
+        actorRole: Role.ADMIN,
+        action: 'LOGIN_FAILED',
+        success: false,
+        ipAddress: context.ipAddress,
+        userAgent: context.userAgent,
+        metadata: { reason: (error as Error).message },
+      });
+      throw error;
     }
-
-    const tokens = await this.generateTokens(admin.id, admin.email, admin.role);
-
-    await this.prismaService.admin.update({
-      where: { id: admin.id },
-      data: { lastLoginAt: new Date() },
-    });
-
-    this.logger.log(`Admin logged in: ${admin.email}`);
-
-    return {
-      admin: {
-        id: admin.id,
-        email: admin.email,
-        name: admin.name,
-        role: admin.role,
-      },
-      ...tokens,
-    };
   }
 
   async refresh(refreshToken: string) {
@@ -280,8 +335,23 @@ export class AuthService {
     }
   }
 
-  async logout(sessionId?: string) {
+  async logout(
+    sessionId?: string,
+    user?: { id: string; email: string; name: string; role: Role },
+  ) {
     if (sessionId) await this.revokeSession(sessionId, AuthSessionRevocationReason.LOGOUT);
+
+    if (user) {
+      void this.auditLogService.record({
+        actorId: user.id,
+        actorRole: user.role,
+        actorEmail: user.email,
+        actorName: user.name,
+        action: 'LOGOUT',
+        success: true,
+      });
+    }
+
     return { message: 'Logged out successfully' };
   }
 

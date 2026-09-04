@@ -5,6 +5,7 @@ import { EnrollmentsService } from './enrollments.service';
 import { PrismaService } from '../../prisma/prisma.service';
 import { NotificationsService } from '../notifications/notifications.service';
 import { CertificatesService } from '../certificates/certificates.service';
+import { AuditLogService } from '../audit-log/audit-log.service';
 
 const mockPrismaService = {
   enrollment: {
@@ -37,6 +38,10 @@ const mockNotificationsService = {
   sendTrainerAssigned: jest.fn(() => Promise.resolve()),
   sendSlotAssigned: jest.fn(() => Promise.resolve()),
   sendCourseCompleted: jest.fn(() => Promise.resolve()),
+};
+
+const mockAuditLogService = {
+  record: jest.fn(() => Promise.resolve()),
 };
 
 const mockEnrollment = {
@@ -72,6 +77,7 @@ describe('EnrollmentsService', () => {
         { provide: PrismaService, useValue: mockPrismaService },
         { provide: NotificationsService, useValue: mockNotificationsService },
         { provide: CertificatesService, useValue: mockCertificatesService },
+        { provide: AuditLogService, useValue: mockAuditLogService },
       ],
     }).compile();
 

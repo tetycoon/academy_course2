@@ -436,6 +436,25 @@ export interface NotificationListItem {
   customer: CustomerRef;
 }
 
+export interface AuditLogEntry {
+  id: string;
+  actorId: string | null;
+  actorRole: 'ADMIN' | 'CUSTOMER' | null;
+  actorEmail: string | null;
+  actorName: string | null;
+  action: string;
+  method: string | null;
+  path: string | null;
+  resourceType: string | null;
+  resourceId: string | null;
+  statusCode: number | null;
+  success: boolean;
+  ipAddress: string | null;
+  userAgent: string | null;
+  metadata: Record<string, unknown> | null;
+  createdAt: string;
+}
+
 export interface SendNotificationInput {
   customerIds?: string[];
   courseId?: string;
