@@ -14,7 +14,7 @@ env:
 
   REGISTRY: ghcr.io
 
-  IMAGE_OWNER:tamilarasan-coder
+  IMAGE_OWNER: tamilarasan-coder
 
 jobs:
 
