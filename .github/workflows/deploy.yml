@@ -126,11 +126,21 @@ jobs:
 
           key: ${{ secrets.DEPLOY_KEY }}
 
+          env:
+
+            GHCR_READ_TOKEN: ${{ secrets.GHCR_READ_TOKEN }}
+
+          envs: GHCR_READ_TOKEN
+
           script: |
 
             set -e
 
             cd /home/ubuntu/Antony-course-selling
+
+
+
+            echo "$GHCR_READ_TOKEN" | docker login ghcr.io -u "tamilarasan-coder" --password-stdin
 
             git fetch origin prod/v1
 
