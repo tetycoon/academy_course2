@@ -14,7 +14,7 @@ env:
 
   REGISTRY: ghcr.io
 
-  IMAGE_OWNER: ${{ github.repository_owner }}
+  IMAGE_OWNER:tamilarasan-coder
 
 jobs:
 
