@@ -49,9 +49,7 @@ services:
       - app-network
 
   api:
-    build:
-      context: ../../
-      dockerfile: infrastructure/docker/api.Dockerfile
+    image: ghcr.io/tamilarasan-coder/antony-api:${IMAGE_TAG:-latest}
     container_name: antony-api
     restart: unless-stopped
     depends_on:
@@ -71,9 +69,7 @@ services:
       - app-network
 
   web:
-    build:
-      context: ../../
-      dockerfile: infrastructure/docker/web.Dockerfile
+    image: ghcr.io/tamilarasan-coder/antony-web:${IMAGE_TAG:-latest}
     container_name: antony-web
     restart: unless-stopped
     depends_on:
