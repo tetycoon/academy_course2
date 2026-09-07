@@ -31,6 +31,7 @@ const PortalProfile = lazy(() => import('@/pages/portal/PortalProfile'));
 const PortalPayments = lazy(() => import('@/pages/portal/PortalPayments'));
 const Dashboard = lazy(() => import('@/pages/Dashboard'));
 const AdminCourses = lazy(() => import('@/pages/AdminCourses'));
+const AdminCategories = lazy(() => import('@/pages/AdminCategories'));
 const AdminTrainers = lazy(() => import('@/pages/AdminTrainers'));
 const AdminCustomers = lazy(() => import('@/pages/AdminCustomers'));
 const AdminEnrollments = lazy(() => import('@/pages/AdminEnrollments'));
@@ -74,6 +75,7 @@ const PORTAL_ROUTES = () => [
 const ADMIN_ROUTES = () => [
   import('@/pages/Dashboard'),
   import('@/pages/AdminCourses'),
+  import('@/pages/AdminCategories'),
   import('@/pages/AdminTrainers'),
   import('@/pages/AdminCustomers'),
   import('@/pages/AdminEnrollments'),
@@ -196,6 +198,7 @@ function App() {
       >
         <Route index element={<Dashboard />} />
         <Route path="courses" element={<AdminCourses />} />
+        <Route path="categories" element={<AdminCategories />} />
         <Route path="trainers" element={<AdminTrainers />} />
         <Route path="customers" element={<AdminCustomers />} />
         <Route path="enrollments" element={<AdminEnrollments />} />
