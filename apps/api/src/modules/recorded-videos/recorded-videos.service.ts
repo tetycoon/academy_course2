@@ -143,7 +143,9 @@ export class RecordedVideosService {
       where: { customerId_videoId: { customerId, videoId } },
     });
     const previousPosition = existing?.secondsWatched ?? 0;
-    const maximumAdvance = previousPosition + 20;
+    // Allow up to 90 seconds forward progress between saves to tolerate background tab throttling
+    // or delayed network retries while still preventing large skips/scraping.
+    const maximumAdvance = previousPosition + 90;
 
     if (dto.secondsWatched > maximumAdvance) {
       throw new BadRequestException(

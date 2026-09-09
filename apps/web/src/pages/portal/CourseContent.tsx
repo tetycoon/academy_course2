@@ -160,6 +160,7 @@ export default function CourseContent() {
       return;
     }
 
+    setPlaybackUrl('');
     setIsLoadingUrl(true);
     setPlaybackError(false);
     setPlaybackErrorMessage('');
@@ -246,10 +247,12 @@ export default function CourseContent() {
         },
       },
       {
-        onError: () => toast.error('Failed to save progress'),
+        onError: (err) => {
+          console.warn('Failed to save watch progress in background:', err);
+        },
       },
     );
-  }, [courseId, saveProgress, selectedVideoId, toast]);
+  }, [courseId, saveProgress, selectedVideoId]);
 
   useEffect(() => {
     const video = videoRef.current;
@@ -596,6 +599,9 @@ export default function CourseContent() {
                           setIsBuffering(false);
                           setIsLoadingUrl(false);
                         }}
+                        onCanPlayThrough={() => {
+                          setIsBuffering(false);
+                        }}
                         onPlaying={() => {
                           setIsPlaying(true);
                           setIsBuffering(false);
@@ -605,13 +611,31 @@ export default function CourseContent() {
                         }}
                         onPause={(event) => {
                           setIsPlaying(false);
+                          setIsBuffering(false);
                           handleSaveProgress(Math.floor(event.currentTarget.currentTime), false);
                         }}
-                        onWaiting={() => {
-                          setIsBuffering(true);
+                        onWaiting={(event) => {
+                          // Only show buffering indicator if the video is actually trying to play
+                          if (!event.currentTarget.paused) {
+                            setIsBuffering(true);
+                          }
                         }}
-                        onStalled={() => {
-                          setIsBuffering(true);
+                        onStalled={(event) => {
+                          const el = event.currentTarget;
+                          // In modern browsers, 'stalled' fires even when playback is normal and the
+                          // socket is temporarily idle because the forward buffer is satisfied.
+                          // Only mark buffering if we truly have no data to play (readyState < HAVE_FUTURE_DATA)
+                          // and the video is playing.
+                          if (!el.paused && el.readyState < 3) {
+                            setIsBuffering(true);
+                          }
+                        }}
+                        onProgress={(event) => {
+                          const el = event.currentTarget;
+                          // If browser just downloaded buffered chunks ahead of current position, clear buffering
+                          if (el.readyState >= 3) {
+                            setIsBuffering(false);
+                          }
                         }}
                         onError={(event) => {
                           const err = event.currentTarget.error;
@@ -625,10 +649,16 @@ export default function CourseContent() {
                           setPlaybackErrorMessage('Video stream error. Click Retry to reload.');
                         }}
                         onTimeUpdate={(event) => {
-                          if (event.currentTarget.currentTime > furthestWatchedRef.current) {
-                            furthestWatchedRef.current = event.currentTarget.currentTime;
+                          const el = event.currentTarget;
+                          const t = el.currentTime;
+                          if (t > furthestWatchedRef.current) {
+                            furthestWatchedRef.current = t;
                           }
-                          setCurrentTime(event.currentTarget.currentTime);
+                          // If playback is progressing, make sure buffering spinner is cleared
+                          if (el.readyState >= 3) {
+                            setIsBuffering(false);
+                          }
+                          setCurrentTime(t);
                         }}
                         onSeeking={(event) => {
                           if (event.currentTarget.currentTime > furthestWatchedRef.current + 1) {
@@ -636,8 +666,12 @@ export default function CourseContent() {
                             notifyForwardSeekBlocked();
                           }
                         }}
+                        onSeeked={() => {
+                          setIsBuffering(false);
+                        }}
                         onEnded={(event) => {
                           setIsPlaying(false);
+                          setIsBuffering(false);
                           handleSaveProgress(Math.floor(event.currentTarget.currentTime), true);
                         }}
                       />

@@ -140,12 +140,15 @@ export function useSaveWatchProgress() {
         input,
       ),
     onSuccess: (_data, variables) => {
-      void queryClient.invalidateQueries({ queryKey: ['portal', 'videos'] });
-      void queryClient.invalidateQueries({
-        queryKey: ['portal', 'continue-watching'],
-      });
-      void queryClient.invalidateQueries({ queryKey: ['portal', 'enrollments'] });
-      void variables;
+      // Invalidate queries only on video completion to prevent re-fetching the entire
+      // syllabus and triggering re-renders every 10 seconds during continuous playback.
+      if (variables.input.completed) {
+        void queryClient.invalidateQueries({ queryKey: ['portal', 'videos'] });
+        void queryClient.invalidateQueries({
+          queryKey: ['portal', 'continue-watching'],
+        });
+        void queryClient.invalidateQueries({ queryKey: ['portal', 'enrollments'] });
+      }
     },
   });
 }
