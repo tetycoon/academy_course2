@@ -9,7 +9,9 @@ import {
   IsObject,
   IsArray,
   IsUUID,
+  ValidateIf,
 } from 'class-validator';
+import { Transform } from 'class-transformer';
 import { ApiProperty, ApiPropertyOptional } from '@nestjs/swagger';
 import { CourseStatus } from '@prisma/client';
 
@@ -22,22 +24,26 @@ export class CreateCourseDto {
 
   @ApiPropertyOptional({ example: 'complete-web-development-bootcamp' })
   @IsOptional()
+  @ValidateIf((_, v) => v !== null && v !== undefined && v !== '')
   @IsString()
   slug?: string;
 
   @ApiPropertyOptional({ example: 'Master HTML, CSS, JS and React...' })
   @IsOptional()
+  @ValidateIf((_, v) => v !== null && v !== undefined && v !== '')
   @IsString()
   @MaxLength(2000)
   description?: string;
 
   @ApiPropertyOptional({ example: 'https://example.com/banner.jpg' })
   @IsOptional()
+  @ValidateIf((_, v) => v !== null && v !== undefined && v !== '')
   @IsString()
   banner?: string;
 
   @ApiPropertyOptional({ example: '12 weeks' })
   @IsOptional()
+  @ValidateIf((_, v) => v !== null && v !== undefined && v !== '')
   @IsString()
   duration?: string;
 
@@ -45,11 +51,13 @@ export class CreateCourseDto {
     example: { modules: ['HTML & CSS', 'JavaScript', 'React'] },
   })
   @IsOptional()
+  @ValidateIf((_, v) => v !== null && v !== undefined && v !== '')
   @IsObject()
   syllabus?: Record<string, unknown>;
 
   @ApiPropertyOptional({ example: ['Certificate included', 'Lifetime access'] })
   @IsOptional()
+  @ValidateIf((_, v) => v !== null && v !== undefined && v !== '')
   @IsArray()
   benefits?: string[];
 
@@ -65,16 +73,24 @@ export class CreateCourseDto {
 
   @ApiPropertyOptional({ example: 1 })
   @IsOptional()
+  @ValidateIf((_, v) => v !== null && v !== undefined && v !== '')
+  @Transform(({ value }) =>
+    value === '' || value === null || value === undefined ? null : Number(value),
+  )
   @IsInt()
   featuredOrder?: number | null;
 
   @ApiPropertyOptional({ example: 'uuid' })
   @IsOptional()
+  @ValidateIf((_, v) => v !== null && v !== undefined && v !== '')
+  @Transform(({ value }) => (value === '' || value === null ? null : value))
   @IsUUID()
   categoryId?: string | null;
 
   @ApiPropertyOptional({ example: 'uuid' })
   @IsOptional()
+  @ValidateIf((_, v) => v !== null && v !== undefined && v !== '')
+  @Transform(({ value }) => (value === '' || value === null ? null : value))
   @IsUUID()
   trainerId?: string | null;
 }

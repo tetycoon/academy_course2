@@ -99,9 +99,9 @@ export class CoursesController {
     return this.coursesService.adminFindAll({
       page: page ? parseInt(page, 10) : undefined,
       pageSize: pageSize ? parseInt(pageSize, 10) : undefined,
-      categoryId,
-      search,
-      status,
+      categoryId: categoryId && categoryId.trim() ? categoryId.trim() : undefined,
+      search: search && search.trim() ? search.trim() : undefined,
+      status: (status as string) && (status as string).trim() ? status : undefined,
     });
   }
 

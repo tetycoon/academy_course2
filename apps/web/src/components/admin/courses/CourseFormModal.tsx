@@ -7,6 +7,7 @@ import { useAdminTrainers } from '@/hooks/use-admin-trainers';
 import { useCategories } from '@/hooks/use-categories';
 import { useAdminPlans, useAdminPlanMutations } from '@/hooks/use-admin-plans';
 import { Price } from '@/components/ui/Price';
+import { getApiError } from '@/lib/api-error';
 import type {
   AdminCourseListItem,
   CoursePlan,
@@ -133,19 +134,20 @@ export function CourseFormModal({
   const handleSubmit = (event: React.FormEvent) => {
     event.preventDefault();
 
+    const trimmedTitle = form.title.trim();
     const input: CreateCourseInput = {
-      title: form.title,
-      slug: form.slug || undefined,
-      description: form.description || undefined,
-      banner: form.banner || undefined,
-      duration: form.duration || undefined,
+      title: trimmedTitle,
+      slug: form.slug.trim() || undefined,
+      description: form.description.trim() || undefined,
+      banner: form.banner.trim() || undefined,
+      duration: form.duration.trim() || undefined,
       isFree: form.isFree,
       status: form.status,
-      featuredOrder: form.featuredOrder
-        ? Number(form.featuredOrder)
+      featuredOrder: form.featuredOrder.trim()
+        ? Number(form.featuredOrder.trim())
         : null,
-      categoryId: form.categoryId || null,
-      trainerId: form.trainerId || null,
+      categoryId: form.categoryId.trim() || null,
+      trainerId: form.trainerId.trim() || null,
       benefits: form.benefits
         ? form.benefits
             .split(',')
@@ -158,8 +160,8 @@ export function CourseFormModal({
       toast.success(course ? 'Course updated' : 'Course created');
       onClose();
     };
-    const onError = () => {
-      toast.error('Something went wrong. Please try again.');
+    const onError = (err: unknown) => {
+      toast.error(getApiError(err) || 'Something went wrong. Please try again.');
     };
 
     if (course) {
@@ -195,10 +197,10 @@ export function CourseFormModal({
 
     const input: CreateCoursePlanInput = {
       courseId: course.id,
-      planName: planForm.planName,
+      planName: planForm.planName.trim(),
       price: Number(planForm.price),
-      duration: planForm.duration || undefined,
-      validity: planForm.validity ? Number(planForm.validity) : undefined,
+      duration: planForm.duration.trim() || undefined,
+      validity: planForm.validity.trim() ? Number(planForm.validity.trim()) : undefined,
       certAvailable: planForm.certAvailable,
       features: planForm.features
         ? planForm.features
@@ -212,7 +214,7 @@ export function CourseFormModal({
       toast.success(editingPlan ? 'Plan updated' : 'Plan added');
       cancelEditPlan();
     };
-    const onError = () => toast.error('Something went wrong. Please try again.');
+    const onError = (err: unknown) => toast.error(getApiError(err) || 'Something went wrong. Please try again.');
 
     if (editingPlan) {
       planMutations.updatePlan.mutate({ id: editingPlan.id, input }, { onSuccess, onError });
@@ -228,7 +230,7 @@ export function CourseFormModal({
         toast.success('Plan deleted');
         setDeletePlanTarget(null);
       },
-      onError: () => toast.error('Failed to delete plan'),
+      onError: (err: unknown) => toast.error(getApiError(err) || 'Failed to delete plan'),
     });
   };
 
