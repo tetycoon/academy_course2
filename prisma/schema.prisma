@@ -107,6 +107,12 @@ enum CourseAccessInvitationStatus {
   CANCELLED
 }
 
+enum QuestionStatus {
+  OPEN
+  ANSWERED
+  CLOSED
+}
+
 // =============================================================================
 // AUTH & IDENTITY
 // =============================================================================
@@ -125,6 +131,8 @@ model Admin {
   lockedUntil     DateTime?
   createdAt       DateTime  @default(now())
   updatedAt       DateTime  @updatedAt
+
+  answers         CourseAnswer[]
 
   @@index([email])
 }
@@ -166,6 +174,8 @@ model Customer {
   bundlePaymentEnrollments BundlePaymentEnrollment[]
   registrationInterest     CustomerRegistrationInterest?
   invitations              CourseAccessInvitation[]
+  questions                CourseQuestion[]
+  answers                  CourseAnswer[]
 
   @@index([email])
   @@index([mobile])
@@ -290,6 +300,7 @@ model Course {
   payments                 Payment[]
   bundlePaymentEnrollments BundlePaymentEnrollment[]
   invitations              CourseAccessInvitation[]
+  questions                CourseQuestion[]
 
   @@index([status])
   @@index([slug])
@@ -430,6 +441,7 @@ model RecordedVideo {
 
   course        Course          @relation(fields: [courseId], references: [id], onDelete: Cascade)
   watchProgress WatchProgress[]
+  questions     CourseQuestion[]
 
   @@index([courseId])
   @@index([order])
@@ -677,3 +689,57 @@ model WatchProgress {
   @@index([customerId])
   @@index([videoId])
 }
+
+// =============================================================================
+// COURSE Q&A
+// =============================================================================
+
+model CourseQuestion {
+  id         String         @id @default(uuid())
+  courseId   String
+  customerId String
+  videoId    String?
+  title      String
+  body       String
+  status     QuestionStatus @default(OPEN)
+  isFeatured Boolean        @default(false)
+  createdAt  DateTime       @default(now())
+  updatedAt  DateTime       @updatedAt
+
+  course   Course         @relation(fields: [courseId], references: [id], onDelete: Cascade)
+  customer Customer       @relation(fields: [customerId], references: [id], onDelete: Cascade)
+  video    RecordedVideo? @relation(fields: [videoId], references: [id], onDelete: SetNull)
+  answers  CourseAnswer[]
+
+  @@index([courseId])
+  @@index([customerId])
+  @@index([videoId])
+  @@index([status])
+  @@index([isFeatured])
+  @@index([createdAt])
+}
+
+// At most one best answer per question is enforced at the database level via a
+// PostgreSQL partial unique index in migration 20260910010000_add_course_qa:
+// CREATE UNIQUE INDEX "CourseAnswer_one_best_per_question_idx" ON "CourseAnswer"("questionId") WHERE "isBestAnswer" = true;
+model CourseAnswer {
+  id           String   @id @default(uuid())
+  questionId   String
+  customerId   String?
+  adminId      String?
+  body         String
+  isBestAnswer Boolean  @default(false)
+  createdAt    DateTime @default(now())
+  updatedAt    DateTime @updatedAt
+
+  question CourseQuestion @relation(fields: [questionId], references: [id], onDelete: Cascade)
+  customer Customer?      @relation(fields: [customerId], references: [id], onDelete: SetNull)
+  admin    Admin?         @relation(fields: [adminId], references: [id], onDelete: SetNull)
+
+  @@index([questionId])
+  @@index([customerId])
+  @@index([adminId])
+  @@index([isBestAnswer])
+  @@index([createdAt])
+}
+

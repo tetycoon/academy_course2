@@ -23,6 +23,7 @@ import { UploadsModule } from './modules/uploads/uploads.module';
 import { StorageModule } from './modules/storage/storage.module';
 import { AuditLogModule } from './modules/audit-log/audit-log.module';
 import { InvitationsModule } from './modules/invitations/invitations.module';
+import { QuestionsModule } from './modules/questions/questions.module';
 import { JwtAuthGuard } from './common/guards/jwt-auth.guard';
 import { RolesGuard } from './common/guards/roles.guard';
 import { AuditLogInterceptor } from './common/interceptors/audit-log.interceptor';
@@ -78,6 +79,7 @@ function buildRedisUrl(configService: ConfigService): string {
     StorageModule,
     AuditLogModule,
     InvitationsModule,
+    QuestionsModule,
   ],
   providers: [
     {

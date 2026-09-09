@@ -30,10 +30,10 @@ export default function PaymentFailed() {
           <>
             Need help? Contact support at{' '}
             <a
-              href="mailto:support@antonycourses.com"
+              href="mailto:support@techtycoon.in"
               className="font-medium text-brand-600 hover:underline"
             >
-              support@antonycourses.com
+              support@techtycoon.in
             </a>
           </>
         }

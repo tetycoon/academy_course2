@@ -17,6 +17,7 @@ const ADMIN_LINKS: Array<{ to: string; label: string; icon: IconName; end?: bool
   { to: '/admin/batches', label: 'Batches', icon: 'briefcase' },
   { to: '/admin/sessions', label: 'Sessions', icon: 'calendar' },
   { to: '/admin/content', label: 'Content', icon: 'video' },
+  { to: '/admin/qa', label: 'Q&A', icon: 'support' },
   { to: '/admin/certificates', label: 'Certificates', icon: 'award' },
   { to: '/admin/payments', label: 'Payments', icon: 'shield' },
   { to: '/admin/notifications', label: 'Notifications', icon: 'bell' },

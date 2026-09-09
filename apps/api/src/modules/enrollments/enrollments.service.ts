@@ -122,6 +122,7 @@ export class EnrollmentsService {
             id: true,
             title: true,
             slug: true,
+            description: true,
             banner: true,
             duration: true,
             _count: { select: { videos: true } },
@@ -182,12 +183,17 @@ export class EnrollmentsService {
         watched: 0,
         completed: 0,
       };
+      const total = enrollment.course._count.videos;
+      const completed = stats.completed;
+      const dynamicProgress =
+        total > 0 ? Math.min(100, Math.round((completed / total) * 100)) : 0;
 
       return {
         ...enrollment,
-        totalVideos: enrollment.course._count.videos,
+        progress: dynamicProgress,
+        totalVideos: total,
         watchedVideos: stats.watched,
-        completedVideos: stats.completed,
+        completedVideos: completed,
       };
     });
 

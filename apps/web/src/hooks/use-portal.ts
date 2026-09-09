@@ -9,6 +9,10 @@ import { useCustomerStore } from '@/store/customer-store';
 import type {
   BatchListItem,
   ContinueWatchingItem,
+  CourseAnswer,
+  CourseQuestion,
+  CreateAnswerInput,
+  CreateQuestionInput,
   CustomerLoginResult,
   CustomerProfile,
   EnrollFreeResult,
@@ -19,6 +23,7 @@ import type {
   PortalNotification,
   PortalSession,
   PortalVideo,
+  QuestionStatusType,
   UpdateCustomerProfileInput,
   WatchProgressInput,
 } from '@/types';
@@ -216,3 +221,47 @@ export function useMarkNotificationRead() {
     },
   });
 }
+
+export function useCourseQuestions(
+  courseId?: string,
+  params?: {
+    search?: string;
+    status?: QuestionStatusType;
+    videoId?: string;
+    myQuestions?: boolean;
+    page?: number;
+    pageSize?: number;
+  },
+) {
+  return useQuery({
+    queryKey: ['portal', 'questions', courseId, params],
+    queryFn: () =>
+      customerHttpGet<Paginated<CourseQuestion>>(`/courses/${courseId}/questions`, {
+        params,
+      }),
+    enabled: !!courseId,
+  });
+}
+
+export function useCreateQuestion(courseId?: string) {
+  const queryClient = useQueryClient();
+  return useMutation({
+    mutationFn: (input: CreateQuestionInput) =>
+      customerHttpPost<CourseQuestion>(`/courses/${courseId}/questions`, input),
+    onSuccess: () => {
+      void queryClient.invalidateQueries({ queryKey: ['portal', 'questions', courseId] });
+    },
+  });
+}
+
+export function useCreateStudentAnswer(courseId?: string) {
+  const queryClient = useQueryClient();
+  return useMutation({
+    mutationFn: ({ questionId, input }: { questionId: string; input: CreateAnswerInput }) =>
+      customerHttpPost<CourseAnswer>(`/questions/${questionId}/answers`, input),
+    onSuccess: () => {
+      void queryClient.invalidateQueries({ queryKey: ['portal', 'questions', courseId] });
+    },
+  });
+}
+

@@ -211,7 +211,7 @@ export class RecordedVideosService {
   private async tryAutoCompleteCourse(customerId: string, courseId: string) {
     const enrollment = await this.prismaService.enrollment.findFirst({
       where: { customerId, courseId, status: EnrollmentStatus.ACTIVE },
-      select: { id: true },
+      select: { id: true, progress: true },
     });
     if (!enrollment) return;
 
@@ -228,6 +228,15 @@ export class RecordedVideosService {
         completed: true,
       },
     });
+
+    const progressPercentage = Math.min(100, Math.round((completedCount / videos.length) * 100));
+    if (enrollment.progress !== progressPercentage) {
+      await this.prismaService.enrollment.update({
+        where: { id: enrollment.id },
+        data: { progress: progressPercentage },
+      });
+    }
+
     if (completedCount < videos.length) return;
 
     await this.enrollmentsService.complete(enrollment.id);

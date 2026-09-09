@@ -6,6 +6,7 @@ import { Skeleton } from '@/components/ui/Skeleton';
 import { Icon, type IconName } from '@/components/ui/Icon';
 import { useToast } from '@/components/ui/Toast';
 import { ProgressRing } from '@/components/portal/ProgressRing';
+import { CourseQASection } from '@/components/portal/CourseQASection';
 import { Reveal } from '@/components/motion/Reveal';
 import { useReducedMotion } from '@/hooks/use-reduced-motion';
 import {
@@ -129,6 +130,7 @@ export default function CourseContent() {
   const [playbackError, setPlaybackError] = useState(false);
   const [playbackErrorMessage, setPlaybackErrorMessage] = useState('');
   const [retryNonce, setRetryNonce] = useState(0);
+  const [expandedModule, setExpandedModule] = useState<string | null>(null);
 
   const videoList = useMemo(() => videos.data?.data ?? [], [videos.data]);
   const selectedVideo = useMemo(
@@ -308,6 +310,23 @@ export default function CourseContent() {
     };
   }, [videoList, materials.data]);
 
+  useEffect(() => {
+    if (selectedVideo?.moduleName) {
+      setExpandedModule(selectedVideo.moduleName.trim());
+    } else if (moduleGroups.length > 0 && !expandedModule) {
+      setExpandedModule(moduleGroups[0].moduleName);
+    }
+  }, [selectedVideo?.moduleName, moduleGroups]);
+
+  const totalVideosCount = enrollment?.totalVideos ?? videoList.length;
+  const watchedVideosCount =
+    enrollment?.watchedVideos ??
+    videoList.filter((v) => Boolean(v.watchProgress?.completed)).length;
+  const displayProgressPercentage =
+    totalVideosCount > 0
+      ? Math.min(100, Math.round((watchedVideosCount / totalVideosCount) * 100))
+      : (enrollment?.progress ?? 0);
+
   const now = Date.now();
   const upcomingSessions = (sessions.data?.data ?? []).filter(
     (session) => session.status === 'SCHEDULED' || session.status === 'LIVE',
@@ -479,23 +498,23 @@ export default function CourseContent() {
             <div className="mt-4 max-w-sm">
               <div className="mb-1.5 flex justify-between text-xs">
                 <span className="text-slate-500">
-                  {enrollment.watchedVideos} of {enrollment.totalVideos} lessons watched
+                  {watchedVideosCount} of {totalVideosCount} lessons watched
                 </span>
                 <span className="font-bold tabular-nums text-brand-600">
-                  {enrollment.progress}%
+                  {displayProgressPercentage}%
                 </span>
               </div>
               <div className="h-2 w-full overflow-hidden rounded-full bg-slate-100">
                 <div
                   className="h-full rounded-full bg-gradient-brand transition-[width] duration-700 ease-emphasized"
-                  style={{ width: `${Math.max(2, enrollment.progress)}%` }}
+                  style={{ width: `${displayProgressPercentage > 0 ? Math.max(2, displayProgressPercentage) : 0}%` }}
                 />
               </div>
             </div>
           </div>
 
           <div className="hidden shrink-0 sm:block">
-            <ProgressRing value={enrollment.progress} size={104} thickness={8} caption="done" />
+            <ProgressRing value={displayProgressPercentage} size={104} thickness={8} caption="done" />
           </div>
         </section>
       </Reveal>
@@ -537,7 +556,7 @@ export default function CourseContent() {
       {/* ---------------- Videos ---------------- */}
       {tab === 'videos' && (
         <section className="grid gap-6 lg:grid-cols-3">
-          <div className="lg:col-span-2">
+          <div className="lg:col-span-2 space-y-6">
             {videos.isLoading ? (
               <Skeleton className="aspect-video w-full rounded-surface" variant="rectangular" />
             ) : selectedVideo ? (
@@ -835,137 +854,176 @@ export default function CourseContent() {
                 Select a lesson to play
               </div>
             )}
+
+            {/* Course Description */}
+            {enrollment.course.description && (
+              <div className="card-surface p-5 sm:p-6 space-y-2.5">
+                <h2 className="text-base font-bold text-slate-900 flex items-center gap-2">
+                  <Icon name="book" size={17} className="text-brand-600" />
+                  About this course
+                </h2>
+                <p className="text-sm text-slate-700 leading-relaxed whitespace-pre-line">
+                  {enrollment.course.description}
+                </p>
+              </div>
+            )}
+
+            {/* Course Q&A */}
+            <CourseQASection
+              courseId={enrollment.courseId}
+              activeVideo={selectedVideo}
+            />
           </div>
 
-          {/* Learning timeline: completed → current → not started */}
-          <div className="space-y-4">
-            {moduleGroups.map(({ moduleName, videos: moduleVideos, materials: moduleMaterials }) => (
-              <div key={moduleName} className="panel p-4">
-                <div className="mb-3 flex items-center justify-between px-1">
-                  <h3 className="flex items-center gap-2 text-sm font-semibold text-slate-900">
-                    <Icon name="layers" size={15} className="text-slate-400" />
-                    {moduleName}
-                  </h3>
-                  <span className="text-xs text-slate-400">
-                    {moduleVideos.length} {moduleVideos.length === 1 ? 'lesson' : 'lessons'}
-                    {moduleMaterials.length > 0 && ` · ${moduleMaterials.length} ${moduleMaterials.length === 1 ? 'material' : 'materials'}`}
-                  </span>
+          {/* Learning timeline: single-expanded accordion */}
+          <div className="space-y-3">
+            {moduleGroups.map(({ moduleName, videos: moduleVideos, materials: moduleMaterials }) => {
+              const isExpanded = expandedModule === moduleName;
+              return (
+                <div key={moduleName} className="panel overflow-hidden transition-all">
+                  <button
+                    type="button"
+                    onClick={() => setExpandedModule(isExpanded ? null : moduleName)}
+                    className="flex w-full items-center justify-between p-4 text-left hover:bg-slate-50/75 transition-colors focus:outline-none"
+                  >
+                    <div className="min-w-0 flex-1 pr-3">
+                      <h3 className="flex items-center gap-2 text-sm font-semibold text-slate-900 truncate">
+                        <Icon name="layers" size={15} className="shrink-0 text-slate-400" />
+                        {moduleName}
+                      </h3>
+                      <p className="text-xs text-slate-500 mt-0.5">
+                        {moduleVideos.length} {moduleVideos.length === 1 ? 'lesson' : 'lessons'}
+                        {moduleMaterials.length > 0 && ` · ${moduleMaterials.length} ${moduleMaterials.length === 1 ? 'material' : 'materials'}`}
+                      </p>
+                    </div>
+                    <Icon
+                      name="chevron-down"
+                      size={16}
+                      className={`shrink-0 text-slate-400 transition-transform duration-200 ${
+                        isExpanded ? 'rotate-180 text-brand-600' : ''
+                      }`}
+                    />
+                  </button>
+
+                  {isExpanded && (
+                    <div className="border-t border-slate-100 p-4 pt-3">
+                      {moduleVideos.length > 0 && (
+                        <ul className="relative">
+                          {moduleVideos.map((video, index) => {
+                            const isCurrent = selectedVideoId === video.id;
+                            const isCompleted = Boolean(video.watchProgress?.completed);
+                            const isStarted = Boolean(video.watchProgress);
+                            const isUnavailable = Boolean(
+                              video.uploadStatus && video.uploadStatus !== 'READY',
+                            );
+
+                            return (
+                              <li key={video.id} className="relative">
+                                {index < moduleVideos.length - 1 && (
+                                  <span
+                                    className={`absolute left-[19px] top-9 h-[calc(100%-1.25rem)] w-0.5 ${
+                                      isCompleted ? 'bg-emerald-200' : 'bg-slate-100'
+                                    }`}
+                                  />
+                                )}
+                                <button
+                                  type="button"
+                                  onClick={() => {
+                                    if (isUnavailable) return;
+                                    setSelectedVideoId(video.id);
+                                    setTab('videos');
+                                  }}
+                                  disabled={isUnavailable}
+                                  aria-current={isCurrent ? 'true' : undefined}
+                                  className={`flex w-full items-center gap-3 rounded-soft px-2 py-2.5 text-left transition-colors ${
+                                    isUnavailable
+                                      ? 'cursor-not-allowed opacity-55'
+                                      : isCurrent ? 'bg-brand-50' : 'hover:bg-slate-50'
+                                  }`}
+                                >
+                                  <span
+                                    className={`relative z-10 flex h-6 w-6 shrink-0 items-center justify-center rounded-full text-[10px] font-bold ring-4 ring-white ${
+                                      isCompleted
+                                        ? 'bg-emerald-500 text-white'
+                                        : isCurrent
+                                          ? 'bg-violet-500 text-white'
+                                          : isStarted
+                                            ? 'border-2 border-brand-400 bg-white text-brand-600'
+                                            : 'border-2 border-slate-200 bg-white text-slate-300'
+                                    }`}
+                                  >
+                                    {isCompleted ? <Icon name="check" size={11} /> : index + 1}
+                                  </span>
+                                  <div className="min-w-0 flex-1">
+                                    <p
+                                      className={`truncate text-sm font-medium ${
+                                        isCurrent ? 'text-brand-700' : 'text-slate-800'
+                                      }`}
+                                    >
+                                      {video.title}
+                                    </p>
+                                    <p className="text-xs text-slate-400">
+                                      {isUnavailable ? 'Unavailable' : video.duration ?? '—'}
+                                    </p>
+                                  </div>
+                                  {isCurrent && (
+                                    <Icon name="play" size={13} className="shrink-0 text-violet-500" />
+                                  )}
+                                </button>
+                              </li>
+                            );
+                          })}
+                        </ul>
+                      )}
+
+                      {moduleMaterials.length > 0 && (
+                        <div className={`pt-3 ${moduleVideos.length > 0 ? 'mt-3 border-t border-slate-100' : ''}`}>
+                          <p className="mb-2 px-1 text-xs font-semibold uppercase tracking-wider text-slate-400">
+                            Module Materials
+                          </p>
+                          <ul className="space-y-1.5">
+                            {moduleMaterials.map((mat) => {
+                              const isUnavailable = Boolean(
+                                mat.uploadStatus && mat.uploadStatus !== 'READY',
+                              );
+                              return (
+                                <li
+                                  key={mat.id}
+                                  className="flex items-center justify-between gap-2 rounded-soft bg-slate-50/80 px-2.5 py-2 transition-colors hover:bg-slate-100/80"
+                                >
+                                  <div className="flex min-w-0 items-center gap-2.5">
+                                    <span className="flex h-7 w-7 shrink-0 items-center justify-center rounded bg-white text-brand-600 shadow-xs">
+                                      <Icon name={materialIcon(mat.type)} size={13} />
+                                    </span>
+                                    <div className="min-w-0">
+                                      <p className="truncate text-xs font-medium text-slate-800">{mat.title}</p>
+                                      <p className="text-[10px] text-slate-400">
+                                        {mat.type ?? 'File'}
+                                        {mat.fileSize ? ` · ${Math.round(mat.fileSize / 1024)} KB` : ''}
+                                      </p>
+                                    </div>
+                                  </div>
+                                  <button
+                                    type="button"
+                                    onClick={() => handleDownload(mat.id)}
+                                    disabled={download.isPending || isUnavailable}
+                                    className="btn-soft inline-flex items-center gap-1 px-2.5 py-1 text-xs font-medium"
+                                    title="Download material"
+                                  >
+                                    <Icon name="download" size={12} />
+                                    <span>{isUnavailable ? 'Unavailable' : 'Download'}</span>
+                                  </button>
+                                </li>
+                              );
+                            })}
+                          </ul>
+                        </div>
+                      )}
+                    </div>
+                  )}
                 </div>
-
-                {moduleVideos.length > 0 && (
-                  <ul className="relative">
-                    {moduleVideos.map((video, index) => {
-                      const isCurrent = selectedVideoId === video.id;
-                      const isCompleted = Boolean(video.watchProgress?.completed);
-                      const isStarted = Boolean(video.watchProgress);
-                      const isUnavailable = Boolean(
-                        video.uploadStatus && video.uploadStatus !== 'READY',
-                      );
-
-                      return (
-                        <li key={video.id} className="relative">
-                          {index < moduleVideos.length - 1 && (
-                            <span
-                              className={`absolute left-[19px] top-9 h-[calc(100%-1.25rem)] w-0.5 ${
-                                isCompleted ? 'bg-emerald-200' : 'bg-slate-100'
-                              }`}
-                            />
-                          )}
-                          <button
-                            type="button"
-                            onClick={() => {
-                              if (isUnavailable) return;
-                              setSelectedVideoId(video.id);
-                              setTab('videos');
-                            }}
-                            disabled={isUnavailable}
-                            aria-current={isCurrent ? 'true' : undefined}
-                            className={`flex w-full items-center gap-3 rounded-soft px-2 py-2.5 text-left transition-colors ${
-                              isUnavailable
-                                ? 'cursor-not-allowed opacity-55'
-                                : isCurrent ? 'bg-brand-50' : 'hover:bg-slate-50'
-                            }`}
-                          >
-                            <span
-                              className={`relative z-10 flex h-6 w-6 shrink-0 items-center justify-center rounded-full text-[10px] font-bold ring-4 ring-white ${
-                                isCompleted
-                                  ? 'bg-emerald-500 text-white'
-                                  : isCurrent
-                                    ? 'bg-violet-500 text-white'
-                                    : isStarted
-                                      ? 'border-2 border-brand-400 bg-white text-brand-600'
-                                      : 'border-2 border-slate-200 bg-white text-slate-300'
-                              }`}
-                            >
-                              {isCompleted ? <Icon name="check" size={11} /> : index + 1}
-                            </span>
-                            <div className="min-w-0 flex-1">
-                              <p
-                                className={`truncate text-sm font-medium ${
-                                  isCurrent ? 'text-brand-700' : 'text-slate-800'
-                                }`}
-                              >
-                                {video.title}
-                              </p>
-                              <p className="text-xs text-slate-400">
-                                {isUnavailable ? 'Unavailable' : video.duration ?? '—'}
-                              </p>
-                            </div>
-                            {isCurrent && (
-                              <Icon name="play" size={13} className="shrink-0 text-violet-500" />
-                            )}
-                          </button>
-                        </li>
-                      );
-                    })}
-                  </ul>
-                )}
-
-                {moduleMaterials.length > 0 && (
-                  <div className={`pt-3 ${moduleVideos.length > 0 ? 'mt-3 border-t border-slate-100' : ''}`}>
-                    <p className="mb-2 px-1 text-xs font-semibold uppercase tracking-wider text-slate-400">
-                      Module Materials
-                    </p>
-                    <ul className="space-y-1.5">
-                      {moduleMaterials.map((mat) => {
-                        const isUnavailable = Boolean(
-                          mat.uploadStatus && mat.uploadStatus !== 'READY',
-                        );
-                        return (
-                          <li
-                            key={mat.id}
-                            className="flex items-center justify-between gap-2 rounded-soft bg-slate-50/80 px-2.5 py-2 transition-colors hover:bg-slate-100/80"
-                          >
-                            <div className="flex min-w-0 items-center gap-2.5">
-                              <span className="flex h-7 w-7 shrink-0 items-center justify-center rounded bg-white text-brand-600 shadow-xs">
-                                <Icon name={materialIcon(mat.type)} size={13} />
-                              </span>
-                              <div className="min-w-0">
-                                <p className="truncate text-xs font-medium text-slate-800">{mat.title}</p>
-                                <p className="text-[10px] text-slate-400">
-                                  {mat.type ?? 'File'}
-                                  {mat.fileSize ? ` · ${Math.round(mat.fileSize / 1024)} KB` : ''}
-                                </p>
-                              </div>
-                            </div>
-                            <button
-                              type="button"
-                              onClick={() => handleDownload(mat.id)}
-                              disabled={download.isPending || isUnavailable}
-                              className="btn-soft inline-flex items-center gap-1 px-2.5 py-1 text-xs font-medium"
-                              title="Download material"
-                            >
-                              <Icon name="download" size={12} />
-                              <span>{isUnavailable ? 'Unavailable' : 'Download'}</span>
-                            </button>
-                          </li>
-                        );
-                      })}
-                    </ul>
-                  </div>
-                )}
-              </div>
-            ))}
+              );
+            })}
 
             {generalMaterials.length > 0 && (
               <div className="panel p-4">

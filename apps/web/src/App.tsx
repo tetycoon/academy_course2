@@ -39,6 +39,7 @@ const AdminEnrollments = lazy(() => import('@/pages/AdminEnrollments'));
 const AdminBatches = lazy(() => import('@/pages/AdminBatches'));
 const AdminSessions = lazy(() => import('@/pages/AdminSessions'));
 const AdminMaterials = lazy(() => import('@/pages/AdminMaterials'));
+const AdminQA = lazy(() => import('@/pages/AdminQA'));
 const AdminCertificates = lazy(() => import('@/pages/AdminCertificates'));
 const AdminPayments = lazy(() => import('@/pages/AdminPayments'));
 const AdminNotifications = lazy(() => import('@/pages/AdminNotifications'));
@@ -207,6 +208,7 @@ function App() {
         <Route path="batches" element={<AdminBatches />} />
         <Route path="sessions" element={<AdminSessions />} />
         <Route path="content" element={<AdminMaterials />} />
+        <Route path="qa" element={<AdminQA />} />
         <Route path="certificates" element={<AdminCertificates />} />
         <Route path="payments" element={<AdminPayments />} />
         <Route path="notifications" element={<AdminNotifications />} />

@@ -27,6 +27,7 @@ const mockPrismaService = {
   },
   enrollment: {
     findFirst: jest.fn(),
+    update: jest.fn(),
   },
 };
 

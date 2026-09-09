@@ -707,6 +707,7 @@ export interface PortalEnrollment {
     id: string;
     title: string;
     slug: string;
+    description?: string | null;
     banner: string | null;
     duration: string | null;
     _count?: { videos: number };
@@ -899,4 +900,50 @@ export interface CreateBundleInput {
 }
 
 export type UpdateBundleInput = Partial<CreateBundleInput>;
+
+// ---- Course Q&A types ----
+
+export type QuestionStatusType = 'OPEN' | 'ANSWERED' | 'CLOSED';
+
+export interface CourseAnswer {
+  id: string;
+  questionId: string;
+  customerId: string | null;
+  adminId: string | null;
+  body: string;
+  isBestAnswer: boolean;
+  createdAt: string;
+  updatedAt: string;
+  customer?: { id: string; name: string; email: string } | null;
+  admin?: { id: string; name: string; email: string; role: string } | null;
+}
+
+export interface CourseQuestion {
+  id: string;
+  courseId: string;
+  customerId: string;
+  videoId: string | null;
+  title: string;
+  body: string;
+  status: QuestionStatusType;
+  isFeatured: boolean;
+  createdAt: string;
+  updatedAt: string;
+  customer: { id: string; name: string; email: string };
+  video?: { id: string; title: string; moduleName?: string | null } | null;
+  course?: { id: string; title: string; slug: string } | null;
+  answers: CourseAnswer[];
+  _count?: { answers: number };
+}
+
+export interface CreateQuestionInput {
+  title: string;
+  body: string;
+  videoId?: string;
+}
+
+export interface CreateAnswerInput {
+  body: string;
+}
+
 
