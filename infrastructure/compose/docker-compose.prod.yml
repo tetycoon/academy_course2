@@ -88,6 +88,8 @@ services:
     image: nginx:alpine
     container_name: antony-nginx
     restart: unless-stopped
+    environment:
+      - DEPLOY_TAG=${IMAGE_TAG:-latest}
     ports:
       - "80:80"
       - "443:443"
