@@ -424,30 +424,53 @@ export class NotificationsService {
     courseTitle: string;
     accessType: string;
     portalUrl?: string;
+    invitationToken?: string;
+    price?: number;
   }) {
     const webUrl =
       this.configService.get<string>('WEB_URL') ||
       this.configService.get<string>('APP_URL') ||
       'https://academy.techtycoon.in';
+
     const portalUrl =
       input.portalUrl || `${webUrl.replace(/\/+$/, '')}/portal/login`;
+
+    const inviteUrl = input.invitationToken
+      ? `${webUrl.replace(/\/+$/, '')}/invite/${input.invitationToken}`
+      : portalUrl;
+
+    const priceText =
+      input.price !== undefined
+        ? input.price === 0
+          ? 'Free / Complimentary'
+          : `₹${input.price}`
+        : null;
+
+    const isPaidInvite = input.price !== undefined && input.price > 0;
 
     const variables = {
       customerName: input.customerName,
       courseTitle: input.courseTitle,
       accessType: input.accessType,
+      inviteUrl,
       portalUrl,
+      priceText: priceText || input.accessType,
+      isPaidInvite: isPaidInvite ? 'true' : '',
       email: input.email,
       year: `${new Date().getFullYear()}`,
       appName: APP_NAME,
     };
+
+    const actionText = isPaidInvite
+      ? `You have been invited to purchase "${input.courseTitle}" for ${priceText}. Complete your registration and payment at ${inviteUrl} to access the course.`
+      : `You have been granted access to "${input.courseTitle}" (${input.accessType}). Log in at ${inviteUrl} to begin.`;
 
     await this.dispatchEmail({
       customerId: input.customerId,
       email: input.email,
       type: NotificationType.ENROLLMENT,
       title: `Invited to ${input.courseTitle}`,
-      message: `You have been enrolled in "${input.courseTitle}" (${input.accessType}). Log in at ${portalUrl} to begin.`,
+      message: actionText,
       template: 'invitation',
       variables,
       subject: `You're invited to join ${input.courseTitle} on Tech Tycoon Academy!`,

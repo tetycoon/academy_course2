@@ -21,6 +21,7 @@ const PaymentCancelled = lazy(() => import('@/pages/payment/PaymentCancelled'));
 const CertificateVerify = lazy(() => import('@/pages/CertificateVerify'));
 const Login = lazy(() => import('@/pages/Login'));
 const PortalLogin = lazy(() => import('@/pages/PortalLogin'));
+const CourseInvitation = lazy(() => import('@/pages/CourseInvitation'));
 const PortalDashboard = lazy(() => import('@/pages/portal/PortalDashboard'));
 const MyCourses = lazy(() => import('@/pages/portal/MyCourses'));
 const CourseContent = lazy(() => import('@/pages/portal/CourseContent'));
@@ -154,6 +155,7 @@ function App() {
         <Route path="certificates/verify/:certId" element={<CertificateVerify />} />
         <Route path="admin-panel" element={<Login />} />
         <Route path="portal/login" element={<PortalLogin />} />
+        <Route path="invite/:token" element={<CourseInvitation />} />
       </Route>
 
       {/* Portal + admin ship their own top nav (PortalLayout / DashboardLayout),

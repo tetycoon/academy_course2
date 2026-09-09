@@ -6,7 +6,7 @@ import { useToast } from '@/components/ui/Toast';
 import { useAdminCourses } from '@/hooks/use-admin-courses';
 import { useAdminCustomerMutations } from '@/hooks/use-admin-customers';
 import { getApiError } from '@/lib/api-error';
-import type { ImportCustomersResult } from '@/types';
+import type { CourseAccessType, ImportCustomersResult } from '@/types';
 
 interface CreateImportCustomerModalProps {
   open: boolean;
@@ -18,6 +18,7 @@ interface ParsedCustomerRow {
   email: string;
   phone?: string;
   location?: string;
+  price?: number;
   isValid: boolean;
   isDuplicate: boolean;
   error?: string;
@@ -73,6 +74,7 @@ function parseCsvContent(text: string): ParsedCustomerRow[] {
   let emailIndex = header.findIndex((h) => h.includes('email') || h.includes('mail'));
   let phoneIndex = header.findIndex((h) => h.includes('phone') || h.includes('mobile') || h.includes('contact'));
   let locationIndex = header.findIndex((h) => h.includes('location') || h.includes('city') || h.includes('state') || h.includes('address'));
+  let priceIndex = header.findIndex((h) => h.includes('price') || h.includes('amount') || h.includes('fee'));
 
   let dataRows = lines;
   if (emailIndex !== -1) {
@@ -82,6 +84,7 @@ function parseCsvContent(text: string): ParsedCustomerRow[] {
     emailIndex = 1;
     phoneIndex = 2;
     locationIndex = 3;
+    priceIndex = 4;
   }
 
   const seenEmails = new Set<string>();
@@ -92,6 +95,8 @@ function parseCsvContent(text: string): ParsedCustomerRow[] {
     const rawEmail = (emailIndex !== -1 && row[emailIndex] ? row[emailIndex] : '').trim().toLowerCase();
     const phone = (phoneIndex !== -1 && row[phoneIndex] ? row[phoneIndex] : '').trim();
     const location = (locationIndex !== -1 && row[locationIndex] ? row[locationIndex] : '').trim();
+    const rawPrice = priceIndex !== -1 && row[priceIndex] ? parseFloat(row[priceIndex]) : undefined;
+    const price = rawPrice !== undefined && !isNaN(rawPrice) && rawPrice >= 0 ? rawPrice : undefined;
 
     if (!name && !rawEmail) continue;
 
@@ -123,6 +128,7 @@ function parseCsvContent(text: string): ParsedCustomerRow[] {
       email: rawEmail,
       phone: phone || undefined,
       location: location || undefined,
+      price,
       isValid,
       isDuplicate,
       error,
@@ -148,25 +154,45 @@ export function CreateImportCustomerModal({ open, onClose }: CreateImportCustome
   const [phone, setPhone] = useState('');
   const [location, setLocation] = useState('');
   const [courseId, setCourseId] = useState('');
-  const [accessType, setAccessType] = useState<'FREE' | 'PAID'>('PAID');
+  const [accessType, setAccessType] = useState<CourseAccessType>('ADMIN_ACCESS');
+  const [customPrice, setCustomPrice] = useState<string>('0');
   const [sendInvitation, setSendInvitation] = useState(true);
 
   // Tab 2: Bulk CSV State
   const [bulkCourseId, setBulkCourseId] = useState('');
-  const [bulkAccessType, setBulkAccessType] = useState<'FREE' | 'PAID'>('PAID');
+  const [bulkAccessType, setBulkAccessType] = useState<CourseAccessType>('ADMIN_ACCESS');
+  const [bulkPrice, setBulkPrice] = useState<string>('0');
   const [bulkSendInvitation, setBulkSendInvitation] = useState(true);
   const [fileName, setFileName] = useState('');
   const [parsedRows, setParsedRows] = useState<ParsedCustomerRow[]>([]);
   const [importResult, setImportResult] = useState<ImportCustomersResult | null>(null);
 
+  const selectedCourse = courses.find((c) => c.id === courseId);
+  const selectedCoursePrice = selectedCourse
+    ? selectedCourse.isFree
+      ? 0
+      : selectedCourse.plans && selectedCourse.plans.length > 0
+        ? Math.min(...selectedCourse.plans.map((p) => Number(p.price)))
+        : 0
+    : 0;
+
+  const selectedBulkCourse = courses.find((c) => c.id === bulkCourseId);
+  const selectedBulkCoursePrice = selectedBulkCourse
+    ? selectedBulkCourse.isFree
+      ? 0
+      : selectedBulkCourse.plans && selectedBulkCourse.plans.length > 0
+        ? Math.min(...selectedBulkCourse.plans.map((p) => Number(p.price)))
+        : 0
+    : 0;
+
   const fileInputRef = useRef<HTMLInputElement>(null);
 
   const handleDownloadSampleCsv = () => {
     const csvContent =
-      'Name,Email,Phone,Location\n' +
-      'Ravi Kumar,ravi@gmail.com,9876543210,"Chennai, Tamil Nadu"\n' +
-      'Priya Sharma,priya@gmail.com,9123456780,"Bangalore, Karnataka"\n' +
-      'Anand Verma,anand@gmail.com,9845012345,Coimbatore\n';
+      'Name,Email,Phone,Location,Price\n' +
+      'Ravi Kumar,ravi@gmail.com,9876543210,"Chennai, Tamil Nadu",0\n' +
+      'Priya Sharma,priya@gmail.com,9123456780,"Bangalore, Karnataka",499\n' +
+      'Anand Verma,anand@gmail.com,9845012345,Coimbatore,\n';
 
     const blob = new Blob([csvContent], { type: 'text/csv;charset=utf-8;' });
     const url = URL.createObjectURL(blob);
@@ -218,6 +244,18 @@ export function CreateImportCustomerModal({ open, onClose }: CreateImportCustome
       return;
     }
 
+    const numericPrice = accessType === 'FREE' ? 0 : parseFloat(customPrice) || 0;
+    if (accessType === 'ADMIN_ACCESS') {
+      if (numericPrice < 0) {
+        toast.error('Price cannot be negative');
+        return;
+      }
+      if (selectedCoursePrice > 0 && numericPrice > selectedCoursePrice) {
+        toast.error(`Admin access price cannot exceed the standard course price of ₹${selectedCoursePrice}`);
+        return;
+      }
+    }
+
     mutations.inviteCustomer.mutate(
       {
         name: name.trim(),
@@ -226,13 +264,17 @@ export function CreateImportCustomerModal({ open, onClose }: CreateImportCustome
         location: location.trim() || undefined,
         courseId,
         accessType,
+        price: accessType === 'FREE' ? 0 : numericPrice,
         sendInvitation,
       },
       {
         onSuccess: (res) => {
+          const isFree = (accessType === 'FREE' || numericPrice === 0);
           const msg = res.invitationSent
-            ? `Customer "${name}" created, enrolled, and invitation sent!`
-            : `Customer "${name}" created and enrolled!`;
+            ? isFree
+              ? `Customer "${name}" created, enrolled (Free), and invitation sent!`
+              : `Invitation sent to "${name}" to purchase at ₹${numericPrice}!`
+            : `Customer "${name}" processed!`;
           toast.success(msg);
           setName('');
           setEmail('');
@@ -241,7 +283,7 @@ export function CreateImportCustomerModal({ open, onClose }: CreateImportCustome
           onClose();
         },
         onError: (err) => {
-          toast.error(getApiError(err) || 'Failed to create customer and enrollment');
+          toast.error(getApiError(err) || 'Failed to create customer and invitation');
         },
       },
     );
@@ -261,16 +303,30 @@ export function CreateImportCustomerModal({ open, onClose }: CreateImportCustome
       return;
     }
 
+    const numericBulkPrice = bulkAccessType === 'FREE' ? 0 : parseFloat(bulkPrice) || 0;
+    if (bulkAccessType === 'ADMIN_ACCESS') {
+      if (numericBulkPrice < 0) {
+        toast.error('Price cannot be negative');
+        return;
+      }
+      if (selectedBulkCoursePrice > 0 && numericBulkPrice > selectedBulkCoursePrice) {
+        toast.error(`Price cannot exceed the course standard price of ₹${selectedBulkCoursePrice}`);
+        return;
+      }
+    }
+
     mutations.importCustomers.mutate(
       {
         courseId: bulkCourseId,
         accessType: bulkAccessType,
+        price: bulkAccessType === 'FREE' ? 0 : numericBulkPrice,
         sendInvitation: bulkSendInvitation,
         customers: validRows.map((r) => ({
           name: r.name,
           email: r.email,
           phone: r.phone,
           location: r.location,
+          price: r.price,
         })),
       },
       {
@@ -393,7 +449,21 @@ export function CreateImportCustomerModal({ open, onClose }: CreateImportCustome
               <Select
                 id="customer-course"
                 value={courseId}
-                onChange={(e) => setCourseId(e.target.value)}
+                onChange={(e) => {
+                  const newId = e.target.value;
+                  setCourseId(newId);
+                  const newCourse = courses.find((c) => c.id === newId);
+                  const priceVal = newCourse
+                    ? newCourse.isFree
+                      ? 0
+                      : newCourse.plans && newCourse.plans.length > 0
+                        ? Math.min(...newCourse.plans.map((p) => Number(p.price)))
+                        : 0
+                    : 0;
+                  if (accessType === 'PAID_COURSE_INVITATION') {
+                    setCustomPrice(String(priceVal));
+                  }
+                }}
                 required
               >
                 <option value="">Select a course...</option>
@@ -411,14 +481,74 @@ export function CreateImportCustomerModal({ open, onClose }: CreateImportCustome
               <Select
                 id="customer-access-type"
                 value={accessType}
-                onChange={(e) => setAccessType(e.target.value as 'FREE' | 'PAID')}
+                onChange={(e) => {
+                  const val = e.target.value as CourseAccessType;
+                  setAccessType(val);
+                  if (val === 'FREE') {
+                    setCustomPrice('0');
+                  } else if (val === 'PAID_COURSE_INVITATION') {
+                    setCustomPrice(String(selectedCoursePrice));
+                  }
+                }}
                 required
               >
-                <option value="PAID">Paid / Sponsored (Admin granted)</option>
-                <option value="FREE">Free</option>
+                <option value="ADMIN_ACCESS">Admin Access (Customer-specific pricing)</option>
+                <option value="FREE">Free Access (₹0 - Invited student only)</option>
+                <option value="PAID_COURSE_INVITATION">Paid Course Invitation (Standard price)</option>
               </Select>
             </div>
           </div>
+
+          {/* Pricing detail box */}
+          {accessType === 'ADMIN_ACCESS' && (
+            <div className="rounded-lg border border-indigo-100 bg-indigo-50/50 p-4">
+              <label htmlFor="customer-custom-price" className="input-label text-indigo-950">
+                Customer-Specific Price (₹) <span className="text-red-500">*</span>
+              </label>
+              <div className="mt-1 flex items-center gap-3">
+                <input
+                  id="customer-custom-price"
+                  type="number"
+                  min="0"
+                  max={selectedCoursePrice > 0 ? selectedCoursePrice : undefined}
+                  value={customPrice}
+                  onChange={(e) => setCustomPrice(e.target.value)}
+                  placeholder={`0 to ${selectedCoursePrice}`}
+                  className="input-base max-w-xs bg-white"
+                  required
+                />
+                <span className="text-xs font-semibold text-slate-500">
+                  Standard course price: ₹{selectedCoursePrice}
+                </span>
+              </div>
+              <p className="mt-2 text-xs text-indigo-900/80 leading-relaxed">
+                • <strong>₹0:</strong> Grants active enrollment immediately upon verification without payment.<br />
+                • <strong>&gt; ₹0:</strong> Student receives a private invitation to pay via Razorpay at this approved price before getting active access.
+              </p>
+            </div>
+          )}
+
+          {accessType === 'FREE' && (
+            <div className="rounded-lg border border-emerald-200 bg-emerald-50/60 p-4">
+              <div className="text-xs text-emerald-900">
+                <span className="font-semibold text-emerald-950 block text-sm">
+                  Free Access (₹0 - Complimentary)
+                </span>
+                Tied specifically to this invited student. Grants active enrollment upon verification without payment.
+              </div>
+            </div>
+          )}
+
+          {accessType === 'PAID_COURSE_INVITATION' && (
+            <div className="rounded-lg border border-slate-200 bg-slate-50 p-4">
+              <div className="text-xs text-slate-700">
+                <span className="font-semibold text-slate-900 block text-sm">
+                  Standard Course Invitation (₹{selectedCoursePrice})
+                </span>
+                Sends a private checkout invitation to this student. No active access is granted until Razorpay payment is verified server-side.
+              </div>
+            </div>
+          )}
 
           <div className="rounded-lg border border-slate-200 bg-slate-50 p-4">
             <label className="flex items-start gap-3 cursor-pointer">
@@ -548,14 +678,48 @@ export function CreateImportCustomerModal({ open, onClose }: CreateImportCustome
                   <Select
                     id="bulk-access-type"
                     value={bulkAccessType}
-                    onChange={(e) => setBulkAccessType(e.target.value as 'FREE' | 'PAID')}
+                    onChange={(e) => {
+                      const val = e.target.value as CourseAccessType;
+                      setBulkAccessType(val);
+                      if (val === 'FREE') {
+                        setBulkPrice('0');
+                      } else if (val === 'PAID_COURSE_INVITATION') {
+                        setBulkPrice(String(selectedBulkCoursePrice));
+                      }
+                    }}
                     required
                   >
-                    <option value="PAID">Paid / Sponsored (Admin granted)</option>
-                    <option value="FREE">Free</option>
+                    <option value="ADMIN_ACCESS">Admin Access (Customer-specific pricing)</option>
+                    <option value="FREE">Free Access (₹0 - Invited students only)</option>
+                    <option value="PAID_COURSE_INVITATION">Paid Course Invitation (Standard price)</option>
                   </Select>
                 </div>
               </div>
+
+              {bulkAccessType === 'ADMIN_ACCESS' && (
+                <div className="rounded-lg border border-indigo-100 bg-indigo-50/50 p-3 text-xs">
+                  <label htmlFor="bulk-price" className="font-semibold text-indigo-950 block mb-1">
+                    Default Price (₹) for imported rows without specific price:
+                  </label>
+                  <div className="flex items-center gap-3">
+                    <input
+                      id="bulk-price"
+                      type="number"
+                      min="0"
+                      max={selectedBulkCoursePrice > 0 ? selectedBulkCoursePrice : undefined}
+                      value={bulkPrice}
+                      onChange={(e) => setBulkPrice(e.target.value)}
+                      className="input-base max-w-xs bg-white text-sm"
+                    />
+                    <span className="text-slate-500">
+                      Standard course price: ₹{selectedBulkCoursePrice}
+                    </span>
+                  </div>
+                  <span className="text-slate-500 block mt-1">
+                    Rows with a "Price" column in the CSV file will override this value.
+                  </span>
+                </div>
+              )}
 
               <div className="flex flex-wrap items-center justify-between gap-3">
                 <label className="flex items-center gap-2 cursor-pointer text-xs text-slate-700">

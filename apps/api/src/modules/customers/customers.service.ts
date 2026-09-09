@@ -4,7 +4,14 @@ import {
   BadRequestException,
   Logger,
 } from '@nestjs/common';
-import { EnrollmentStatus, Prisma, Role } from '@prisma/client';
+import { randomUUID } from 'crypto';
+import {
+  EnrollmentStatus,
+  CourseAccessType,
+  CourseAccessInvitationStatus,
+  Prisma,
+  Role,
+} from '@prisma/client';
 import { PrismaService } from '../../prisma/prisma.service';
 import { NotificationsService } from '../notifications/notifications.service';
 import { AuditLogService } from '../audit-log/audit-log.service';
@@ -188,6 +195,47 @@ export class CustomersService {
       throw new NotFoundException('Course not found');
     }
 
+    const normalPrice = course.isFree
+      ? 0
+      : course.plans.length > 0
+        ? Math.min(...course.plans.map((p) => Number(p.price)))
+        : 0;
+
+    let effectiveAccessType: CourseAccessType;
+    let effectivePrice = 0;
+
+    if (dto.accessType === 'FREE') {
+      effectiveAccessType = CourseAccessType.FREE;
+      effectivePrice = 0;
+    } else if (dto.accessType === 'ADMIN_ACCESS') {
+      effectiveAccessType = CourseAccessType.ADMIN_ACCESS;
+      if (dto.price !== undefined && dto.price !== null) {
+        const numPrice = Number(dto.price);
+        if (numPrice < 0) {
+          throw new BadRequestException('Price cannot be negative');
+        }
+        if (normalPrice > 0 && numPrice > normalPrice) {
+          throw new BadRequestException(
+            `Admin access price (₹${numPrice}) cannot exceed the standard course price of ₹${normalPrice}`,
+          );
+        }
+        effectivePrice = numPrice;
+      } else {
+        effectivePrice = 0;
+      }
+    } else if (dto.accessType === 'PAID_COURSE_INVITATION') {
+      effectiveAccessType = CourseAccessType.PAID_COURSE_INVITATION;
+      effectivePrice =
+        dto.price !== undefined && dto.price !== null
+          ? Number(dto.price)
+          : normalPrice;
+    } else {
+      // Legacy 'PAID'
+      effectiveAccessType = CourseAccessType.ADMIN_ACCESS;
+      effectivePrice =
+        dto.price !== undefined && dto.price !== null ? Number(dto.price) : 0;
+    }
+
     // Parse location if provided
     let city: string | undefined;
     let state: string | undefined;
@@ -247,51 +295,78 @@ export class CustomersService {
       }
     }
 
-    // Check or create enrollment
-    const existingEnrollment = await this.prismaService.enrollment.findUnique({
-      where: {
-        customerId_courseId: {
-          customerId: customer.id,
-          courseId: course.id,
-        },
+    // Create CourseAccessInvitation record
+    const invitationToken = randomUUID();
+    const invitation = await this.prismaService.courseAccessInvitation.create({
+      data: {
+        token: invitationToken,
+        customerId: customer.id,
+        email,
+        customerName: dto.name.trim(),
+        phone: dto.phone?.trim() || null,
+        location: dto.location?.trim() || null,
+        courseId: course.id,
+        accessType: effectiveAccessType,
+        price: effectivePrice,
+        status:
+          effectivePrice === 0
+            ? CourseAccessInvitationStatus.USED
+            : CourseAccessInvitationStatus.PENDING,
+        usedAt: effectivePrice === 0 ? new Date() : null,
       },
     });
 
-    // Select suitable plan (if course has plans)
-    const planId = course.plans.length > 0 ? course.plans[0].id : null;
-
-    let enrollment;
+    // Check or create enrollment ONLY if effectivePrice === 0
+    // If price > 0 (Paid Course Invitation or paid Admin Access), active enrollment is ONLY created after verified payment
+    let enrollment = null;
     let isNewEnrollment = false;
 
-    if (!existingEnrollment) {
-      enrollment = await this.prismaService.enrollment.create({
-        data: {
-          customerId: customer.id,
-          courseId: course.id,
-          planId,
-          status: EnrollmentStatus.ACTIVE,
-        },
-        include: {
-          course: { select: { id: true, title: true, slug: true } },
+    if (effectivePrice === 0) {
+      const existingEnrollment = await this.prismaService.enrollment.findUnique({
+        where: {
+          customerId_courseId: {
+            customerId: customer.id,
+            courseId: course.id,
+          },
         },
       });
-      isNewEnrollment = true;
-      this.logger.log(
-        `Created active enrollment for invited customer ${customer.email} in course ${course.title}`,
-      );
-    } else if (existingEnrollment.status !== EnrollmentStatus.ACTIVE) {
-      enrollment = await this.prismaService.enrollment.update({
-        where: { id: existingEnrollment.id },
-        data: { status: EnrollmentStatus.ACTIVE },
-        include: {
-          course: { select: { id: true, title: true, slug: true } },
-        },
-      });
-      this.logger.log(
-        `Re-activated enrollment for customer ${customer.email} in course ${course.title}`,
-      );
+
+      const planId = course.plans.length > 0 ? course.plans[0].id : null;
+
+      if (!existingEnrollment) {
+        enrollment = await this.prismaService.enrollment.create({
+          data: {
+            customerId: customer.id,
+            courseId: course.id,
+            planId,
+            status: EnrollmentStatus.ACTIVE,
+          },
+          include: {
+            course: { select: { id: true, title: true, slug: true } },
+          },
+        });
+        isNewEnrollment = true;
+        this.logger.log(
+          `Created active enrollment for invited customer ${customer.email} in course ${course.title} (Price: ₹0)`,
+        );
+      } else if (existingEnrollment.status !== EnrollmentStatus.ACTIVE) {
+        enrollment = await this.prismaService.enrollment.update({
+          where: { id: existingEnrollment.id },
+          data: { status: EnrollmentStatus.ACTIVE },
+          include: {
+            course: { select: { id: true, title: true, slug: true } },
+          },
+        });
+        this.logger.log(
+          `Re-activated enrollment for customer ${customer.email} in course ${course.title}`,
+        );
+      } else {
+        enrollment = existingEnrollment;
+      }
     } else {
-      enrollment = existingEnrollment;
+      this.logger.log(
+        `Created pending invitation for ${customer.email} in course ${course.title} at ₹${effectivePrice}. No active enrollment until payment.`,
+      );
     }
 
     // Audit log
@@ -307,7 +382,8 @@ export class CustomersService {
         customerEmail: customer.email,
         courseId: course.id,
         courseTitle: course.title,
-        accessType: dto.accessType,
+        accessType: effectiveAccessType,
+        price: effectivePrice,
         isNewCustomer,
         isNewEnrollment,
         sendInvitation: dto.sendInvitation ?? true,
@@ -317,6 +393,18 @@ export class CustomersService {
     const shouldSendInvitation = dto.sendInvitation !== false;
     let invitationSent = false;
 
+    let accessTypeLabel: string;
+    if (effectiveAccessType === CourseAccessType.FREE) {
+      accessTypeLabel = 'Free Access';
+    } else if (effectiveAccessType === CourseAccessType.ADMIN_ACCESS) {
+      accessTypeLabel =
+        effectivePrice === 0
+          ? 'Admin Access (Complimentary)'
+          : `Admin Access (Special Offer: ₹${effectivePrice})`;
+    } else {
+      accessTypeLabel = `Course Invitation (₹${effectivePrice})`;
+    }
+
     if (shouldSendInvitation) {
       try {
         await this.notificationsService.sendCustomerInvitation({
@@ -325,7 +413,9 @@ export class CustomersService {
           mobile: customer.mobile,
           customerName: customer.name,
           courseTitle: course.title,
-          accessType: dto.accessType === 'PAID' ? 'Paid / Sponsored' : 'Free',
+          accessType: accessTypeLabel,
+          invitationToken: invitation.token,
+          price: effectivePrice,
         });
         invitationSent = true;
       } catch (err) {
@@ -339,6 +429,13 @@ export class CustomersService {
     return {
       customer,
       enrollment,
+      invitation: {
+        id: invitation.id,
+        token: invitation.token,
+        accessType: invitation.accessType,
+        price: Number(invitation.price),
+        status: invitation.status,
+      },
       isNewCustomer,
       isNewEnrollment,
       invitationSent,
@@ -358,6 +455,12 @@ export class CustomersService {
     if (!course) {
       throw new NotFoundException('Course not found');
     }
+
+    const normalPrice = course.isFree
+      ? 0
+      : course.plans.length > 0
+        ? Math.min(...course.plans.map((p) => Number(p.price)))
+        : 0;
 
     const planId = course.plans.length > 0 ? course.plans[0].id : null;
     const shouldSendInvitation = dto.sendInvitation !== false;
@@ -383,6 +486,35 @@ export class CustomersService {
     for (const row of uniqueRows) {
       try {
         const email = row.email.toLowerCase().trim();
+
+        // Determine effective price and access type for this row
+        let rowAccessType: CourseAccessType;
+        let rowPrice = 0;
+
+        if (dto.accessType === 'FREE') {
+          rowAccessType = CourseAccessType.FREE;
+          rowPrice = 0;
+        } else if (dto.accessType === 'ADMIN_ACCESS') {
+          rowAccessType = CourseAccessType.ADMIN_ACCESS;
+          const candidatePrice = row.price ?? dto.price;
+          if (candidatePrice !== undefined && candidatePrice !== null) {
+            const numPrice = Number(candidatePrice);
+            if (numPrice < 0) throw new BadRequestException('Price cannot be negative');
+            if (normalPrice > 0 && numPrice > normalPrice) {
+              throw new BadRequestException(`Price (₹${numPrice}) exceeds course standard price of ₹${normalPrice}`);
+            }
+            rowPrice = numPrice;
+          } else {
+            rowPrice = 0;
+          }
+        } else if (dto.accessType === 'PAID_COURSE_INVITATION') {
+          rowAccessType = CourseAccessType.PAID_COURSE_INVITATION;
+          rowPrice = row.price ?? dto.price ?? normalPrice;
+        } else {
+          rowAccessType = CourseAccessType.ADMIN_ACCESS;
+          rowPrice = row.price ?? dto.price ?? 0;
+        }
+
         let city: string | undefined;
         let state: string | undefined;
         if (row.location && row.location.trim()) {
@@ -430,46 +562,83 @@ export class CustomersService {
           }
         }
 
-        const existingEnrollment =
-          await this.prismaService.enrollment.findUnique({
-            where: {
-              customerId_courseId: {
+        // Create CourseAccessInvitation record
+        const invitationToken = randomUUID();
+        const invitation = await this.prismaService.courseAccessInvitation.create({
+          data: {
+            token: invitationToken,
+            customerId: customer.id,
+            email,
+            customerName: row.name.trim(),
+            phone: row.phone?.trim() || null,
+            location: row.location?.trim() || null,
+            courseId: course.id,
+            accessType: rowAccessType,
+            price: rowPrice,
+            status:
+              rowPrice === 0
+                ? CourseAccessInvitationStatus.USED
+                : CourseAccessInvitationStatus.PENDING,
+            usedAt: rowPrice === 0 ? new Date() : null,
+          },
+        });
+
+        // If price is 0, activate enrollment immediately
+        if (rowPrice === 0) {
+          const existingEnrollment =
+            await this.prismaService.enrollment.findUnique({
+              where: {
+                customerId_courseId: {
+                  customerId: customer.id,
+                  courseId: course.id,
+                },
+              },
+            });
+
+          if (!existingEnrollment) {
+            await this.prismaService.enrollment.create({
+              data: {
                 customerId: customer.id,
                 courseId: course.id,
+                planId,
+                status: EnrollmentStatus.ACTIVE,
               },
-            },
-          });
-
-        if (!existingEnrollment) {
-          await this.prismaService.enrollment.create({
-            data: {
-              customerId: customer.id,
-              courseId: course.id,
-              planId,
-              status: EnrollmentStatus.ACTIVE,
-            },
-          });
-          createdEnrollments += 1;
-        } else if (existingEnrollment.status !== EnrollmentStatus.ACTIVE) {
-          await this.prismaService.enrollment.update({
-            where: { id: existingEnrollment.id },
-            data: { status: EnrollmentStatus.ACTIVE },
-          });
-          createdEnrollments += 1;
-        } else {
-          skippedEnrollments += 1;
+            });
+            createdEnrollments += 1;
+          } else if (existingEnrollment.status !== EnrollmentStatus.ACTIVE) {
+            await this.prismaService.enrollment.update({
+              where: { id: existingEnrollment.id },
+              data: { status: EnrollmentStatus.ACTIVE },
+            });
+            createdEnrollments += 1;
+          } else {
+            skippedEnrollments += 1;
+          }
         }
 
         if (shouldSendInvitation) {
           try {
+            let rowAccessLabel: string;
+            if (rowAccessType === CourseAccessType.FREE) {
+              rowAccessLabel = 'Free Access';
+            } else if (rowAccessType === CourseAccessType.ADMIN_ACCESS) {
+              rowAccessLabel =
+                rowPrice === 0
+                  ? 'Admin Access (Complimentary)'
+                  : `Admin Access (Special Offer: ₹${rowPrice})`;
+            } else {
+              rowAccessLabel = `Course Invitation (₹${rowPrice})`;
+            }
+
             await this.notificationsService.sendCustomerInvitation({
               customerId: customer.id,
               email: customer.email,
               mobile: customer.mobile,
               customerName: customer.name,
               courseTitle: course.title,
-              accessType:
-                dto.accessType === 'PAID' ? 'Paid / Sponsored' : 'Free',
+              accessType: rowAccessLabel,
+              invitationToken: invitation.token,
+              price: rowPrice,
             });
             invitationsSent += 1;
           } catch (mailErr) {

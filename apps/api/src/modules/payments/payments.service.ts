@@ -8,6 +8,7 @@ import {
 import { ConfigService } from '@nestjs/config';
 import { createHmac } from 'crypto';
 import {
+  CourseAccessInvitationStatus,
   CourseStatus,
   EnrollmentStatus,
   PaymentStatus,
@@ -141,6 +142,89 @@ export class PaymentsService {
       keyId: this.razorpayService.getKeyId(),
       customerEmail: dto.customerData.email.toLowerCase().trim(),
       customerName: dto.customerData.name,
+    };
+  }
+
+  async createInvitationOrder(invitation: {
+    id: string;
+    courseId: string;
+    price: Prisma.Decimal | number;
+    email: string;
+    customerName: string;
+    phone?: string | null;
+    location?: string | null;
+    customerId?: string | null;
+  }) {
+    const course = await this.prismaService.course.findFirst({
+      where: { id: invitation.courseId, deletedAt: null },
+      include: { plans: true },
+    });
+
+    if (!course) {
+      throw new NotFoundException('Course not found');
+    }
+
+    const planId = course.plans.length > 0 ? course.plans[0].id : null;
+    const amount = Number(invitation.price);
+    const amountInPaise = Math.round(amount * 100);
+
+    if (amountInPaise <= 0) {
+      throw new BadRequestException('Invitation has zero price and does not require payment');
+    }
+
+    let razorpayOrder: { id: string };
+    try {
+      razorpayOrder = await this.razorpayService.createOrder({
+        amount: amountInPaise,
+        currency: 'INR',
+        receipt: `inv_${invitation.id.substring(0, 8)}_${Date.now()}`,
+      });
+    } catch (error) {
+      this.logger.error(
+        `Failed to create Razorpay order for invitation: ${(error as Error).message}`,
+      );
+      throw new BadRequestException('Could not create the order. Please try again.');
+    }
+
+    let city: string | undefined;
+    let state: string | undefined;
+    if (invitation.location) {
+      const parts = invitation.location.split(',').map((p) => p.trim());
+      if (parts.length >= 2) {
+        city = parts[0];
+        state = parts.slice(1).join(', ');
+      } else if (parts.length === 1) {
+        city = parts[0];
+      }
+    }
+
+    await this.prismaService.payment.create({
+      data: {
+        razorpayOrderId: razorpayOrder.id,
+        amount,
+        currency: 'INR',
+        status: PaymentStatus.CREATED,
+        courseId: invitation.courseId,
+        planId,
+        invitationId: invitation.id,
+        customerId: invitation.customerId ?? null,
+        customerName: invitation.customerName,
+        customerEmail: invitation.email.toLowerCase().trim(),
+        customerMobile: invitation.phone ?? null,
+        customerCity: city ?? null,
+        customerState: state ?? null,
+      },
+    });
+
+    this.logger.log(`Razorpay order created for invitation ${invitation.id}: ${razorpayOrder.id}`);
+
+    return {
+      orderId: razorpayOrder.id,
+      amount: amountInPaise,
+      currency: 'INR',
+      keyId: this.razorpayService.getKeyId(),
+      customerEmail: invitation.email.toLowerCase().trim(),
+      customerName: invitation.customerName,
     };
   }
 
@@ -652,6 +736,7 @@ export class PaymentsService {
       courseId?: string | null;
       planId?: string | null;
       bundleId?: string | null;
+      invitationId?: string | null;
       customerName: string;
       customerEmail: string;
       customerMobile?: string | null;
@@ -668,7 +753,7 @@ export class PaymentsService {
       );
     }
 
-    if (!payment.courseId || !payment.planId) {
+    if (!payment.courseId) {
       throw new BadRequestException('Order is missing course details');
     }
 
@@ -699,9 +784,14 @@ export class PaymentsService {
         data: {
           customerId: customer.id,
           courseId: payment.courseId,
-          planId: payment.planId,
+          planId: payment.planId ?? null,
           status: EnrollmentStatus.ACTIVE,
         },
+      });
+    } else if (enrollment.status !== EnrollmentStatus.ACTIVE) {
+      enrollment = await tx.enrollment.update({
+        where: { id: enrollment.id },
+        data: { status: EnrollmentStatus.ACTIVE },
       });
     }
 
@@ -715,6 +805,18 @@ export class PaymentsService {
         paidAt: new Date(),
       },
     });
+
+    if (payment.invitationId) {
+      await tx.courseAccessInvitation.update({
+        where: { id: payment.invitationId },
+        data: {
+          status: CourseAccessInvitationStatus.USED,
+          usedAt: new Date(),
+          customerId: customer.id,
+        },
+      });
+      this.logger.log(`Invitation ${payment.invitationId} marked as USED`);
+    }
 
     this.logger.log(`Payment captured: ${payment.id} (enrollment ${enrollment.id})`);
 

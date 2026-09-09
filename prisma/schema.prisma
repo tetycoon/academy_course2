@@ -94,6 +94,19 @@ enum AuthSessionRevocationReason {
   ADMIN_ACTION
 }
 
+enum CourseAccessType {
+  ADMIN_ACCESS
+  FREE
+  PAID_COURSE_INVITATION
+}
+
+enum CourseAccessInvitationStatus {
+  PENDING
+  USED
+  EXPIRED
+  CANCELLED
+}
+
 // =============================================================================
 // AUTH & IDENTITY
 // =============================================================================
@@ -152,6 +165,7 @@ model Customer {
   watchProgress            WatchProgress[]
   bundlePaymentEnrollments BundlePaymentEnrollment[]
   registrationInterest     CustomerRegistrationInterest?
+  invitations              CourseAccessInvitation[]
 
   @@index([email])
   @@index([mobile])
@@ -275,6 +289,7 @@ model Course {
   batches                  Batch[]
   payments                 Payment[]
   bundlePaymentEnrollments BundlePaymentEnrollment[]
+  invitations              CourseAccessInvitation[]
 
   @@index([status])
   @@index([slug])
@@ -539,6 +554,7 @@ model Payment {
   courseId          String?
   planId            String?
   bundleId          String?
+  invitationId      String?
   razorpayOrderId   String        @unique
   razorpayPaymentId String?       @unique
   amount            Decimal       @db.Decimal(10, 2)
@@ -559,15 +575,45 @@ model Payment {
   course            Course?                   @relation(fields: [courseId], references: [id], onDelete: SetNull)
   plan              CoursePlan?               @relation(fields: [planId], references: [id], onDelete: SetNull)
   bundle            CourseBundle?             @relation(fields: [bundleId], references: [id], onDelete: SetNull)
+  invitation        CourseAccessInvitation?   @relation(fields: [invitationId], references: [id], onDelete: SetNull)
   bundleEnrollments BundlePaymentEnrollment[]
 
   @@index([customerId])
   @@index([courseId])
   @@index([planId])
   @@index([bundleId])
+  @@index([invitationId])
   @@index([status])
   @@index([paidAt])
 }
+
+model CourseAccessInvitation {
+  id           String                       @id @default(uuid())
+  token        String                       @unique @default(uuid())
+  customerId   String?
+  email        String
+  customerName String
+  phone        String?
+  location     String?
+  courseId     String
+  accessType   CourseAccessType
+  price        Decimal                      @default(0) @db.Decimal(10, 2)
+  status       CourseAccessInvitationStatus @default(PENDING)
+  expiresAt    DateTime?
+  usedAt       DateTime?
+  createdAt    DateTime                     @default(now())
+  updatedAt    DateTime                     @updatedAt
+
+  course   Course    @relation(fields: [courseId], references: [id], onDelete: Cascade)
+  customer Customer? @relation(fields: [customerId], references: [id], onDelete: SetNull)
+  payments Payment[]
+
+  @@index([email])
+  @@index([token])
+  @@index([courseId])
+  @@index([status])
+}
+
 
 model Certificate {
   id             String            @id @default(uuid())

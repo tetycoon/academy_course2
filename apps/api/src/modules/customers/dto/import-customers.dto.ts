@@ -38,6 +38,10 @@ export class ImportCustomerRowDto {
   @IsString()
   @MaxLength(200)
   location?: string;
+
+  @ApiPropertyOptional({ example: 499, description: 'Row-specific price override for ADMIN_ACCESS' })
+  @IsOptional()
+  price?: number;
 }
 
 export class ImportCustomersDto {
@@ -47,13 +51,20 @@ export class ImportCustomersDto {
   courseId: string;
 
   @ApiProperty({
-    enum: ['FREE', 'PAID'],
-    example: 'PAID',
-    description: 'Access type (FREE or PAID/Sponsored)',
+    enum: ['ADMIN_ACCESS', 'FREE', 'PAID_COURSE_INVITATION', 'PAID'],
+    example: 'ADMIN_ACCESS',
+    description: 'Access type (ADMIN_ACCESS, FREE, or PAID_COURSE_INVITATION)',
   })
   @IsNotEmpty()
-  @IsIn(['FREE', 'PAID'])
-  accessType: 'FREE' | 'PAID';
+  @IsIn(['ADMIN_ACCESS', 'FREE', 'PAID_COURSE_INVITATION', 'PAID'])
+  accessType: 'ADMIN_ACCESS' | 'FREE' | 'PAID_COURSE_INVITATION' | 'PAID';
+
+  @ApiPropertyOptional({
+    example: 499,
+    description: 'Default price for ADMIN_ACCESS imports (0 to course price)',
+  })
+  @IsOptional()
+  price?: number;
 
   @ApiPropertyOptional({
     example: true,
@@ -71,3 +82,4 @@ export class ImportCustomersDto {
   @Type(() => ImportCustomerRowDto)
   customers: ImportCustomerRowDto[];
 }
+

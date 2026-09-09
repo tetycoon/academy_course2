@@ -255,13 +255,53 @@ export interface UpdateCustomerInput {
   state?: string;
 }
 
+export type CourseAccessType = 'ADMIN_ACCESS' | 'FREE' | 'PAID_COURSE_INVITATION';
+
+export interface CourseAccessInvitationDetail {
+  id: string;
+  token: string;
+  email: string;
+  customerName: string;
+  phone?: string | null;
+  location?: string | null;
+  accessType: CourseAccessType;
+  price: number;
+  status: 'PENDING' | 'USED' | 'EXPIRED' | 'CANCELLED';
+  isExpired: boolean;
+  expiresAt?: string | null;
+  usedAt?: string | null;
+  course: {
+    id: string;
+    title: string;
+    slug: string;
+    description: string | null;
+    banner: string | null;
+    isFree: boolean;
+  };
+}
+
+export interface AcceptInvitationResult {
+  success: boolean;
+  requiresPayment: boolean;
+  enrollmentId?: string;
+  courseId?: string;
+  redirectUrl?: string;
+  orderId?: string;
+  amount?: number;
+  currency?: string;
+  keyId?: string;
+  customerEmail?: string;
+  customerName?: string;
+}
+
 export interface CreateInviteCustomerInput {
   name: string;
   email: string;
   phone?: string;
   location?: string;
   courseId: string;
-  accessType: 'FREE' | 'PAID';
+  accessType: CourseAccessType | 'PAID';
+  price?: number;
   sendInvitation?: boolean;
 }
 
@@ -270,11 +310,13 @@ export interface ImportCustomerRow {
   email: string;
   phone?: string;
   location?: string;
+  price?: number;
 }
 
 export interface ImportCustomersInput {
   courseId: string;
-  accessType: 'FREE' | 'PAID';
+  accessType: CourseAccessType | 'PAID';
+  price?: number;
   sendInvitation?: boolean;
   customers: ImportCustomerRow[];
 }

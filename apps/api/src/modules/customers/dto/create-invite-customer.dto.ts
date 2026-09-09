@@ -41,13 +41,20 @@ export class CreateInviteCustomerDto {
   courseId: string;
 
   @ApiProperty({
-    enum: ['FREE', 'PAID'],
-    example: 'PAID',
-    description: 'Access type (FREE or PAID/Sponsored)',
+    enum: ['ADMIN_ACCESS', 'FREE', 'PAID_COURSE_INVITATION', 'PAID'],
+    example: 'ADMIN_ACCESS',
+    description: 'Access type (ADMIN_ACCESS, FREE, or PAID_COURSE_INVITATION)',
   })
   @IsNotEmpty()
-  @IsIn(['FREE', 'PAID'])
-  accessType: 'FREE' | 'PAID';
+  @IsIn(['ADMIN_ACCESS', 'FREE', 'PAID_COURSE_INVITATION', 'PAID'])
+  accessType: 'ADMIN_ACCESS' | 'FREE' | 'PAID_COURSE_INVITATION' | 'PAID';
+
+  @ApiPropertyOptional({
+    example: 499,
+    description: 'Customer-specific offer price (required/optional for ADMIN_ACCESS, must be between 0 and course price)',
+  })
+  @IsOptional()
+  price?: number;
 
   @ApiPropertyOptional({
     example: true,
@@ -58,3 +65,4 @@ export class CreateInviteCustomerDto {
   @IsBoolean()
   sendInvitation?: boolean;
 }
+
