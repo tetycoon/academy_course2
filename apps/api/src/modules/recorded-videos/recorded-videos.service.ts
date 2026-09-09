@@ -153,11 +153,12 @@ export class RecordedVideosService {
 
     const isAtVideoEnd =
       dto.durationSeconds !== undefined &&
-      dto.secondsWatched >= Math.floor(dto.durationSeconds) - 2;
+      (dto.secondsWatched >= Math.floor(dto.durationSeconds * 0.90) ||
+        dto.secondsWatched >= Math.floor(dto.durationSeconds) - 2);
 
     if (dto.completed && !isAtVideoEnd) {
       throw new BadRequestException(
-        'A video can only be completed after it reaches the end.',
+        'A video can only be completed after watching at least 90% of its duration.',
       );
     }
 

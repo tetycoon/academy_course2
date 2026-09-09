@@ -421,22 +421,24 @@ model RecordedVideo {
 }
 
 model Material {
-  id        String        @id @default(uuid())
-  courseId  String
-  title     String
-  fileUrl   String
+  id          String        @id @default(uuid())
+  courseId    String
+  moduleName  String?
+  title       String
+  fileUrl     String
   r2ObjectKey String? @unique
   uploadStatus String @default("READY")
   uploadMimeType String?
-  type      MaterialType?
-  fileSize  Int?
-  order     Int           @default(0)
-  createdAt DateTime      @default(now())
-  updatedAt DateTime      @updatedAt
+  type        MaterialType?
+  fileSize    Int?
+  order       Int           @default(0)
+  createdAt   DateTime      @default(now())
+  updatedAt   DateTime      @updatedAt
 
   course Course @relation(fields: [courseId], references: [id], onDelete: Cascade)
 
   @@index([courseId])
+  @@index([moduleName])
   @@index([order])
 }
 

@@ -416,6 +416,44 @@ export class NotificationsService {
     });
   }
 
+  async sendCustomerInvitation(input: {
+    customerId: string;
+    email: string;
+    mobile?: string | null;
+    customerName: string;
+    courseTitle: string;
+    accessType: string;
+    portalUrl?: string;
+  }) {
+    const webUrl =
+      this.configService.get<string>('WEB_URL') ||
+      this.configService.get<string>('APP_URL') ||
+      'https://academy.techtycoon.in';
+    const portalUrl =
+      input.portalUrl || `${webUrl.replace(/\/+$/, '')}/portal/login`;
+
+    const variables = {
+      customerName: input.customerName,
+      courseTitle: input.courseTitle,
+      accessType: input.accessType,
+      portalUrl,
+      email: input.email,
+      year: `${new Date().getFullYear()}`,
+      appName: APP_NAME,
+    };
+
+    await this.dispatchEmail({
+      customerId: input.customerId,
+      email: input.email,
+      type: NotificationType.ENROLLMENT,
+      title: `Invited to ${input.courseTitle}`,
+      message: `You have been enrolled in "${input.courseTitle}" (${input.accessType}). Log in at ${portalUrl} to begin.`,
+      template: 'invitation',
+      variables,
+      subject: `You're invited to join ${input.courseTitle} on Tech Tycoon Academy!`,
+    });
+  }
+
   async sendRefundConfirmation(input: {
     customerId: string;
     amount: number;

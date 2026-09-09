@@ -13,6 +13,7 @@ import {
   useAdminCustomerMutations,
 } from '@/hooks/use-admin-customers';
 import { formatDate } from '@/lib/format';
+import { CreateImportCustomerModal } from '@/components/admin/customers/CreateImportCustomerModal';
 import type { CustomerListItem, UpdateCustomerInput } from '@/types';
 
 const PAGE_SIZE = 10;
@@ -28,6 +29,7 @@ export default function AdminCustomers() {
 
   const [editTarget, setEditTarget] = useState<CustomerListItem | null>(null);
   const [deleteTarget, setDeleteTarget] = useState<CustomerListItem | null>(null);
+  const [createImportOpen, setCreateImportOpen] = useState(false);
 
   useEffect(() => {
     const timer = setTimeout(() => {
@@ -58,11 +60,20 @@ export default function AdminCustomers() {
         title="Customers"
         subtitle="Manage registered users, their enrollments and payments."
         actions={
-          <SearchInput
-            value={search}
-            onChange={setSearch}
-            placeholder="Search name, email, mobile…"
-          />
+          <div className="flex flex-wrap items-center gap-3">
+            <SearchInput
+              value={search}
+              onChange={setSearch}
+              placeholder="Search name, email, mobile…"
+            />
+            <button
+              type="button"
+              onClick={() => setCreateImportOpen(true)}
+              className="btn-primary px-4 py-2 text-sm font-semibold inline-flex items-center gap-2 shrink-0 shadow-sm"
+            >
+              + Create / Import Customer
+            </button>
+          </div>
         }
       />
 
@@ -160,6 +171,13 @@ export default function AdminCustomers() {
         <EditCustomerModal
           customerId={editTarget.id}
           onClose={() => setEditTarget(null)}
+        />
+      )}
+
+      {createImportOpen && (
+        <CreateImportCustomerModal
+          open={createImportOpen}
+          onClose={() => setCreateImportOpen(false)}
         />
       )}
 

@@ -38,6 +38,7 @@ export class MaterialsService {
         type: dto.type ?? this.detectType(dto.fileUrl),
         fileSize: dto.fileSize,
         order: dto.order ?? 0,
+        moduleName: dto.moduleName,
       },
     });
 
@@ -143,6 +144,7 @@ export class MaterialsService {
         type: dto.type,
         fileSize: dto.fileSize,
         order: dto.order,
+        moduleName: dto.moduleName,
       },
     });
 
@@ -211,7 +213,7 @@ export class MaterialsService {
     if (!course) throw new NotFoundException('Course not found');
     const key = this.r2StorageService.createMaterialKey(dto.courseId, dto.filename.slice(dto.filename.lastIndexOf('.')));
     const uploadUrl = await this.r2StorageService.signedUpload(key, dto.mimeType, dto.fileSize);
-    const material = await this.prismaService.material.create({ data: { courseId: dto.courseId, title: dto.title, fileUrl: '', r2ObjectKey: key, uploadStatus: 'PENDING', uploadMimeType: dto.mimeType, fileSize: dto.fileSize, order: dto.order ?? 0, type: this.detectType(dto.filename) } });
+    const material = await this.prismaService.material.create({ data: { courseId: dto.courseId, title: dto.title, fileUrl: '', r2ObjectKey: key, uploadStatus: 'PENDING', uploadMimeType: dto.mimeType, fileSize: dto.fileSize, order: dto.order ?? 0, type: this.detectType(dto.filename), moduleName: dto.moduleName } });
     return { materialId: material.id, uploadUrl, expiresIn: 300 };
   }
   async completeR2Upload(id: string) {

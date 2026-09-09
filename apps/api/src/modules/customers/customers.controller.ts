@@ -1,6 +1,7 @@
 import {
   Controller,
   Get,
+  Post,
   Param,
   Patch,
   Body,
@@ -12,6 +13,8 @@ import {
 import { ApiTags, ApiOperation, ApiQuery, ApiResponse, ApiBearerAuth } from '@nestjs/swagger';
 import { CustomersService } from './customers.service';
 import { UpdateCustomerDto } from './dto/update-customer.dto';
+import { CreateInviteCustomerDto } from './dto/create-invite-customer.dto';
+import { ImportCustomersDto } from './dto/import-customers.dto';
 import { Roles } from '../../common/decorators/roles.decorator';
 import { CurrentUser } from '../../common/decorators/current-user.decorator';
 import { Role } from '@prisma/client';
@@ -74,6 +77,28 @@ export class CustomersController {
   @ApiResponse({ status: 404, description: 'Customer not found' })
   update(@Param('id') id: string, @Body() dto: UpdateCustomerDto) {
     return this.customersService.update(id, dto);
+  }
+
+  @Post('invite')
+  @HttpCode(HttpStatus.CREATED)
+  @ApiOperation({ summary: '[Admin] Create or invite customer and enroll in a course' })
+  @ApiResponse({ status: 201, description: 'Customer invited and enrolled' })
+  invite(
+    @Body() dto: CreateInviteCustomerDto,
+    @CurrentUser() adminUser: { id?: string; email?: string; name?: string },
+  ) {
+    return this.customersService.inviteCustomer(dto, adminUser);
+  }
+
+  @Post('import')
+  @HttpCode(HttpStatus.OK)
+  @ApiOperation({ summary: '[Admin] Bulk import customers and enroll in a course' })
+  @ApiResponse({ status: 200, description: 'Customers imported and enrolled' })
+  import(
+    @Body() dto: ImportCustomersDto,
+    @CurrentUser() adminUser: { id?: string; email?: string; name?: string },
+  ) {
+    return this.customersService.importCustomers(dto, adminUser);
   }
 
   @Delete(':id')

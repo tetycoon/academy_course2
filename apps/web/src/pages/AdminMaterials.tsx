@@ -290,6 +290,7 @@ export default function AdminMaterials() {
                   <thead className="table-head">
                     <tr>
                       <th className="px-5 py-3.5">Material</th>
+                      <th className="px-5 py-3.5">Module</th>
                       <th className="px-5 py-3.5">Type</th>
                       <th className="px-5 py-3.5">Size</th>
                       <th className="px-5 py-3.5">Order</th>
@@ -300,14 +301,14 @@ export default function AdminMaterials() {
                   <tbody>
                     {materials.isLoading && (
                       <tr>
-                        <td colSpan={6} className="px-5 py-4">
+                        <td colSpan={7} className="px-5 py-4">
                           <Skeleton className="h-5 w-full" />
                         </td>
                       </tr>
                     )}
                     {materials.isError && (
                       <tr>
-                        <td colSpan={6} className="px-5 py-10 text-center text-slate-500">
+                        <td colSpan={7} className="px-5 py-10 text-center text-slate-500">
                           Failed to load materials.
                         </td>
                       </tr>
@@ -317,7 +318,7 @@ export default function AdminMaterials() {
                       materials.data &&
                       materials.data.length === 0 && (
                         <EmptyState
-                          colSpan={6}
+                          colSpan={7}
                           icon="download"
                           title="No materials yet"
                           message="Add downloadable notes, slides, or resources for this course."
@@ -353,6 +354,9 @@ export default function AdminMaterials() {
                                 ) : null}
                               </div>
                             </div>
+                          </td>
+                          <td className="px-5 py-4 text-slate-600">
+                            {material.moduleName ?? '—'}
                           </td>
                           <td className="px-5 py-4">
                             {material.type ? (
@@ -419,6 +423,10 @@ export default function AdminMaterials() {
         <MaterialFormModal
           courseId={courseId}
           material={editingMaterial}
+          existingModules={Array.from(new Set([
+            ...(videos.data?.map((v) => v.moduleName).filter(Boolean) as string[] ?? []),
+            ...(materials.data?.map((m) => m.moduleName).filter(Boolean) as string[] ?? []),
+          ]))}
           onClose={() => setMaterialFormOpen(false)}
         />
       )}
@@ -782,13 +790,15 @@ function VideoFormModal({ courseId, video, onClose }: VideoFormModalProps) {
 interface MaterialFormModalProps {
   courseId: string;
   material: AdminMaterial | null;
+  existingModules?: string[];
   onClose: () => void;
 }
 
-function MaterialFormModal({ courseId, material, onClose }: MaterialFormModalProps) {
+function MaterialFormModal({ courseId, material, existingModules = [], onClose }: MaterialFormModalProps) {
   const toast = useToast();
   const mutations = useAdminMaterialMutations();
   const [form, setForm] = useState({
+    moduleName: '',
     title: '',
     fileUrl: '',
     type: '' as '' | MaterialTypeType,
@@ -806,13 +816,14 @@ function MaterialFormModal({ courseId, material, onClose }: MaterialFormModalPro
   useEffect(() => {
     if (material) {
       setForm({
+        moduleName: material.moduleName ?? '',
         title: material.title,
         fileUrl: material.fileUrl ?? '',
         type: material.type ?? '',
         order: material.order != null ? String(material.order) : '',
       });
     } else {
-      setForm({ title: '', fileUrl: '', type: '', order: '' });
+      setForm({ moduleName: '', title: '', fileUrl: '', type: '', order: '' });
     }
   }, [material]);
 
@@ -824,6 +835,7 @@ function MaterialFormModal({ courseId, material, onClose }: MaterialFormModalPro
 
     const input: CreateMaterialInput = {
       courseId,
+      moduleName: form.moduleName || undefined,
       title: form.title,
       fileUrl: form.fileUrl,
       type: form.type || undefined,
@@ -854,6 +866,7 @@ function MaterialFormModal({ courseId, material, onClose }: MaterialFormModalPro
 
     const input = {
       courseId,
+      moduleName: form.moduleName || undefined,
       title: form.title,
       filename: privateFile.name,
       mimeType: privateFile.type,
@@ -928,6 +941,7 @@ function MaterialFormModal({ courseId, material, onClose }: MaterialFormModalPro
       mutations.createMaterial.mutate(
         {
           courseId,
+          moduleName: form.moduleName || undefined,
           title: form.title,
           fileUrl: url,
           type: form.type || undefined,
@@ -961,6 +975,26 @@ function MaterialFormModal({ courseId, material, onClose }: MaterialFormModalPro
             onChange={(event) => setForm((prev) => ({ ...prev, title: event.target.value }))}
             className="input-base"
           />
+        </div>
+        <div>
+          <label htmlFor="material-module" className="input-label">
+            Module Name
+          </label>
+          <input
+            id="material-module"
+            list="material-modules-list"
+            value={form.moduleName}
+            onChange={(event) => setForm((prev) => ({ ...prev, moduleName: event.target.value }))}
+            placeholder="e.g. Module 1 – Claude Fundamentals"
+            className="input-base"
+          />
+          {existingModules.length > 0 && (
+            <datalist id="material-modules-list">
+              {existingModules.map((m) => (
+                <option key={m} value={m} />
+              ))}
+            </datalist>
+          )}
         </div>
         <FileUploadInput
           label="File URL"

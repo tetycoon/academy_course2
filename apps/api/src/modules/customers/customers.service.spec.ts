@@ -2,6 +2,8 @@ import { Test, TestingModule } from '@nestjs/testing';
 import { NotFoundException } from '@nestjs/common';
 import { CustomersService } from './customers.service';
 import { PrismaService } from '../../prisma/prisma.service';
+import { NotificationsService } from '../notifications/notifications.service';
+import { AuditLogService } from '../audit-log/audit-log.service';
 
 const mockPrismaService = {
   customer: {
@@ -11,6 +13,15 @@ const mockPrismaService = {
     count: jest.fn(),
     update: jest.fn(),
   },
+};
+
+const mockNotificationsService = {
+  sendCourseInvitation: jest.fn(() => Promise.resolve()),
+};
+
+const mockAuditLogService = {
+  record: jest.fn(() => Promise.resolve()),
+  log: jest.fn(() => Promise.resolve()),
 };
 
 const mockCustomer = {
@@ -32,6 +43,8 @@ describe('CustomersService', () => {
       providers: [
         CustomersService,
         { provide: PrismaService, useValue: mockPrismaService },
+        { provide: NotificationsService, useValue: mockNotificationsService },
+        { provide: AuditLogService, useValue: mockAuditLogService },
       ],
     }).compile();
 

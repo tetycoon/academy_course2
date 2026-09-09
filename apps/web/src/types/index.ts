@@ -89,6 +89,7 @@ export interface RecordedVideo {
 
 export interface Material {
   id: string;
+  moduleName?: string | null;
   title: string;
   type: string | null;
   fileSize: number | null;
@@ -254,6 +255,40 @@ export interface UpdateCustomerInput {
   state?: string;
 }
 
+export interface CreateInviteCustomerInput {
+  name: string;
+  email: string;
+  phone?: string;
+  location?: string;
+  courseId: string;
+  accessType: 'FREE' | 'PAID';
+  sendInvitation?: boolean;
+}
+
+export interface ImportCustomerRow {
+  name: string;
+  email: string;
+  phone?: string;
+  location?: string;
+}
+
+export interface ImportCustomersInput {
+  courseId: string;
+  accessType: 'FREE' | 'PAID';
+  sendInvitation?: boolean;
+  customers: ImportCustomerRow[];
+}
+
+export interface ImportCustomersResult {
+  total: number;
+  createdCustomers: number;
+  existingCustomers: number;
+  createdEnrollments: number;
+  skippedEnrollments: number;
+  invitationsSent: number;
+  errors: Array<{ email: string; error: string }>;
+}
+
 export type EnrollmentStatusType = 'ACTIVE' | 'COMPLETED' | 'CANCELLED';
 export type SessionStatusType = 'SCHEDULED' | 'LIVE' | 'COMPLETED' | 'CANCELLED';
 export type CertificateStatusType = 'GENERATED' | 'SENT' | 'REVOKED';
@@ -375,6 +410,7 @@ export type UpdateVideoInput = Partial<Omit<CreateVideoInput, 'courseId'>>;
 export interface AdminMaterial {
   id: string;
   courseId: string;
+  moduleName?: string | null;
   title: string;
   /** Present only for legacy media; private R2 locations are never returned. */
   fileUrl?: string;
@@ -388,6 +424,7 @@ export interface AdminMaterial {
 
 export interface CreateMaterialInput {
   courseId: string;
+  moduleName?: string;
   title: string;
   fileUrl: string;
   type?: MaterialTypeType;
@@ -655,6 +692,7 @@ export interface PortalEnrollment {
 export interface PortalMaterial {
   id: string;
   courseId: string;
+  moduleName?: string | null;
   title: string;
   fileUrl?: string;
   type: MaterialTypeType | null;
