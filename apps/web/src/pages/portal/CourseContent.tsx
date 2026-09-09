@@ -121,10 +121,14 @@ export default function CourseContent() {
   const lastBlockedSeekToastRef = useRef(0);
   const [isFullscreen, setIsFullscreen] = useState(false);
   const [isPlaying, setIsPlaying] = useState(false);
+  const [isBuffering, setIsBuffering] = useState(false);
   const [currentTime, setCurrentTime] = useState(0);
   const [duration, setDuration] = useState(0);
   const [playbackUrl, setPlaybackUrl] = useState('');
+  const [isLoadingUrl, setIsLoadingUrl] = useState(false);
   const [playbackError, setPlaybackError] = useState(false);
+  const [playbackErrorMessage, setPlaybackErrorMessage] = useState('');
+  const [retryNonce, setRetryNonce] = useState(0);
 
   const videoList = useMemo(() => videos.data?.data ?? [], [videos.data]);
   const selectedVideo = useMemo(
@@ -144,28 +148,76 @@ export default function CourseContent() {
     }
   }, [selectedVideo, videoList]);
 
-  useEffect(() => {
-    if (selectedVideo?.watchProgress && videoRef.current) {
-      const target = selectedVideo.watchProgress.secondsWatched;
-      if (target > 5) {
-        videoRef.current.currentTime = target;
-      }
-    }
-  }, [selectedVideo]);
-
+  // Fetch signed playback URL whenever active lesson changes or retry is clicked
   useEffect(() => {
     let active = true;
-    setPlaybackUrl('');
+    if (!activeVideoId || selectedVideoUnavailable || selectedYoutubeEmbed) {
+      setPlaybackUrl('');
+      setIsLoadingUrl(false);
+      setPlaybackError(false);
+      setIsPlaying(false);
+      setIsBuffering(false);
+      return;
+    }
+
+    setIsLoadingUrl(true);
     setPlaybackError(false);
+    setPlaybackErrorMessage('');
     setIsPlaying(false);
+    setIsBuffering(false);
     setCurrentTime(0);
     setDuration(0);
-    if (!activeVideoId || selectedVideoUnavailable || selectedYoutubeEmbed) return;
-    customerHttpGet<{ url: string }>(`/recorded-videos/${activeVideoId}/playback`)
-      .then((result) => { if (active) setPlaybackUrl(result.url); })
-      .catch(() => { if (active) setPlaybackError(true); });
-    return () => { active = false; };
-  }, [activeVideoId, selectedVideoUnavailable, selectedYoutubeEmbed]);
+
+    const saved = selectedVideo?.watchProgress?.secondsWatched ?? 0;
+    furthestWatchedRef.current = saved;
+    lastSavedTimeRef.current = saved;
+
+    customerHttpGet<{ url: string; expiresIn?: number }>(`/recorded-videos/${activeVideoId}/playback`)
+      .then((result) => {
+        if (!active) return;
+        setPlaybackUrl(result.url);
+        setIsLoadingUrl(false);
+      })
+      .catch((err) => {
+        if (!active) return;
+        setIsLoadingUrl(false);
+        setPlaybackError(true);
+        setPlaybackErrorMessage(
+          err?.response?.data?.message || 'Failed to prepare video playback.',
+        );
+      });
+
+    return () => {
+      active = false;
+    };
+  }, [activeVideoId, selectedVideoUnavailable, selectedYoutubeEmbed, retryNonce]);
+
+  // Explicitly call video.load() whenever the resolved video source changes
+  useEffect(() => {
+    const video = videoRef.current;
+    if (!video) return;
+
+    if (playbackUrl) {
+      const resolved = resolveMediaUrl(playbackUrl);
+      if (video.src !== resolved) {
+        video.src = resolved;
+      }
+      try {
+        video.pause();
+        video.load();
+      } catch (err) {
+        console.warn('video.load() warning:', err);
+      }
+    } else {
+      video.pause();
+      video.removeAttribute('src');
+      try {
+        video.load();
+      } catch {
+        // ignore
+      }
+    }
+  }, [playbackUrl]);
 
   // A single drag or a held arrow key re-triggers the forward-seek block many
   // times a second — cool down so the user sees one toast, not a stack of them.
@@ -494,7 +546,9 @@ export default function CourseContent() {
                   className="relative overflow-hidden rounded-surface border border-slate-900/10 bg-slate-950 p-1.5 shadow-depth [&:fullscreen]:flex [&:fullscreen]:items-center [&:fullscreen]:rounded-none [&:fullscreen]:border-0 [&:fullscreen]:p-0"
                 >
                   {selectedVideoUnavailable ? (
-                    <div className="flex aspect-video items-center justify-center text-sm text-white/75">This video is not available yet.</div>
+                    <div className="flex aspect-video items-center justify-center text-sm text-white/75">
+                      This video is not available yet.
+                    </div>
                   ) : selectedYoutubeEmbed ? (
                     <iframe
                       src={selectedYoutubeEmbed}
@@ -503,147 +557,223 @@ export default function CourseContent() {
                       allow="accelerometer; autoplay; encrypted-media; picture-in-picture"
                       allowFullScreen
                     />
-                  ) : playbackError ? (
-                    <div className="flex aspect-video items-center justify-center text-sm text-white/75">This video is unavailable.</div>
-                  ) : !playbackUrl ? (
-                    <div className="flex aspect-video items-center justify-center text-sm text-white/75">Preparing secure playback…</div>
                   ) : (
-                  <>
-                  <video
-                    key={selectedVideo.id}
-                    ref={videoRef}
-                    src={resolveMediaUrl(playbackUrl)}
-                    playsInline
-                    className="aspect-video w-full rounded-panel bg-black [&:fullscreen]:h-full [&:fullscreen]:w-auto"
-                    onClick={() => {
-                      const el = videoRef.current;
-                      if (!el) return;
-                      if (el.paused) void el.play();
-                      else el.pause();
-                    }}
-                    onLoadedMetadata={(event) => {
-                      const saved = selectedVideo.watchProgress?.secondsWatched ?? 0;
-                      event.currentTarget.currentTime = saved;
-                      furthestWatchedRef.current = saved;
-                      lastSavedTimeRef.current = saved;
-                      setCurrentTime(saved);
-                      setDuration(event.currentTarget.duration);
-                    }}
-                    onTimeUpdate={(event) => {
-                      if (event.currentTarget.currentTime > furthestWatchedRef.current) {
-                        furthestWatchedRef.current = event.currentTarget.currentTime;
-                      }
-                      setCurrentTime(event.currentTarget.currentTime);
-                    }}
-                    onSeeking={(event) => {
-                      if (event.currentTarget.currentTime > furthestWatchedRef.current + 1) {
-                        event.currentTarget.currentTime = furthestWatchedRef.current;
-                        notifyForwardSeekBlocked();
-                      }
-                    }}
-                    onPlay={() => setIsPlaying(true)}
-                    onPause={(event) => {
-                      setIsPlaying(false);
-                      handleSaveProgress(Math.floor(event.currentTarget.currentTime), false);
-                    }}
-                    onEnded={(event) => {
-                      setIsPlaying(false);
-                      handleSaveProgress(Math.floor(event.currentTarget.currentTime), true);
-                    }}
-                  />
-                  {!isPlaying && (
-                    <button
-                      type="button"
-                      aria-label="Play"
-                      onClick={() => void videoRef.current?.play()}
-                      className="absolute inset-0 flex items-center justify-center bg-black/20 transition-colors hover:bg-black/30"
-                    >
-                      <span className="flex h-16 w-16 items-center justify-center rounded-full bg-white/90 text-slate-900 shadow-depth">
-                        <Icon name="play" size={28} />
-                      </span>
-                    </button>
-                  )}
-
-                  {/* All player controls live inside the video frame itself. */}
-                  <div className="absolute inset-x-0 bottom-0 flex flex-col gap-1 bg-gradient-to-t from-black/80 via-black/50 to-transparent px-3 pb-2 pt-6">
-                    <div className="flex items-center gap-2">
-                      <span className="w-10 shrink-0 text-right text-[11px] tabular-nums text-white/80">
-                        {formatPlaybackTime(currentTime)}
-                      </span>
-                      <input
-                        type="range"
-                        className="video-seek-range"
-                        min={0}
-                        max={duration || 0}
-                        step={0.1}
-                        value={Math.min(currentTime, duration || 0)}
-                        aria-label="Video position"
-                        onChange={(event) => {
+                    <>
+                      <video
+                        ref={videoRef}
+                        src={resolveMediaUrl(playbackUrl)}
+                        playsInline
+                        preload="metadata"
+                        className="aspect-video w-full rounded-panel bg-black [&:fullscreen]:h-full [&:fullscreen]:w-auto"
+                        onClick={() => {
                           const el = videoRef.current;
                           if (!el) return;
-                          const requested = Number(event.target.value);
-                          if (requested > furthestWatchedRef.current + 1) {
-                            el.currentTime = furthestWatchedRef.current;
-                            setCurrentTime(furthestWatchedRef.current);
-                            notifyForwardSeekBlocked();
+                          if (el.paused) void el.play();
+                          else el.pause();
+                        }}
+                        onLoadedMetadata={(event) => {
+                          const el = event.currentTarget;
+                          const dur = el.duration || 0;
+                          setDuration(dur);
+                          const saved = selectedVideo?.watchProgress?.secondsWatched ?? 0;
+                          const initialTime = saved > 0 && dur > 0 && saved < dur ? saved : 0;
+                          if (initialTime > 0) {
+                            try {
+                              el.currentTime = initialTime;
+                            } catch {
+                              // ignore if not seekable yet
+                            }
+                          }
+                          setCurrentTime(initialTime);
+                          furthestWatchedRef.current = Math.max(furthestWatchedRef.current, initialTime);
+                          lastSavedTimeRef.current = initialTime;
+                          setIsBuffering(false);
+                        }}
+                        onLoadedData={() => {
+                          setIsBuffering(false);
+                        }}
+                        onCanPlay={() => {
+                          setIsBuffering(false);
+                          setIsLoadingUrl(false);
+                        }}
+                        onPlaying={() => {
+                          setIsPlaying(true);
+                          setIsBuffering(false);
+                        }}
+                        onPlay={() => {
+                          setIsPlaying(true);
+                        }}
+                        onPause={(event) => {
+                          setIsPlaying(false);
+                          handleSaveProgress(Math.floor(event.currentTarget.currentTime), false);
+                        }}
+                        onWaiting={() => {
+                          setIsBuffering(true);
+                        }}
+                        onStalled={() => {
+                          setIsBuffering(true);
+                        }}
+                        onError={(event) => {
+                          const err = event.currentTarget.error;
+                          if (err && err.code === 1) {
+                            // MEDIA_ERR_ABORTED: happens during video switching or .load()
                             return;
                           }
-                          el.currentTime = requested;
-                          setCurrentTime(requested);
+                          setIsBuffering(false);
+                          setIsPlaying(false);
+                          setPlaybackError(true);
+                          setPlaybackErrorMessage('Video stream error. Click Retry to reload.');
+                        }}
+                        onTimeUpdate={(event) => {
+                          if (event.currentTarget.currentTime > furthestWatchedRef.current) {
+                            furthestWatchedRef.current = event.currentTarget.currentTime;
+                          }
+                          setCurrentTime(event.currentTarget.currentTime);
+                        }}
+                        onSeeking={(event) => {
+                          if (event.currentTarget.currentTime > furthestWatchedRef.current + 1) {
+                            event.currentTarget.currentTime = furthestWatchedRef.current;
+                            notifyForwardSeekBlocked();
+                          }
+                        }}
+                        onEnded={(event) => {
+                          setIsPlaying(false);
+                          handleSaveProgress(Math.floor(event.currentTarget.currentTime), true);
                         }}
                       />
-                      <span className="w-10 shrink-0 text-[11px] tabular-nums text-white/80">
-                        {formatPlaybackTime(duration)}
-                      </span>
-                    </div>
-                    <div className="flex items-center gap-1.5">
-                    <button
-                      type="button"
-                      aria-label={isPlaying ? 'Pause' : 'Play'}
-                      onClick={() => {
-                        const el = videoRef.current;
-                        if (!el) return;
-                        if (el.paused) void el.play();
-                        else el.pause();
-                      }}
-                      className="video-control-btn"
-                    >
-                      <Icon name={isPlaying ? 'pause' : 'play'} size={15} />
-                    </button>
-                    <button
-                      type="button"
-                      onClick={() => {
-                        if (videoRef.current) {
-                          videoRef.current.currentTime = Math.max(0, videoRef.current.currentTime - 10);
-                        }
-                      }}
-                      className="video-control-btn px-2.5 text-xs font-medium"
-                    >
-                      Back 10s
-                    </button>
-                    <button
-                      type="button"
-                      onClick={() => {
-                        if (videoRef.current) {
-                          videoRef.current.currentTime = 0;
-                          void videoRef.current.play();
-                        }
-                      }}
-                      className="video-control-btn px-2.5 text-xs font-medium"
-                    >
-                      Restart
-                    </button>
-                    <button
-                      type="button"
-                      onClick={toggleFullscreen}
-                      aria-label={isFullscreen ? 'Exit fullscreen' : 'Enter fullscreen'}
-                      className="video-control-btn ml-auto"
-                    >
-                      <Icon name={isFullscreen ? 'minimize' : 'expand'} size={15} />
-                    </button>
-                    </div>
-                  </div>
-                  </>
+
+                      {/* Loading Presigned URL overlay */}
+                      {isLoadingUrl && (
+                        <div className="absolute inset-0 flex flex-col items-center justify-center gap-3 bg-slate-950/80 text-white z-10">
+                          <div className="h-8 w-8 animate-spin rounded-full border-2 border-brand-500 border-t-transparent" />
+                          <p className="text-xs font-medium text-slate-300">Preparing secure playback…</p>
+                        </div>
+                      )}
+
+                      {/* Buffering from R2 spinner */}
+                      {isBuffering && !isLoadingUrl && !playbackError && isPlaying && (
+                        <div className="pointer-events-none absolute inset-0 flex items-center justify-center bg-black/20 z-10">
+                          <div className="h-10 w-10 animate-spin rounded-full border-2 border-white/80 border-t-transparent" />
+                        </div>
+                      )}
+
+                      {/* Play button overlay */}
+                      {!isPlaying && !isLoadingUrl && !playbackError && (
+                        <button
+                          type="button"
+                          aria-label="Play"
+                          onClick={() => void videoRef.current?.play()}
+                          className="absolute inset-0 flex items-center justify-center bg-black/20 transition-colors hover:bg-black/30"
+                        >
+                          <span className="flex h-16 w-16 items-center justify-center rounded-full bg-white/90 text-slate-900 shadow-depth transition-transform hover:scale-105">
+                            <Icon name="play" size={28} />
+                          </span>
+                        </button>
+                      )}
+
+                      {/* Playback Error overlay with Retry button */}
+                      {playbackError && !isLoadingUrl && (
+                        <div className="absolute inset-0 flex flex-col items-center justify-center gap-3 bg-slate-950/90 p-4 text-center text-white z-10">
+                          <p className="text-sm font-medium text-slate-200">
+                            {playbackErrorMessage || 'Unable to play this video.'}
+                          </p>
+                          <button
+                            type="button"
+                            onClick={() => {
+                              setPlaybackError(false);
+                              setRetryNonce((n) => n + 1);
+                            }}
+                            className="rounded-panel bg-brand-600 px-4 py-2 text-xs font-semibold text-white shadow-soft transition-colors hover:bg-brand-500"
+                          >
+                            Retry Video
+                          </button>
+                        </div>
+                      )}
+
+                      {/* All player controls live inside the video frame itself. */}
+                      <div className="absolute inset-x-0 bottom-0 flex flex-col gap-1 bg-gradient-to-t from-black/80 via-black/50 to-transparent px-3 pb-2 pt-6">
+                        <div className="flex items-center gap-2">
+                          <span className="w-10 shrink-0 text-right text-[11px] tabular-nums text-white/80">
+                            {formatPlaybackTime(currentTime)}
+                          </span>
+                          <input
+                            type="range"
+                            className="video-seek-range"
+                            min={0}
+                            max={duration || 0}
+                            step={0.1}
+                            value={Math.min(currentTime, duration || 0)}
+                            aria-label="Video position"
+                            disabled={isLoadingUrl || playbackError}
+                            onChange={(event) => {
+                              const el = videoRef.current;
+                              if (!el) return;
+                              const requested = Number(event.target.value);
+                              if (requested > furthestWatchedRef.current + 1) {
+                                el.currentTime = furthestWatchedRef.current;
+                                setCurrentTime(furthestWatchedRef.current);
+                                notifyForwardSeekBlocked();
+                                return;
+                              }
+                              el.currentTime = requested;
+                              setCurrentTime(requested);
+                            }}
+                          />
+                          <span className="w-10 shrink-0 text-[11px] tabular-nums text-white/80">
+                            {formatPlaybackTime(duration)}
+                          </span>
+                        </div>
+                        <div className="flex items-center gap-1.5">
+                          <button
+                            type="button"
+                            aria-label={isPlaying ? 'Pause' : 'Play'}
+                            disabled={isLoadingUrl || playbackError}
+                            onClick={() => {
+                              const el = videoRef.current;
+                              if (!el) return;
+                              if (el.paused) void el.play();
+                              else el.pause();
+                            }}
+                            className="video-control-btn"
+                          >
+                            <Icon name={isPlaying ? 'pause' : 'play'} size={15} />
+                          </button>
+                          <button
+                            type="button"
+                            disabled={isLoadingUrl || playbackError}
+                            onClick={() => {
+                              if (videoRef.current) {
+                                videoRef.current.currentTime = Math.max(0, videoRef.current.currentTime - 10);
+                              }
+                            }}
+                            className="video-control-btn px-2.5 text-xs font-medium"
+                          >
+                            Back 10s
+                          </button>
+                          <button
+                            type="button"
+                            disabled={isLoadingUrl || playbackError}
+                            onClick={() => {
+                              if (videoRef.current) {
+                                videoRef.current.currentTime = 0;
+                                void videoRef.current.play();
+                              }
+                            }}
+                            className="video-control-btn px-2.5 text-xs font-medium"
+                          >
+                            Restart
+                          </button>
+                          <button
+                            type="button"
+                            onClick={toggleFullscreen}
+                            aria-label={isFullscreen ? 'Exit fullscreen' : 'Enter fullscreen'}
+                            className="video-control-btn ml-auto"
+                          >
+                            <Icon name={isFullscreen ? 'minimize' : 'expand'} size={15} />
+                          </button>
+                        </div>
+                      </div>
+                    </>
                   )}
                 </div>
 

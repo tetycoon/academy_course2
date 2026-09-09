@@ -425,8 +425,8 @@ export class RecordedVideosService {
     const video = await this.prismaService.recordedVideo.findUnique({ where: { id } });
     if (!video || video.uploadStatus !== 'READY') throw new NotFoundException('Recorded video not found');
     await this.enrollmentAccessService.assertEnrolled(customerId, video.courseId);
-    if (video.r2ObjectKey) return { url: await this.r2StorageService.signedDownload(video.r2ObjectKey), expiresIn: 300 };
-    return { url: this.mediaUrl(video, customerId), expiresIn: 300 };
+    if (video.r2ObjectKey) return { url: await this.r2StorageService.signedDownload(video.r2ObjectKey, 3600), expiresIn: 3600 };
+    return { url: this.mediaUrl(video, customerId), expiresIn: 3600 };
   }
 
   async initiateR2Upload(dto: InitiateR2UploadDto) {

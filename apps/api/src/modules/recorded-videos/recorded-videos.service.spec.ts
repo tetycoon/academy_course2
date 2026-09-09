@@ -510,7 +510,7 @@ describe('RecordedVideosService', () => {
       prisma.recordedVideo.findUnique.mockResolvedValue({ ...mockVideo, r2ObjectKey: 'courses/course-1/videos/random.mp4', uploadStatus: 'READY' });
       mockR2StorageService.signedDownload.mockResolvedValue('https://signed-download.example');
 
-      await expect(service.playback('video-1', 'customer-1')).resolves.toEqual({ url: 'https://signed-download.example', expiresIn: 300 });
+      await expect(service.playback('video-1', 'customer-1')).resolves.toEqual({ url: 'https://signed-download.example', expiresIn: 3600 });
       expect(access.assertEnrolled).toHaveBeenCalledWith('customer-1', 'course-1');
     });
 
