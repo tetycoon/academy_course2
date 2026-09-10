@@ -1,5 +1,25 @@
 # Project Progress
 
+> **Last Updated:** 10 September 2026
+>
+> Session 26 was a full Stage 1 security hardening pass, assessed before any code changed. The headline
+> finding: `TRUST_PROXY` existed in `main.ts` but in **no env template**, so behind Nginx every request was
+> attributed to the proxy address — the entire internet shared one rate-limit bucket and every audit IP was
+> wrong. Fixed by adding the variable to both templates plus a single authoritative `RequestClientInfoService`
+> (which uses `req.ip`, never the client-supplied `req.ips[0]` the stock ThrottlerGuard keys on). Rate-limit
+> counters moved to Redis with an in-memory fallback. Added layered brute-force protection
+> (**IP+account → account → IP behaviour**) that protects *accounts* and only ever applies temporary,
+> auto-expiring, auth-endpoint-only blocks to an address showing credential-stuffing spread — a single
+> account failing behind a shared office IP can never block that IP, and there is a test asserting it.
+> Added the missing session/refresh-reuse/protection audit events, persisted session IP + user agent, admin
+> session and IP-block management (API + new `/admin/security` page), Origin checks on the cookie refresh
+> route, CSP at the edge, scoped `client_max_body_size`, constant-time payment-signature comparison, a
+> separate media-token key, and removed the dead `Admin.passwordHash/failedAttempts/lockedUntil` columns.
+> **Correction to the Session 24 note below: that admin password lockout no longer exists** — admin login
+> moved to email OTP and the password path was deleted with it. `pnpm audit` went 31 → 4 findings.
+> 302/302 unit tests pass; migration applied and verified; live smoke tests confirm the throttler, abuse
+> counters, Origin guard and admin-only guards.
+
 > **Last Updated:** 03 September 2026
 >
 > Session 25 restored the local Docker dependencies (PostgreSQL, Redis, MailHog) and applied pending Prisma

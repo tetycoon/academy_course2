@@ -11,6 +11,7 @@ import { UpdateRecordedVideoDto } from './dto/update-recorded-video.dto';
 import { SaveWatchProgressDto } from './dto/save-watch-progress.dto';
 import { ConfigService } from '@nestjs/config';
 import { createHmac, timingSafeEqual } from 'crypto';
+import { resolveMediaTokenSecret } from '../../common/services/media-token-secret';
 import { basename, join } from 'path';
 import { R2StorageService } from '../storage/r2-storage.service';
 import { InitiateR2UploadDto } from './dto/initiate-r2-upload.dto';
@@ -509,7 +510,7 @@ export class RecordedVideosService {
   }
 
   private signStreamToken(videoId: string, customerId: string, expiry: number) {
-    return createHmac('sha256', this.configService.getOrThrow<string>('JWT_SECRET'))
+    return createHmac('sha256', resolveMediaTokenSecret(this.configService))
       .update(`${videoId}.${customerId}.${expiry}`)
       .digest('base64url');
   }

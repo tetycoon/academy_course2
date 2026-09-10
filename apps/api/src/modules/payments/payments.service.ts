@@ -6,7 +6,7 @@ import {
   Logger,
 } from '@nestjs/common';
 import { ConfigService } from '@nestjs/config';
-import { createHmac } from 'crypto';
+import { createHmac, timingSafeEqual } from 'crypto';
 import {
   CourseStatus,
   EnrollmentStatus,
@@ -158,7 +158,7 @@ export class PaymentsService {
       dto.razorpayPaymentId,
     );
 
-    if (expectedSignature !== dto.razorpaySignature) {
+    if (!this.signaturesMatch(expectedSignature, dto.razorpaySignature)) {
       if (payment.status === PaymentStatus.CREATED) {
         await this.prismaService.payment.update({
           where: { id: payment.id },
@@ -883,6 +883,22 @@ export class PaymentsService {
           }
         : null,
     };
+  }
+
+  /**
+   * Constant-time comparison — a plain `!==` leaks how much of the HMAC matched
+   * through response timing. The webhook path already compares safely inside the
+   * Razorpay SDK; this brings the checkout verification path in line.
+   */
+  private signaturesMatch(expected: string, provided: string): boolean {
+    const expectedBuffer = Buffer.from(expected ?? '', 'utf8');
+    const providedBuffer = Buffer.from(provided ?? '', 'utf8');
+
+    if (expectedBuffer.length !== providedBuffer.length) {
+      return false;
+    }
+
+    return timingSafeEqual(expectedBuffer, providedBuffer);
   }
 
   private buildSignature(orderId: string, paymentId: string): string {

@@ -12,6 +12,7 @@ import { TransformInterceptor } from './common/interceptors/transform.intercepto
 import { LoggingInterceptor } from './common/interceptors/logging.interceptor';
 import { HttpExceptionFilter } from './common/filters/http-exception.filter';
 import { PrismaClientExceptionFilter } from './common/filters/prisma-client-exception.filter';
+import { isTrustProxyEnabled } from './common/services/request-client-info.service';
 
 async function bootstrap() {
   const logger = new Logger('Bootstrap');
@@ -22,10 +23,18 @@ async function bootstrap() {
 
   app.setGlobalPrefix('api');
 
-  const trustProxy = process.env.TRUST_PROXY;
-  if (trustProxy === '1' || trustProxy === 'true') {
-    // Production API traffic must arrive through the single Nginx hop.
+  // Production API traffic must arrive through the single Nginx hop. Parsed via
+  // the same helper RequestClientInfoService uses, so Express's forwarded-header
+  // handling and the API's own IP extraction can never disagree — a mismatch is
+  // exactly what lets a client spoof its way into someone else's rate-limit
+  // bucket. Left off, every caller is attributed to the proxy address.
+  if (isTrustProxyEnabled(process.env.TRUST_PROXY)) {
     app.set('trust proxy', 1);
+  } else if (process.env.NODE_ENV === 'production') {
+    logger.warn(
+      'TRUST_PROXY is not set. If this API runs behind Nginx, all requests will be attributed ' +
+        'to the proxy address and rate limiting will apply globally instead of per client.',
+    );
   }
 
   // Course banners and trainer imagery are public. Materials and recorded

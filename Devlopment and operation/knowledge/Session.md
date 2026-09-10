@@ -1,5 +1,60 @@
 # Session Log
 
+> **Latest update — 10 September 2026:** Session 26 — Stage 1 security hardening. Assessment first, then implementation; see the full entry below.
+
+---
+
+## Session 26 — 10 September 2026 (Stage 1 security hardening: layered abuse protection, IP truth, session governance)
+
+### Context
+A full Stage 1 security review was requested with an explicit instruction to assess before coding, reuse what already existed, and avoid duplicate auth/session/IP/throttle/audit mechanisms. The assessment found the authentication core already **better than assumed** — refresh rotation, reuse detection, absolute session lifetime, one-session-per-user, and a per-request DB session check that makes revocation instant were all present and correct, and were left untouched. Two premises in the brief did not exist in this codebase: there was no `RequestClientInfo` service and no `X-Requested-With` defence.
+
+### The headline finding
+`main.ts` honoured `TRUST_PROXY`, but the variable was in **no env file** — not `.env`, not `.env.example`, not `.env.production.example`. Behind Nginx that means `req.ip` is the proxy container's address for every request on earth, so:
+- `ThrottlerGuard` put the entire internet in **one bucket** (5 OTP sends/min, 60 req/min *combined*) — simultaneously a trivial login DoS and a total loss of per-attacker throttling;
+- every `AuditLog.ipAddress` recorded the proxy, making login-activity tracking worthless.
+
+A second, subtler bug surfaced while fixing it: the stock throttler keys on `req.ips[0]`, which is the **left-most** `X-Forwarded-For` entry — fully client-supplied. Enabling `TRUST_PROXY` alone would have made rate limits *spoofable*. The new extractor uses `req.ip` (the first address the trusted hop count vouches for) and there is a regression test for exactly this.
+
+### What was built
+| Area | Change |
+|---|---|
+| IP truth | New `RequestClientInfoService` — the single authoritative extractor. Replaced the two duplicated inline implementations (`auth.controller`, `audit-log.interceptor`) and the throttler's own. Ignores forwarded headers outright when no trusted proxy is configured. `TRUST_PROXY` added to both env templates with a warning logged if unset in production. |
+| Rate limiting | `RedisThrottlerStorage` on the existing ioredis dependency (counters now survive restarts and federate across replicas), falling back to in-memory rather than failing requests. `ClientIpThrottlerGuard` keys on the authoritative IP and returns a uniform message. Admin login tightened to 5/min. |
+| Abuse protection | `AuthAbuseService`: **IP+account → account → IP behaviour**. Layers A/B protect the *account* (5 failures from one address, or 10 across addresses → 15-min protection). Layer C blocks an *address* only on ≥5 **distinct** accounts AND ≥15 failures in 15 min, temporarily, escalating 15 min → 1 h → 6 h, never permanently, authentication endpoints only. |
+| Shared-IP safety | Explicit requirement: 100 users behind one office IP, one of them failing repeatedly ⇒ that account is protected, the IP is untouched. Enforced by the distinct-account requirement in Layer C and covered by a dedicated test. |
+| Session governance | `AuthSession` now records `ipAddress` + `userAgent` (the column existed but was never written). Admin session list/revoke (`GET/DELETE /api/auth/sessions`) using the previously-unused `ADMIN_ACTION` reason. |
+| IP block management | New `BlockedIp` table + admin API. Automatic blocks always carry an expiry; only an admin can create a permanent one; expired blocks self-heal on read and emit `IP_AUTH_BLOCK_EXPIRED`. Blocking your own current address is rejected. |
+| Audit completeness | Added `SESSION_CREATED`, `SESSION_REVOKED_NEW_LOGIN`, `ADMIN_SESSION_REVOKED`, `REFRESH_FAILED`, `REFRESH_REUSE_DETECTED`, `ACCOUNT_PROTECTION_ENGAGED`, `IP_AUTH_BLOCK_*`, `ADMIN_IP_BLOCK_*`, `OTP_VERIFY_FAILED`, `REGISTRATION_COMPLETED/FAILED`; logout now carries IP/UA. Reused the existing audit system throughout. |
+| Admin UI | New `/admin/security` page: sessions (device, IP, last used, revoke) and IP blocks (create/unblock), with an in-page warning about shared public IPs. |
+| CSRF depth | `TrustedOriginGuard` on `POST /auth/refresh` — the only cookie-authenticated route. Deliberately *not* a CSRF-token system, which would duplicate the `SameSite=Strict` + path-scope + CORS protection already in place. |
+| Headers / limits | CSP added at the edge for the SPA (Razorpay scoped in). `client_max_body_size` cut from a global 500 MB to 1 MB, with 500 MB restored only on `/api/uploads/`. |
+| Crypto hygiene | Constant-time comparison for the Razorpay checkout signature (the webhook path already compared safely). `MEDIA_TOKEN_SECRET` separates media-link signing from `JWT_SECRET`, falling back to it when unset. Error responses no longer echo the query string (media tokens live there). |
+| Dead code | `Admin.passwordHash` / `failedAttempts` / `lockedUntil` dropped — unreferenced by any source file. Unused `JWT_REFRESH_SECRET` / `JWT_REFRESH_EXPIRES_IN` removed from the templates. |
+| Dependencies | `pnpm audit` **31 → 4**. multer 2.2.0 → 2.3.0 (the root override was pinning the vulnerable version), nodemailer → 9.1.1, plus range-scoped overrides for js-yaml, qs, glob, fast-uri, picomatch, tmp, nanoid, ajv, webpack, file-type. |
+
+### Correction to the Session 24 record
+Session 24 documented admin password brute-force lockout (5 attempts → 15-minute lock). **That code no longer exists** — admin sign-in moved to email OTP (`adminLoginWithOtp`) and the password path was deleted with it, leaving three orphaned columns. `AGENTS.md` claimed a protection that was gone. Corrected, and the columns are now dropped.
+
+### Documented as not applicable (rather than built)
+Password policy / complexity / reset expiry (no password auth exists anywhere); tenant isolation (single-tenant — no tenant model, isolation is per-customer and already enforced); MFA rate limiting (OTP *is* the primary factor); WAF / DDoS / Zero Trust / SIEM / IDS / geo / device fingerprinting (infrastructure-stage); DB encryption at rest (Lightsail volume-level, never claimed as application-level).
+
+### Deliberately deferred
+4 remaining `pnpm audit` findings, each with a reason: `extract-zip` ×2 (**no patched release exists**; reached only by `@puppeteer/browsers`' browser *downloader*, which is never used — the certificate renderer points at the system Chromium), `@nestjs/core` (needs a Nest 11 major upgrade), `uuid` inside `bull` (forcing uuid 11 into the queue library is riskier than the advisory).
+
+### Verified
+Prisma schema valid; migration `20260910120000_security_hardening_stage1` applied to the dev database and inspected (`BlockedIp` created, `Admin` password columns gone). `tsc --noEmit` clean on API and web; `nest build` and `vite build` green; eslint 0 errors on both (also fixed one pre-existing unused-var error in `AdminMaterials.tsx` that was failing lint). **302/302 unit tests pass**, up from 283, including 17 new security tests. Live smoke tests against a running API: `/api/health` 200; `/auth/sessions` and `/security/blocked-ips` 401 unauthenticated; `/auth/refresh` 403 from a hostile Origin and 401 from an allowed one; a 7-request burst returned 429 with the uniform message; Redis inspected directly to confirm `throttle:*` and `authabuse:*` keys — proving the Redis store is live rather than the in-memory fallback.
+
+### Not verified
+No browser QA of the new `/admin/security` page (it typechecks, lints and builds, but has not been seen rendering). Nothing was exercised against the production host — `TRUST_PROXY` and `RAZORPAY_WEBHOOK_SECRET` in the deployed `.env` still need to be confirmed there.
+
+### Next Session Priority
+1. Deploy: set `TRUST_PROXY` (**2** if Cloudflare proxies the domain, **1** if it is DNS-only), add `MEDIA_TOKEN_SECRET`, rebuild images (lockfile changed), reload Nginx, then confirm audit-log IPs show real public addresses.
+2. Browser QA of `/admin/security`, and confirm the new CSP does not break Razorpay Checkout.
+3. Everything still pending from Sessions 17–25 (visual QA of the 3D redesign, uploaded-media QA).
+
+---
+
 > **Latest update — 02 September 2026:** Session 24 was a security-hardening pass. Admin login gained brute-force protection (5 failed password attempts → 15-minute account lock, backed by new `Admin.failedAttempts`/`lockedUntil` columns + migration). The production API Dockerfile now runs as a non-root user (`appuser`). The shared config removed insecure fallback defaults for `JWT_SECRET`/`DATABASE_URL`/`REDIS_URL` (fail fast) and aligned `JWT_EXPIRES_IN` to `15m`. A dead `logger.warn` after an unconditional `throw` in the Razorpay webhook handler was fixed. `.gitignore` now covers `.env.development`, and the tracked dev env file is a placeholder template (no real secrets). Documented the new Security Guidelines in `AGENTS.md`. Admin-lockout tests added; full API suite 272/272 passes; API build, web build, and lint all green. Inherited high + moderate `pnpm audit` findings (Puppeteer, Nest/Bull majors) consciously deferred.
 
 ---

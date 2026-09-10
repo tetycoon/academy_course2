@@ -2,7 +2,10 @@ import {
   Controller,
   Post,
   Get,
+  Delete,
   Body,
+  Param,
+  Query,
   HttpCode,
   HttpStatus,
   UseGuards,
@@ -15,20 +18,28 @@ import {
   ApiTags,
   ApiOperation,
   ApiResponse,
+  ApiQuery,
   ApiBearerAuth,
 } from '@nestjs/swagger';
 import { Role } from '@prisma/client';
-import { AuthService, RequestContext } from './auth.service';
+import { AuthService, RequestContext, SessionActor } from './auth.service';
 import { SendOtpDto, VerifyOtpDto } from './dto/otp.dto';
 import { CompleteRegistrationDto } from './dto/complete-registration.dto';
 import { Public } from '../../common/decorators/public.decorator';
+import { Roles } from '../../common/decorators/roles.decorator';
 import { CurrentUser } from '../../common/decorators/current-user.decorator';
+import { SkipAudit } from '../../common/decorators/skip-audit.decorator';
 import { JwtAuthGuard } from '../../common/guards/jwt-auth.guard';
+import { TrustedOriginGuard } from '../../common/guards/trusted-origin.guard';
+import { RequestClientInfoService } from '../../common/services/request-client-info.service';
 
 @ApiTags('Authentication')
 @Controller('auth')
 export class AuthController {
-  constructor(private readonly authService: AuthService) {}
+  constructor(
+    private readonly authService: AuthService,
+    private readonly requestClientInfoService: RequestClientInfoService,
+  ) {}
 
   @Public()
   @Throttle({ default: { limit: 5, ttl: 60000 } })
@@ -36,8 +47,8 @@ export class AuthController {
   @HttpCode(HttpStatus.OK)
   @ApiOperation({ summary: 'Send a 6-digit OTP to an email' })
   @ApiResponse({ status: 200, description: 'OTP sent successfully' })
-  sendOtp(@Body() dto: SendOtpDto) {
-    return this.authService.sendOtp(dto);
+  sendOtp(@Body() dto: SendOtpDto, @Req() request: Request) {
+    return this.authService.sendOtp(dto, this.requestContext(request));
   }
 
   @Public()
@@ -47,8 +58,8 @@ export class AuthController {
   @ApiOperation({ summary: 'Verify an OTP' })
   @ApiResponse({ status: 200, description: 'OTP verified successfully' })
   @ApiResponse({ status: 401, description: 'Invalid or expired OTP' })
-  verifyOtp(@Body() dto: VerifyOtpDto) {
-    return this.authService.verifyOtp(dto);
+  verifyOtp(@Body() dto: VerifyOtpDto, @Req() request: Request) {
+    return this.authService.verifyOtp(dto, this.requestContext(request));
   }
 
   @Public()
@@ -74,12 +85,22 @@ export class AuthController {
   @Post('registration/complete')
   @HttpCode(HttpStatus.OK)
   @ApiOperation({ summary: 'Verify OTP and save customer product interest' })
-  async completeRegistration(@Body() dto: CompleteRegistrationDto, @Res({ passthrough: true }) response: Response) {
-    return this.withRefreshCookie(response, await this.authService.completeRegistration(dto));
+  async completeRegistration(
+    @Body() dto: CompleteRegistrationDto,
+    @Req() request: Request,
+    @Res({ passthrough: true }) response: Response,
+  ) {
+    return this.withRefreshCookie(
+      response,
+      await this.authService.completeRegistration(dto, this.requestContext(request)),
+    );
   }
 
+  // Administrative sign-in is held to a tighter limit than the customer flow:
+  // the population of legitimate admins is tiny, so a higher rate here would only
+  // ever benefit an attacker.
   @Public()
-  @Throttle({ default: { limit: 10, ttl: 60000 } })
+  @Throttle({ default: { limit: 5, ttl: 60000 } })
   @Post('admin/verify-otp')
   @HttpCode(HttpStatus.OK)
   @ApiOperation({ summary: 'Verify OTP and log in an admin' })
@@ -97,6 +118,7 @@ export class AuthController {
   }
 
   @Public()
+  @UseGuards(TrustedOriginGuard)
   @Throttle({ default: { limit: 20, ttl: 60000 } })
   @Post('refresh')
   @HttpCode(HttpStatus.OK)
@@ -105,29 +127,68 @@ export class AuthController {
   @ApiResponse({ status: 401, description: 'Invalid refresh token' })
   async refresh(@Req() request: Request, @Res({ passthrough: true }) response: Response) {
     const token = request.cookies?.refresh_token;
-    const result = await this.authService.refresh(token);
+    const result = await this.authService.refresh(token, this.requestContext(request));
     return this.withRefreshCookie(response, result);
   }
 
   @UseGuards(JwtAuthGuard)
   @Post('logout')
+  @SkipAudit()
   @HttpCode(HttpStatus.OK)
   @ApiBearerAuth('JWT-auth')
-  @ApiOperation({ summary: 'Logout (client-side token discard)' })
+  @ApiOperation({ summary: 'Log out and revoke the current session' })
   @ApiResponse({ status: 200, description: 'Logout successful' })
   async logout(
-    @CurrentUser() user: { id: string; email: string; name: string; role: Role; sessionId?: string },
+    @CurrentUser() user: SessionActor & { sessionId?: string },
+    @Req() request: Request,
     @Res({ passthrough: true }) response: Response,
   ) {
     response.clearCookie('refresh_token', this.refreshCookieOptions());
-    return this.authService.logout(user.sessionId, user);
+    return this.authService.logout(user.sessionId, user, this.requestContext(request));
+  }
+
+  @Roles(Role.ADMIN)
+  @Get('sessions')
+  @HttpCode(HttpStatus.OK)
+  @ApiBearerAuth('JWT-auth')
+  @ApiOperation({ summary: '[Admin] List authentication sessions' })
+  @ApiResponse({ status: 200, description: 'Sessions returned' })
+  @ApiQuery({ name: 'page', required: false, type: Number })
+  @ApiQuery({ name: 'pageSize', required: false, type: Number })
+  @ApiQuery({ name: 'includeRevoked', required: false, type: Boolean })
+  listSessions(
+    @Query('page') page?: string,
+    @Query('pageSize') pageSize?: string,
+    @Query('includeRevoked') includeRevoked?: string,
+  ) {
+    return this.authService.listSessions({
+      page: page ? parseInt(page, 10) : undefined,
+      pageSize: pageSize ? parseInt(pageSize, 10) : undefined,
+      includeRevoked: includeRevoked === 'true',
+    });
+  }
+
+  @Roles(Role.ADMIN)
+  @Delete('sessions/:id')
+  @SkipAudit()
+  @HttpCode(HttpStatus.OK)
+  @ApiBearerAuth('JWT-auth')
+  @ApiOperation({ summary: '[Admin] Revoke an authentication session' })
+  @ApiResponse({ status: 200, description: 'Session revoked' })
+  @ApiResponse({ status: 404, description: 'Session not found' })
+  revokeSession(
+    @Param('id') id: string,
+    @CurrentUser() admin: SessionActor,
+    @Req() request: Request,
+  ) {
+    return this.authService.revokeSessionAsAdmin(id, admin, this.requestContext(request));
   }
 
   @UseGuards(JwtAuthGuard)
   @Get('me')
   @HttpCode(HttpStatus.OK)
   @ApiBearerAuth('JWT-auth')
-  @ApiOperation({ summary: 'Get current admin profile' })
+  @ApiOperation({ summary: 'Get the current authenticated profile' })
   @ApiResponse({ status: 200, description: 'Profile retrieved successfully' })
   getProfile(@CurrentUser() admin: { id: string; email: string; name: string; role: string }) {
     return admin;
@@ -142,10 +203,7 @@ export class AuthController {
   }
 
   private requestContext(request: Request): RequestContext {
-    return {
-      ipAddress: request.ip ?? request.socket?.remoteAddress,
-      userAgent: request.headers?.['user-agent'],
-    };
+    return this.requestClientInfoService.info(request);
   }
 
   private refreshCookieOptions() {

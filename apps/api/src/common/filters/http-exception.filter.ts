@@ -19,11 +19,16 @@ export class HttpExceptionFilter implements ExceptionFilter {
     const status = exception.getStatus();
     const exceptionResponse = exception.getResponse();
 
+    // Never echo the query string: protected local-media links carry a
+    // short-lived authorization token there, and an error body is the one place
+    // it could otherwise escape into client logs or bug reports.
+    const path = request.path ?? String(request.url ?? '').split('?')[0];
+
     const errorResponse = {
       success: false,
       statusCode: status,
       timestamp: new Date().toISOString(),
-      path: request.url,
+      path,
       method: request.method,
       message:
         typeof exceptionResponse === 'string'
@@ -39,7 +44,7 @@ export class HttpExceptionFilter implements ExceptionFilter {
 
     if (status === HttpStatus.INTERNAL_SERVER_ERROR) {
       this.logger.error(
-        `${request.method} ${request.url}`,
+        `${request.method} ${path}`,
         exception.stack,
       );
     }

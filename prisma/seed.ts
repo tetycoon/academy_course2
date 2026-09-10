@@ -5,19 +5,16 @@ import {
   SessionStatus,
   MaterialType,
 } from '@prisma/client';
-import * as bcrypt from 'bcrypt';
 
 const prisma = new PrismaClient();
 
 async function main() {
-  const hashedPassword = await bcrypt.hash('admin123', 12);
-
+  // Admins sign in with email OTP — there is no seeded password to set.
   const admin = await prisma.admin.upsert({
     where: { email: 'admin@antonycourses.com' },
     update: {},
     create: {
       email: 'admin@antonycourses.com',
-      passwordHash: hashedPassword,
       name: 'Admin User',
       role: Role.ADMIN,
     },

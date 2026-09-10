@@ -455,6 +455,46 @@ export interface AuditLogEntry {
   createdAt: string;
 }
 
+/**
+ * Authentication session as exposed to admins. Refresh-token hashes and every
+ * other secret stay server-side — the API selects these fields explicitly.
+ */
+export interface AuthSessionSummary {
+  id: string;
+  userId: string;
+  role: 'ADMIN' | 'CUSTOMER';
+  ipAddress: string | null;
+  userAgent: string | null;
+  lastUsedAt: string;
+  expiresAt: string;
+  absoluteExpiresAt: string;
+  revokedAt: string | null;
+  revocationReason: 'LOGOUT' | 'NEW_LOGIN' | 'REFRESH_REUSE' | 'EXPIRED' | 'ADMIN_ACTION' | null;
+  createdAt: string;
+  active: boolean;
+  user: { id: string; name: string; email: string } | null;
+}
+
+export interface BlockedIp {
+  id: string;
+  ipAddress: string;
+  reason: string;
+  automatic: boolean;
+  expiresAt: string | null;
+  createdById: string | null;
+  createdByEmail: string | null;
+  createdAt: string;
+  updatedAt: string;
+  active: boolean;
+}
+
+export interface CreateBlockedIpInput {
+  ipAddress: string;
+  reason: string;
+  /** Omit for a permanent block — only ever created deliberately by an admin. */
+  expiresInMinutes?: number;
+}
+
 export interface SendNotificationInput {
   customerIds?: string[];
   courseId?: string;

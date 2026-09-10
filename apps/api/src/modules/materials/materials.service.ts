@@ -4,6 +4,7 @@ import { ConfigService } from '@nestjs/config';
 import { R2StorageService } from '../storage/r2-storage.service';
 import { InitiateMaterialR2UploadDto } from './dto/initiate-r2-upload.dto';
 import { createHmac, timingSafeEqual } from 'crypto';
+import { resolveMediaTokenSecret } from '../../common/services/media-token-secret';
 import { basename, join } from 'path';
 import { PrismaService } from '../../prisma/prisma.service';
 import { EnrollmentAccessService } from '../../common/services/enrollment-access.service';
@@ -275,7 +276,7 @@ export class MaterialsService {
 
     const expiresAt = Date.now() + 5 * 60 * 1000;
     const payload = `${material.id}.${customerId}.${expiresAt}`;
-    const signature = createHmac('sha256', this.configService.getOrThrow<string>('JWT_SECRET'))
+    const signature = createHmac('sha256', resolveMediaTokenSecret(this.configService))
       .update(payload)
       .digest('base64url');
     return `/api/materials/${material.id}/stream?token=${encodeURIComponent(`${payload}.${signature}`)}`;
@@ -293,7 +294,7 @@ export class MaterialsService {
       throw new UnauthorizedException('Material link has expired');
     }
 
-    const expected = createHmac('sha256', this.configService.getOrThrow<string>('JWT_SECRET'))
+    const expected = createHmac('sha256', resolveMediaTokenSecret(this.configService))
       .update(`${id}.${customerId}.${expiresAtRaw}`)
       .digest('base64url');
     const actual = Buffer.from(signature);

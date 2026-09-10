@@ -20,6 +20,7 @@ const ADMIN_LINKS: Array<{ to: string; label: string; icon: IconName; end?: bool
   { to: '/admin/payments', label: 'Payments', icon: 'shield' },
   { to: '/admin/notifications', label: 'Notifications', icon: 'bell' },
   { to: '/admin/audit-logs', label: 'Audit Logs', icon: 'eye' },
+  { to: '/admin/security', label: 'Security', icon: 'lock' },
 ];
 
 function navClass(isActive: boolean): string {

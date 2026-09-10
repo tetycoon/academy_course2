@@ -12,6 +12,7 @@ import { AuthService } from './auth.service';
 import { PrismaService } from '../../prisma/prisma.service';
 import { NotificationsService } from '../notifications/notifications.service';
 import { AuditLogService } from '../audit-log/audit-log.service';
+import { AuthAbuseService } from '../security/auth-abuse.service';
 
 jest.mock('bcrypt', () => ({
   hash: jest.fn(),
@@ -28,6 +29,8 @@ const mockPrismaService = {
     update: jest.fn(),
   },
   customer: {
+    create: jest.fn(),
+    update: jest.fn(),
     findFirst: jest.fn(),
   },
   admin: {
@@ -36,13 +39,16 @@ const mockPrismaService = {
   },
   authSession: {
     findUnique: jest.fn(),
+    findMany: jest.fn(),
     create: jest.fn(),
     update: jest.fn(),
     updateMany: jest.fn(),
+    count: jest.fn(),
   },
 };
 
 const mockJwtService = {
+  sign: jest.fn(),
   signAsync: jest.fn(),
   verify: jest.fn(),
 };
@@ -60,6 +66,13 @@ const mockNotificationsService = {
 
 const mockAuditLogService = {
   record: jest.fn(() => Promise.resolve()),
+};
+
+const mockAuthAbuseService = {
+  assertAllowed: jest.fn(() => Promise.resolve()),
+  recordFailure: jest.fn(() => Promise.resolve()),
+  recordSuccess: jest.fn(() => Promise.resolve()),
+  isAccountProtected: jest.fn(() => Promise.resolve(false)),
 };
 
 const mockAdmin = {
@@ -99,6 +112,7 @@ describe('AuthService', () => {
         { provide: ConfigService, useValue: mockConfigService },
         { provide: NotificationsService, useValue: mockNotificationsService },
         { provide: AuditLogService, useValue: mockAuditLogService },
+        { provide: AuthAbuseService, useValue: mockAuthAbuseService },
       ],
     }).compile();
 
@@ -106,6 +120,10 @@ describe('AuthService', () => {
     notifications = module.get<NotificationsService>(
       NotificationsService,
     ) as unknown as typeof mockNotificationsService;
+
+    // Default: no prior session to supersede. Tests that assert the
+    // one-session-per-user rule override this.
+    mockPrismaService.authSession.findMany.mockResolvedValue([]);
   });
 
   it('should be defined', () => {
@@ -301,7 +319,7 @@ describe('AuthService', () => {
       bcryptMock.compare.mockResolvedValue(true as never);
       mockPrismaService.oTPSession.update.mockResolvedValue(mockAdminOtpSession);
       mockPrismaService.admin.findUnique.mockResolvedValue(mockAdmin);
-      mockJwtService.signAsync.mockResolvedValue('signed-token');
+      mockJwtService.sign.mockReturnValue('signed-token');
       mockPrismaService.admin.update.mockResolvedValue(mockAdmin);
       mockPrismaService.authSession.create.mockResolvedValue({ id: 'session-1' });
 
@@ -372,7 +390,7 @@ describe('AuthService', () => {
         revokedAt: null, expiresAt: new Date(Date.now() + 60_000), absoluteExpiresAt: new Date(Date.now() + 60_000),
       });
       mockPrismaService.admin.findUnique.mockResolvedValue(mockAdmin);
-      mockJwtService.signAsync.mockResolvedValue('signed-token');
+      mockJwtService.sign.mockReturnValue('signed-token');
       bcryptMock.compare.mockResolvedValue(true as never);
 
       const result = await service.refresh('session-1.valid-secret');

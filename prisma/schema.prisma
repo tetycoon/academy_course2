@@ -101,17 +101,18 @@ enum AuthSessionRevocationReason {
 // Admin users — manage courses, plans, trainers, batches, sessions, content.
 // Phase 2 only needs admin identity for protected CRUD endpoints; the full
 // admin panel (login UI, dashboards) is built in Phase 3.
+// Admins authenticate with the same email-OTP flow as customers — there is no
+// password anywhere in the product, so no password hash, complexity policy or
+// reset flow exists to protect. Brute-force protection for admin sign-in lives
+// in AuthAbuseService (layered IP+account / account / IP-behaviour tracking).
 model Admin {
-  id              String    @id @default(uuid())
-  email           String    @unique
-  passwordHash    String
-  name            String
-  role            Role      @default(ADMIN)
-  lastLoginAt     DateTime?
-  failedAttempts  Int       @default(0)
-  lockedUntil     DateTime?
-  createdAt       DateTime  @default(now())
-  updatedAt       DateTime  @updatedAt
+  id          String    @id @default(uuid())
+  email       String    @unique
+  name        String
+  role        Role      @default(ADMIN)
+  lastLoginAt DateTime?
+  createdAt   DateTime  @default(now())
+  updatedAt   DateTime  @updatedAt
 
   @@index([email])
 }
@@ -173,11 +174,33 @@ model AuthSession {
   revokedAt                DateTime?
   revocationReason         AuthSessionRevocationReason?
   userAgent                String?
+  ipAddress                String?
   createdAt                DateTime                     @default(now())
   updatedAt                DateTime                     @updatedAt
 
   @@index([userId, role, revokedAt])
   @@index([expiresAt])
+  @@index([revokedAt])
+}
+
+// Temporary, authentication-scoped IP blocks. Automatic blocks ALWAYS carry an
+// expiry — an automatic permanent ban is never created, because many legitimate
+// users share one public IP through NAT, office Wi-Fi, VPNs and corporate
+// gateways. Only an admin can create a permanent block (expiresAt = null), and
+// a block never restricts anything outside the authentication endpoints.
+model BlockedIp {
+  id             String    @id @default(uuid())
+  ipAddress      String    @unique
+  reason         String
+  automatic      Boolean   @default(false)
+  expiresAt      DateTime?
+  createdById    String?
+  createdByEmail String?
+  createdAt      DateTime  @default(now())
+  updatedAt      DateTime  @updatedAt
+
+  @@index([expiresAt])
+  @@index([automatic])
 }
 
 // Actor fields are denormalized (no FK to Admin/Customer) so the audit trail

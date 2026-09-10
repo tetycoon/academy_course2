@@ -4,6 +4,7 @@ import { Observable, throwError } from 'rxjs';
 import { tap, catchError } from 'rxjs/operators';
 import { SKIP_AUDIT_KEY } from '../decorators/skip-audit.decorator';
 import { AuditLogService } from '../../modules/audit-log/audit-log.service';
+import { RequestClientInfoService } from '../services/request-client-info.service';
 
 const MUTATING_METHODS = new Set(['POST', 'PUT', 'PATCH', 'DELETE']);
 
@@ -20,6 +21,7 @@ export class AuditLogInterceptor implements NestInterceptor {
   constructor(
     private readonly reflector: Reflector,
     private readonly auditLogService: AuditLogService,
+    private readonly requestClientInfoService: RequestClientInfoService,
   ) {}
 
   intercept(context: ExecutionContext, next: CallHandler): Observable<unknown> {
@@ -42,8 +44,9 @@ export class AuditLogInterceptor implements NestInterceptor {
     const segments = path.split('/').filter(Boolean);
     const resourceType = (segments[0] === 'api' ? segments[1] : segments[0]) ?? null;
     const resourceId = params?.id ?? null;
-    const ipAddress = request.ip ?? request.socket?.remoteAddress ?? null;
-    const userAgent = request.headers?.['user-agent'] ?? null;
+    // Same extractor as rate limiting and session records — an actor must never
+    // be audited under a different identity than the one they were throttled on.
+    const { ipAddress, userAgent } = this.requestClientInfoService.info(request);
 
     const recordEntry = (statusCode: number, success: boolean) =>
       this.auditLogService.record({

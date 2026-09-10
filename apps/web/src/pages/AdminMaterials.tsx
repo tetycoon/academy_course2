@@ -541,7 +541,9 @@ function VideoFormModal({ courseId, video, onClose }: VideoFormModalProps) {
       // A private/R2 video has no public video URL. Sending its empty form
       // value fails the backend's URL validation and prevents metadata edits.
       // courseId is intentionally immutable for an existing video as well.
-      const { courseId: _courseId, videoUrl, ...updateInput } = input;
+      const { videoUrl, ...rest } = input;
+      const updateInput = { ...rest };
+      delete (updateInput as { courseId?: string }).courseId;
       mutations.updateVideo.mutate(
         {
           id: video.id,

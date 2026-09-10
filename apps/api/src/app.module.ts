@@ -1,9 +1,13 @@
 import { Module } from '@nestjs/common';
 import { ConfigModule, ConfigService } from '@nestjs/config';
 import { BullModule } from '@nestjs/bull';
-import { ThrottlerModule, ThrottlerGuard } from '@nestjs/throttler';
+import { ThrottlerModule } from '@nestjs/throttler';
 import { APP_GUARD, APP_INTERCEPTOR } from '@nestjs/core';
 import { PrismaModule } from './prisma/prisma.module';
+import { CommonModule } from './common/common.module';
+import { RedisThrottlerStorage } from './common/throttler/redis-throttler.storage';
+import { ClientIpThrottlerGuard } from './common/throttler/client-ip-throttler.guard';
+import { SecurityModule } from './modules/security/security.module';
 import { AuthModule } from './modules/auth/auth.module';
 import { CategoriesModule } from './modules/categories/categories.module';
 import { CoursesModule } from './modules/courses/courses.module';
@@ -45,19 +49,26 @@ function buildRedisUrl(configService: ConfigService): string {
       isGlobal: true,
       envFilePath: ['../../.env', '.env'],
     }),
-    ThrottlerModule.forRoot([
-      {
-        ttl: 60000,
-        limit: 60,
-      },
-    ]),
+    // Rate-limit counters live in Redis so they survive restarts and are shared
+    // across replicas; the storage falls back to in-memory counters if Redis is
+    // unreachable rather than failing requests.
+    ThrottlerModule.forRootAsync({
+      imports: [CommonModule],
+      inject: [RedisThrottlerStorage],
+      useFactory: (storage: RedisThrottlerStorage) => ({
+        throttlers: [{ ttl: 60000, limit: 60 }],
+        storage,
+      }),
+    }),
     BullModule.forRootAsync({
       inject: [ConfigService],
       useFactory: (configService: ConfigService) => ({
         url: buildRedisUrl(configService),
       }),
     }),
+    CommonModule,
     PrismaModule,
+    SecurityModule,
     AuthModule,
     CategoriesModule,
     CoursesModule,
@@ -80,7 +91,7 @@ function buildRedisUrl(configService: ConfigService): string {
   providers: [
     {
       provide: APP_GUARD,
-      useClass: ThrottlerGuard,
+      useClass: ClientIpThrottlerGuard,
     },
     {
       provide: APP_GUARD,
