@@ -131,6 +131,7 @@ export default function CourseContent() {
   const [playbackErrorMessage, setPlaybackErrorMessage] = useState('');
   const [retryNonce, setRetryNonce] = useState(0);
   const [expandedModule, setExpandedModule] = useState<string | null>(null);
+  const [isVideoEnded, setIsVideoEnded] = useState(false);
 
   const videoList = useMemo(() => videos.data?.data ?? [], [videos.data]);
   const selectedVideo = useMemo(
@@ -168,6 +169,7 @@ export default function CourseContent() {
     setPlaybackErrorMessage('');
     setIsPlaying(false);
     setIsBuffering(false);
+    setIsVideoEnded(false);
     setCurrentTime(0);
     setDuration(0);
 
@@ -317,6 +319,55 @@ export default function CourseContent() {
       setExpandedModule(moduleGroups[0].moduleName);
     }
   }, [selectedVideo?.moduleName, moduleGroups]);
+
+  // Complete ordered list of course lessons across all modules
+  const orderedVideos = useMemo(() => {
+    if (moduleGroups.length > 0) {
+      const flattened = moduleGroups.flatMap((group) => group.videos);
+      if (flattened.length > 0) return flattened;
+    }
+    return videoList;
+  }, [moduleGroups, videoList]);
+
+  const currentVideoIndex = useMemo(() => {
+    if (!selectedVideoId) return -1;
+    return orderedVideos.findIndex((v) => v.id === selectedVideoId);
+  }, [orderedVideos, selectedVideoId]);
+
+  const previousVideo = currentVideoIndex > 0 ? orderedVideos[currentVideoIndex - 1] : null;
+  const nextVideo =
+    currentVideoIndex >= 0 && currentVideoIndex < orderedVideos.length - 1
+      ? orderedVideos[currentVideoIndex + 1]
+      : null;
+
+  const handleNavigateVideo = useCallback(
+    (targetVideo: (typeof videoList)[number]) => {
+      if (!targetVideo) return;
+
+      // If currently playing, pause and record progress before switching
+      const currentEl = videoRef.current;
+      if (currentEl && !currentEl.paused && selectedVideoId) {
+        currentEl.pause();
+        handleSaveProgress(Math.floor(currentEl.currentTime), isVideoEnded);
+      }
+
+      setIsVideoEnded(false);
+      setSelectedVideoId(targetVideo.id);
+      setTab('videos');
+
+      const targetModule =
+        targetVideo.moduleName?.trim() ||
+        (moduleGroups.length > 0 ? moduleGroups[0].moduleName : null);
+      if (targetModule) {
+        setExpandedModule(targetModule);
+      }
+
+      if (videoFrameRef.current) {
+        videoFrameRef.current.scrollIntoView({ behavior: 'smooth', block: 'nearest' });
+      }
+    },
+    [handleSaveProgress, isVideoEnded, moduleGroups, selectedVideoId],
+  );
 
   const totalVideosCount = enrollment?.totalVideos ?? videoList.length;
   const watchedVideosCount =
@@ -627,6 +678,7 @@ export default function CourseContent() {
                         }}
                         onPlay={() => {
                           setIsPlaying(true);
+                          setIsVideoEnded(false);
                         }}
                         onPause={(event) => {
                           setIsPlaying(false);
@@ -680,6 +732,7 @@ export default function CourseContent() {
                           setCurrentTime(t);
                         }}
                         onSeeking={(event) => {
+                          setIsVideoEnded(false);
                           if (event.currentTarget.currentTime > furthestWatchedRef.current + 1) {
                             event.currentTarget.currentTime = furthestWatchedRef.current;
                             notifyForwardSeekBlocked();
@@ -691,6 +744,7 @@ export default function CourseContent() {
                         onEnded={(event) => {
                           setIsPlaying(false);
                           setIsBuffering(false);
+                          setIsVideoEnded(true);
                           handleSaveProgress(Math.floor(event.currentTarget.currentTime), true);
                         }}
                       />
@@ -848,6 +902,44 @@ export default function CourseContent() {
                     <p className="text-xs text-amber-700">YouTube videos can be viewed here, but must be uploaded as course video files for verified, no-skip certificate completion.</p>
                   )}
                 </div>
+
+                {/* ---------------- Previous / Next Video Navigation ---------------- */}
+                <div className="flex items-center justify-between gap-3 border-y border-slate-200/80 py-3.5 sm:py-4">
+                  <button
+                    type="button"
+                    onClick={() => previousVideo && handleNavigateVideo(previousVideo)}
+                    disabled={!previousVideo}
+                    aria-label={previousVideo ? `Previous Video: ${previousVideo.title}` : 'Previous Video'}
+                    className="btn-secondary inline-flex items-center justify-center gap-2 px-3.5 sm:px-4 py-2 text-xs sm:text-sm font-semibold transition-all disabled:cursor-not-allowed disabled:opacity-40 disabled:hover:bg-white"
+                  >
+                    <Icon name="arrow-right" size={15} className="rotate-180 shrink-0" />
+                    <span>Previous Video</span>
+                  </button>
+
+                  <div className="flex items-center justify-center gap-1.5 text-xs font-medium text-slate-500 tabular-nums">
+                    <span>Lesson</span>
+                    <span className="font-bold text-slate-800">{currentVideoIndex + 1}</span>
+                    <span>of</span>
+                    <span className="font-bold text-slate-800">{orderedVideos.length}</span>
+                  </div>
+
+                  <button
+                    type="button"
+                    onClick={() => nextVideo && handleNavigateVideo(nextVideo)}
+                    disabled={!nextVideo}
+                    aria-label={nextVideo ? `Next Video: ${nextVideo.title}` : 'Next Video'}
+                    className={`inline-flex items-center justify-center gap-2 px-3.5 sm:px-4 py-2 text-xs sm:text-sm font-semibold transition-all ${
+                      nextVideo
+                        ? isVideoEnded
+                          ? 'btn-primary shadow-md ring-2 ring-brand-400/50'
+                          : 'btn-primary'
+                        : 'btn-secondary opacity-40 cursor-not-allowed hover:bg-white'
+                    }`}
+                  >
+                    <span>Next Video</span>
+                    <Icon name="arrow-right" size={15} className="shrink-0" />
+                  </button>
+                </div>
               </div>
             ) : (
               <div className="flex aspect-video w-full items-center justify-center rounded-surface border border-dashed border-slate-200 bg-white text-sm text-slate-500">
@@ -930,8 +1022,7 @@ export default function CourseContent() {
                                   type="button"
                                   onClick={() => {
                                     if (isUnavailable) return;
-                                    setSelectedVideoId(video.id);
-                                    setTab('videos');
+                                    handleNavigateVideo(video);
                                   }}
                                   disabled={isUnavailable}
                                   aria-current={isCurrent ? 'true' : undefined}
