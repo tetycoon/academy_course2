@@ -1,8 +1,9 @@
-import { useEffect, useState } from 'react';
+import { useState } from 'react';
 import { Link, useLocation, useNavigate } from 'react-router-dom';
 import { AnimatePresence, motion } from 'framer-motion';
 import { OtpInput, OTP_SUCCESS_HOLD_MS } from '@/components/ui/OtpInput';
 import { useAdminLoginOtp, useSendOtp } from '@/hooks/use-auth';
+import { useOtpCooldown } from '@/hooks/use-otp-cooldown';
 import { useToast } from '@/components/ui/Toast';
 import { getApiError } from '@/lib/api-error';
 import { Seo } from '@/components/ui/Seo';
@@ -24,40 +25,32 @@ export default function Login() {
   const [email, setEmail] = useState('');
   const [otp, setOtp] = useState('');
   const [otpStep, setOtpStep] = useState(false);
-  const [countdown, setCountdown] = useState(0);
+  // Server-anchored: a refresh, a new tab or cleared storage cannot restart it.
+  const cooldown = useOtpCooldown(email);
+  const countdown = cooldown.secondsLeft;
 
   const from = (location.state as { from?: { pathname?: string } } | null)?.from?.pathname;
 
-  useEffect(() => {
-    if (countdown <= 0) {
-      return;
-    }
-    const timer = window.setInterval(() => {
-      setCountdown((value) => {
-        if (value <= 1) {
-          window.clearInterval(timer);
-          return 0;
-        }
-        return value - 1;
-      });
-    }, 1000);
-    return () => window.clearInterval(timer);
-  }, [countdown]);
-
   const sendOtpForEmail = () => {
-    if (!email) {
+    if (!email || cooldown.isLocked) {
       return;
     }
     sendOtp.mutate(
-      { email },
+      { email, purpose: 'ADMIN_LOGIN' },
       {
         onSuccess: () => {
           setOtpStep(true);
-          setCountdown(RESEND_SECONDS);
+          cooldown.start(RESEND_SECONDS);
           toast.success(`OTP sent to ${email}`);
         },
         onError: (error) => {
-          toast.error(getApiError(error) ?? 'Failed to send OTP. Please try again.');
+          const locked = cooldown.adoptFromError(error);
+          toast.error(
+            getApiError(error) ??
+              (locked
+                ? 'Too many attempts. Please wait before trying again.'
+                : 'Failed to send OTP. Please try again.'),
+          );
         },
       },
     );
@@ -78,6 +71,9 @@ export default function Login() {
           window.setTimeout(() => navigate(from ?? '/dashboard', { replace: true }), OTP_SUCCESS_HOLD_MS);
         },
         onError: (error) => {
+          // Mirror a server-side lockout so the send button stays disabled
+          // through a refresh rather than inviting another attempt.
+          cooldown.adoptFromError(error);
           toast.error(getApiError(error) ?? 'Invalid or expired OTP. Please try again.');
         },
       },
@@ -178,10 +174,20 @@ export default function Login() {
                 disabled={sendOtp.isPending}
               />
 
-              <button type="submit" disabled={sendOtp.isPending} className="btn-primary w-full py-3">
-                {sendOtp.isPending ? 'Sending…' : 'Send OTP'}
-                {!sendOtp.isPending && <Icon name="arrow-right" size={16} />}
+              <button type="submit" disabled={sendOtp.isPending || cooldown.isLocked} className="btn-primary w-full py-3">
+                {sendOtp.isPending
+                  ? 'Sending…'
+                  : cooldown.isLocked
+                    ? `Try again in ${countdown}s`
+                    : 'Send OTP'}
+                {!sendOtp.isPending && !cooldown.isLocked && <Icon name="arrow-right" size={16} />}
               </button>
+
+              {cooldown.isLocked && (
+                <p className="text-center text-sm text-slate-500">
+                  Too many attempts. Please wait {countdown}s before requesting another code.
+                </p>
+              )}
             </motion.form>
           ) : (
             <motion.form
@@ -215,7 +221,7 @@ export default function Login() {
                   onClick={() => {
                     setOtp('');
                     setOtpStep(false);
-                    setCountdown(0);
+                    // The cooldown belongs to the address, not to this step.
                   }}
                   className="font-medium text-brand-600 hover:underline"
                 >

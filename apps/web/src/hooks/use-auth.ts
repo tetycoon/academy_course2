@@ -2,7 +2,7 @@ import { useMutation } from '@tanstack/react-query';
 import { useNavigate } from 'react-router-dom';
 import { httpPost } from '@/lib/axios';
 import { useAdminStore, useOtpStore } from '@/store/auth-store';
-import type { AdminLoginResult, AdminOtpLoginInput } from '@/types';
+import type { AdminLoginResult, AdminOtpLoginInput, OtpPurpose } from '@/types';
 
 interface OtpSendResult {
   message: string;
@@ -41,9 +41,14 @@ export function useAdminLogout() {
   });
 }
 
+/**
+ * `purpose` is required: the API only mails a sign-in code to an address that
+ * can actually sign in, and only skips that check for the registration and
+ * checkout flows, whose whole purpose is onboarding a new address.
+ */
 export function useSendOtp() {
   return useMutation({
-    mutationFn: (input: { email: string }) =>
+    mutationFn: (input: { email: string; purpose: OtpPurpose }) =>
       httpPost<OtpSendResult>('/auth/otp/send', input),
   });
 }

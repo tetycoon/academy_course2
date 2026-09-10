@@ -18,13 +18,14 @@ import { PrismaService } from '../../prisma/prisma.service';
 import { NotificationsService } from '../notifications/notifications.service';
 import { AuditLogService } from '../audit-log/audit-log.service';
 import { AuthAbuseService } from '../security/auth-abuse.service';
-import { SendOtpDto, VerifyOtpDto } from './dto/otp.dto';
+import { OtpPurpose, SendOtpDto, VerifyOtpDto } from './dto/otp.dto';
 import { CompleteRegistrationDto } from './dto/complete-registration.dto';
 import { JwtPayload } from './strategies/jwt.strategy';
 
 export const OTP_TTL_MS = 5 * 60 * 1000;
 export const OTP_MAX_VERIFY_ATTEMPTS = 3;
 export const OTP_LOCK_MS = 5 * 60 * 1000;
+export const OTP_RESEND_COOLDOWN_MS = 60 * 1000;
 
 export interface RequestContext {
   ipAddress?: string;
@@ -59,15 +60,21 @@ export class AuthService {
     // vector against the recipient.
     await this.authAbuseService.assertAllowed(this.ip(context), email);
 
+    // Sign-in codes are only ever generated for an address that can actually
+    // sign in. Checking here rather than at verification means an unregistered
+    // address never receives mail at all, instead of being told "invalid user"
+    // after a code was already sent to it.
+    await this.assertEligibleForOtp(email, dto.purpose, context);
+
     const previous = await this.prismaService.oTPSession.findFirst({
       where: { email },
       orderBy: { createdAt: 'desc' },
     });
     if (previous?.lockedUntil && previous.lockedUntil > new Date()) {
-      throw new HttpException('Please wait before requesting another OTP', HttpStatus.TOO_MANY_REQUESTS);
+      throw this.otpCooldown(previous.lockedUntil);
     }
-    if (previous && Date.now() - previous.createdAt.getTime() < 60_000) {
-      throw new HttpException('Please wait before requesting another OTP', HttpStatus.TOO_MANY_REQUESTS);
+    if (previous && Date.now() - previous.createdAt.getTime() < OTP_RESEND_COOLDOWN_MS) {
+      throw this.otpCooldown(new Date(previous.createdAt.getTime() + OTP_RESEND_COOLDOWN_MS));
     }
     const otp = this.generateOtp();
     const otpHash = await bcrypt.hash(otp, 10);
@@ -549,6 +556,89 @@ export class AuthService {
     return { message: 'Session revoked successfully' };
   }
 
+  /**
+   * Rejects a sign-in OTP request for an address that has no account able to
+   * use it. Registration and checkout deliberately skip this — onboarding a
+   * brand-new address is the entire point of those flows.
+   */
+  private async assertEligibleForOtp(
+    email: string,
+    purpose: OtpPurpose,
+    context: RequestContext,
+  ): Promise<void> {
+    if (purpose === OtpPurpose.REGISTRATION) {
+      return;
+    }
+
+    const exists =
+      purpose === OtpPurpose.ADMIN_LOGIN
+        ? Boolean(await this.prismaService.admin.findUnique({ where: { email }, select: { id: true } }))
+        : Boolean(
+            // A soft-deleted customer is not eligible to sign in, so it is
+            // treated exactly like an address that was never registered.
+            await this.prismaService.customer.findFirst({
+              where: { email, deletedAt: null },
+              select: { id: true },
+            }),
+          );
+
+    if (exists) {
+      return;
+    }
+
+    // Recorded so repeated probing of unknown addresses is visible in the audit
+    // trail and counts toward the layered abuse thresholds — the response below
+    // confirms whether an address is registered, so enumeration attempts need to
+    // be both rate-limited and reviewable.
+    void this.auditLogService.record({
+      actorEmail: email,
+      actorRole: purpose === OtpPurpose.ADMIN_LOGIN ? Role.ADMIN : Role.CUSTOMER,
+      action: 'OTP_REQUEST_UNKNOWN_ACCOUNT',
+      success: false,
+      ipAddress: context.ipAddress,
+      userAgent: context.userAgent,
+      metadata: { purpose },
+    });
+
+    await this.authAbuseService.recordFailure(this.ip(context), email, {
+      userAgent: context.userAgent,
+      reason: 'OTP requested for an address with no eligible account',
+    });
+
+    throw new NotFoundException('No account found with this email address.');
+  }
+
+  /**
+   * A cooldown response the sign-in screen can render truthfully: the client
+   * cannot be trusted to remember a countdown across a refresh, so the server
+   * states how long is left. Only elapsed time is disclosed — never the limit,
+   * the attempt count, or which protection fired.
+   */
+  private otpCooldown(until: Date): HttpException {
+    return this.retryAfter(until, 'Please wait before requesting another OTP');
+  }
+
+  private otpLockout(until: Date): HttpException {
+    return this.retryAfter(
+      until,
+      'Too many invalid attempts. Please wait before trying again.',
+    );
+  }
+
+  private retryAfter(until: Date, message: string): HttpException {
+    const retryAfterSeconds = Math.max(1, Math.ceil((until.getTime() - Date.now()) / 1000));
+
+    return new HttpException(
+      {
+        statusCode: HttpStatus.TOO_MANY_REQUESTS,
+        message,
+        error: 'Too Many Requests',
+        retryAfterSeconds,
+      },
+      HttpStatus.TOO_MANY_REQUESTS,
+    );
+  }
+
   private async findValidSession(email: string) {
     const session = await this.prismaService.oTPSession.findFirst({
       where: { email },
@@ -560,10 +650,7 @@ export class AuthService {
     }
 
     if (session.lockedUntil && session.lockedUntil > new Date()) {
-      throw new HttpException(
-        'Too many invalid attempts. Please request a new OTP and try again later.',
-        HttpStatus.TOO_MANY_REQUESTS,
-      );
+      throw this.otpLockout(session.lockedUntil);
     }
 
     if (session.verifiedAt) {

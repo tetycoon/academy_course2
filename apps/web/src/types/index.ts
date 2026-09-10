@@ -144,6 +144,13 @@ export interface AdminOtpLoginInput {
   otp: string;
 }
 
+/**
+ * Why an OTP is being requested. Login purposes require an existing, eligible
+ * account before any code is generated; REGISTRATION is for checkout/sign-up,
+ * where the address is expected to be new.
+ */
+export type OtpPurpose = 'STUDENT_LOGIN' | 'ADMIN_LOGIN' | 'REGISTRATION';
+
 export interface CourseListParams {
   page?: number;
   pageSize?: number;

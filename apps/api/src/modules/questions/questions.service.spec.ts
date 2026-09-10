@@ -10,7 +10,7 @@ import { PrismaService } from '../../prisma/prisma.service';
 import { EnrollmentAccessService } from '../../common/services/enrollment-access.service';
 import { QuestionStatus } from '@prisma/client';
 
-const mockPrismaService: any = {
+const mockPrismaService = {
   courseQuestion: {
     findUnique: jest.fn(),
     findMany: jest.fn(),
@@ -27,8 +27,14 @@ const mockPrismaService: any = {
   recordedVideo: {
     findFirst: jest.fn(),
   },
-  $transaction: jest.fn((cb) => cb(mockPrismaService)),
+  $transaction: jest.fn(),
 };
+
+// Assigned after the object exists so the callback can hand the same mock back
+// as the transaction client without a self-referential type annotation.
+mockPrismaService.$transaction.mockImplementation(
+  (callback: (tx: typeof mockPrismaService) => unknown) => callback(mockPrismaService),
+);
 
 const mockEnrollmentAccessService = {
   assertEnrolled: jest.fn(),
@@ -138,10 +144,13 @@ describe('QuestionsService', () => {
   });
 
   describe('createStudentAnswer', () => {
-    it('should allow enrolled student to answer open question', async () => {
+    it('should allow the thread owner to answer their own open question', async () => {
       mockPrismaService.courseQuestion.findUnique.mockResolvedValueOnce({
         id: 'q-1',
         courseId: 'course-1',
+        // Q&A threads are private: only the student who opened the thread may
+        // post in it, so the fixture has to name that student.
+        customerId: 'cust-1',
         status: QuestionStatus.OPEN,
       });
       mockEnrollmentAccessService.assertEnrolled.mockResolvedValueOnce({ id: 'enr-1' });
@@ -163,6 +172,9 @@ describe('QuestionsService', () => {
       mockPrismaService.courseQuestion.findUnique.mockResolvedValueOnce({
         id: 'q-1',
         courseId: 'course-1',
+        // Owned by the caller, so the ownership guard passes and the *enrolment*
+        // guard is genuinely what rejects this request.
+        customerId: 'cust-unenrolled',
         status: QuestionStatus.OPEN,
       });
       mockEnrollmentAccessService.assertEnrolled.mockRejectedValueOnce(
@@ -178,6 +190,7 @@ describe('QuestionsService', () => {
       mockPrismaService.courseQuestion.findUnique.mockResolvedValueOnce({
         id: 'q-1',
         courseId: 'course-1',
+        customerId: 'cust-1',
         status: QuestionStatus.CLOSED,
       });
 

@@ -3,6 +3,7 @@ import {
   NotFoundException,
   BadRequestException,
   ConflictException,
+  ForbiddenException,
   Logger,
 } from '@nestjs/common';
 import { PrismaService } from '../../prisma/prisma.service';
@@ -15,7 +16,6 @@ interface QueryCourseQuestionsParams {
   search?: string;
   status?: QuestionStatus;
   videoId?: string;
-  myQuestions?: boolean;
   page?: number;
   pageSize?: number;
 }
@@ -49,8 +49,13 @@ export class QuestionsService {
     const pageSize = Math.max(1, Math.min(params.pageSize ?? 20, 100));
     const skip = (page - 1) * pageSize;
 
+    // Q&A is a private thread between one student and the admin team — never a
+    // shared course forum. The owner filter is applied unconditionally from the
+    // JWT-derived customer id, so it cannot be widened by a query parameter, a
+    // crafted request, or a future caller forgetting to pass a flag.
     const where: Prisma.CourseQuestionWhereInput = {
       courseId,
+      customerId,
     };
 
     if (params.status) {
@@ -59,10 +64,6 @@ export class QuestionsService {
 
     if (params.videoId) {
       where.videoId = params.videoId;
-    }
-
-    if (params.myQuestions) {
-      where.customerId = customerId;
     }
 
     if (params.search?.trim()) {
@@ -169,6 +170,13 @@ export class QuestionsService {
     });
     if (!question) {
       throw new NotFoundException('Question not found');
+    }
+
+    // A student may only continue their OWN thread. Without this a student
+    // could post into another student's conversation with the admin simply by
+    // supplying a question id they were never shown.
+    if (question.customerId !== customerId) {
+      throw new ForbiddenException('You do not have access to this question');
     }
 
     if (question.status === QuestionStatus.CLOSED) {
@@ -366,10 +374,11 @@ export class QuestionsService {
 
         return updated;
       });
-    } catch (error: any) {
+    } catch (error) {
+      const failure = error as { code?: string; message?: string };
       if (
-        error?.code === 'P2002' ||
-        error?.message?.includes('CourseAnswer_one_best_per_question_idx')
+        failure?.code === 'P2002' ||
+        failure?.message?.includes('CourseAnswer_one_best_per_question_idx')
       ) {
         throw new ConflictException(
           'Another answer was designated as the best answer concurrently. Please refresh and try again.',

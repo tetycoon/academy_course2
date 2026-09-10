@@ -54,7 +54,8 @@ export function EnrollOtpModal({
   const handleSendOtp = async (event: React.FormEvent) => {
     event.preventDefault();
     sendOtp.mutate(
-      { email },
+      // Free enrolment also accepts brand-new addresses.
+      { email, purpose: 'REGISTRATION' },
       {
         onSuccess: () => {
           start(email);

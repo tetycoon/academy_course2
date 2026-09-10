@@ -179,7 +179,8 @@ export default function Checkout({ purchaseKind, purchaseSlug, embedded = false,
   const handleSendOtp = (event: React.FormEvent) => {
     event.preventDefault();
     sendOtp.mutate(
-      { email },
+      // Checkout intentionally onboards addresses that have no account yet.
+      { email, purpose: 'REGISTRATION' },
       {
         onSuccess: () => {
           setOtp('');

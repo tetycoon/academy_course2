@@ -23,6 +23,9 @@ import type { PortalMaterial } from '@/types';
 
 type Tab = 'videos' | 'sessions' | 'materials';
 
+/** How much playback may elapse between persisted checkpoints. */
+const SAVE_INTERVAL_SECONDS = 10;
+
 const TABS: { value: Tab; label: string; icon: IconName }[] = [
   { value: 'videos', label: 'Recorded videos', icon: 'video' },
   { value: 'sessions', label: 'Live sessions', icon: 'calendar' },
@@ -119,6 +122,11 @@ export default function CourseContent() {
   // allowed up to this mark; only jumping into never-watched territory blocks.
   const furthestWatchedRef = useRef(0);
   const lastSavedTimeRef = useRef(0);
+  // Last whole second pushed into React state, so `timeupdate` re-renders at
+  // most once per second instead of on every frame.
+  const displayedSecondRef = useRef(-1);
+  // Guards the one-shot resume seek per loaded source.
+  const resumeAppliedRef = useRef(false);
   const lastBlockedSeekToastRef = useRef(0);
   const [isFullscreen, setIsFullscreen] = useState(false);
   const [isPlaying, setIsPlaying] = useState(false);
@@ -174,6 +182,9 @@ export default function CourseContent() {
     const saved = selectedVideo?.watchProgress?.secondsWatched ?? 0;
     furthestWatchedRef.current = saved;
     lastSavedTimeRef.current = saved;
+    // A different source is loading: allow exactly one resume seek for it.
+    resumeAppliedRef.current = false;
+    displayedSecondRef.current = -1;
 
     customerHttpGet<{ url: string; expiresIn?: number }>(`/recorded-videos/${activeVideoId}/playback`)
       .then((result) => {
@@ -256,23 +267,82 @@ export default function CourseContent() {
     );
   }, [courseId, saveProgress, selectedVideoId]);
 
-  useEffect(() => {
-    const video = videoRef.current;
-    if (!video || !selectedVideoId) return;
+  /**
+   * Seek a freshly loaded element to the student's saved position, once.
+   *
+   * Resume previously required a finite, non-zero `duration` at the moment
+   * `loadedmetadata` fired; when the browser had not resolved it yet (`NaN`),
+   * the saved position was discarded and playback restarted from zero. The
+   * saved position alone is enough — duration is only used to clamp it when it
+   * happens to be known.
+   */
+  const applyResume = useCallback(
+    (el: HTMLVideoElement) => {
+      if (resumeAppliedRef.current) return;
 
-    const saveCheckpoint = () => {
-      if (
-        !video.paused &&
-        video.currentTime - lastSavedTimeRef.current >= 10
-      ) {
-        lastSavedTimeRef.current = video.currentTime;
-        const isNearEnd = video.duration > 0 && video.currentTime >= Math.floor(video.duration * 0.90);
-        handleSaveProgress(video.currentTime, isNearEnd);
+      const saved = selectedVideo?.watchProgress?.secondsWatched ?? 0;
+      if (saved <= 0) {
+        resumeAppliedRef.current = true;
+        return;
       }
+
+      const duration = Number.isFinite(el.duration) && el.duration > 0 ? el.duration : null;
+      // Leave a little room before the very end so resuming never lands on a
+      // position that immediately fires `ended`.
+      const target = duration ? Math.min(saved, Math.max(0, duration - 1)) : saved;
+      if (target <= 0) {
+        resumeAppliedRef.current = true;
+        return;
+      }
+
+      try {
+        el.currentTime = target;
+      } catch {
+        // Not seekable yet — leave the flag unset so the next media event retries.
+        return;
+      }
+
+      resumeAppliedRef.current = true;
+      furthestWatchedRef.current = Math.max(furthestWatchedRef.current, target);
+      lastSavedTimeRef.current = target;
+      displayedSecondRef.current = Math.floor(target);
+      setCurrentTime(target);
+    },
+    [selectedVideo],
+  );
+
+  /*
+   * Flush the furthest position reached before this player goes away.
+   *
+   * The periodic checkpoint only runs while the tab is visible and playing, so
+   * a student who signs out (or navigates away) between checkpoints would lose
+   * up to `SAVE_INTERVAL_SECONDS` of progress — and, before the checkpoint moved
+   * onto the always-attached `onTimeUpdate` handler, could lose the entire
+   * session and come back to 00:00. Persisting on hide and on unmount closes
+   * that window.
+   */
+  useEffect(() => {
+    if (!selectedVideoId) return;
+
+    const flush = () => {
+      const position = furthestWatchedRef.current;
+      if (position <= 0 || position <= lastSavedTimeRef.current) return;
+      lastSavedTimeRef.current = position;
+      handleSaveProgress(position, false);
     };
 
-    video.addEventListener('timeupdate', saveCheckpoint);
-    return () => video.removeEventListener('timeupdate', saveCheckpoint);
+    const onVisibilityChange = () => {
+      if (document.visibilityState === 'hidden') flush();
+    };
+
+    window.addEventListener('pagehide', flush);
+    document.addEventListener('visibilitychange', onVisibilityChange);
+
+    return () => {
+      window.removeEventListener('pagehide', flush);
+      document.removeEventListener('visibilitychange', onVisibilityChange);
+      flush();
+    };
   }, [handleSaveProgress, selectedVideoId]);
 
   const { moduleGroups, generalMaterials } = useMemo(() => {
@@ -595,23 +665,17 @@ export default function CourseContent() {
                         }}
                         onLoadedMetadata={(event) => {
                           const el = event.currentTarget;
-                          const dur = el.duration || 0;
+                          const dur = Number.isFinite(el.duration) ? el.duration : 0;
                           setDuration(dur);
-                          const saved = selectedVideo?.watchProgress?.secondsWatched ?? 0;
-                          const initialTime = saved > 0 && dur > 0 && saved < dur ? saved : 0;
-                          if (initialTime > 0) {
-                            try {
-                              el.currentTime = initialTime;
-                            } catch {
-                              // ignore if not seekable yet
-                            }
-                          }
-                          setCurrentTime(initialTime);
-                          furthestWatchedRef.current = Math.max(furthestWatchedRef.current, initialTime);
-                          lastSavedTimeRef.current = initialTime;
+                          applyResume(el);
                           setIsBuffering(false);
                         }}
-                        onLoadedData={() => {
+                        onLoadedData={(event) => {
+                          // Some sources (and R2 range responses) report a usable
+                          // duration only after the first data arrives. Retry the
+                          // resume here so a not-yet-seekable element at metadata
+                          // time doesn't silently strand the student at 00:00.
+                          applyResume(event.currentTarget);
                           setIsBuffering(false);
                         }}
                         onCanPlay={() => {
@@ -677,7 +741,28 @@ export default function CourseContent() {
                           if (el.readyState >= 3) {
                             setIsBuffering(false);
                           }
-                          setCurrentTime(t);
+
+                          // `timeupdate` fires several times a second. Re-rendering
+                          // this whole page that often is what made playback feel
+                          // laggy, so the clock only advances on a whole-second
+                          // boundary — the visible readout is identical.
+                          const whole = Math.floor(t);
+                          if (whole !== displayedSecondRef.current) {
+                            displayedSecondRef.current = whole;
+                            setCurrentTime(t);
+                          }
+
+                          // Periodic persistence lives here, on a handler that is
+                          // always attached, rather than in an effect that could
+                          // run before the <video> element exists.
+                          if (!el.paused && t - lastSavedTimeRef.current >= SAVE_INTERVAL_SECONDS) {
+                            lastSavedTimeRef.current = t;
+                            const isNearEnd =
+                              Number.isFinite(el.duration) &&
+                              el.duration > 0 &&
+                              t >= Math.floor(el.duration * 0.9);
+                            handleSaveProgress(t, isNearEnd);
+                          }
                         }}
                         onSeeking={(event) => {
                           if (event.currentTarget.currentTime > furthestWatchedRef.current + 1) {

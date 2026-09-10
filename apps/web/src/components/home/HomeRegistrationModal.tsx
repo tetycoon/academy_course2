@@ -56,7 +56,7 @@ export function HomeRegistrationModal({ open, onClose }: { open: boolean; onClos
     if (!MOBILE_PATTERN.test(mobile.trim())) return setError('Please enter a valid Indian mobile number.');
     if (!productId) return setError(`Please select a ${productType === 'COURSE' ? 'course' : 'bundle'}.`);
     setIntent(nextIntent);
-    sendOtp.mutate({ email }, { onSuccess: () => { setOtp(''); setStep('otp'); }, onError: (requestError) => setError(getApiError(requestError) ?? 'Unable to send OTP. Please try again.') });
+    sendOtp.mutate({ email, purpose: 'REGISTRATION' }, { onSuccess: () => { setOtp(''); setStep('otp'); }, onError: (requestError) => setError(getApiError(requestError) ?? 'Unable to send OTP. Please try again.') });
   };
   const verify = async (event: React.FormEvent) => {
     event.preventDefault();
