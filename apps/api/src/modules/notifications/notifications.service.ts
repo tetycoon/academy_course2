@@ -442,7 +442,7 @@ export class NotificationsService {
     const priceText =
       input.price !== undefined
         ? input.price === 0
-          ? 'Free / Complimentary'
+          ? 'Exclusive Discount'
           : `₹${input.price}`
         : null;
 
@@ -454,7 +454,7 @@ export class NotificationsService {
       accessType: input.accessType,
       inviteUrl,
       portalUrl,
-      priceText: priceText || input.accessType,
+      priceText: priceText || 'Exclusive Discount',
       isPaidInvite: isPaidInvite ? 'true' : '',
       email: input.email,
       year: `${new Date().getFullYear()}`,
@@ -463,7 +463,7 @@ export class NotificationsService {
 
     const actionText = isPaidInvite
       ? `You have been invited to purchase "${input.courseTitle}" for ${priceText}. Complete your registration and payment at ${inviteUrl} to access the course.`
-      : `You have been granted access to "${input.courseTitle}" (${input.accessType}). Log in at ${inviteUrl} to begin.`;
+      : `You have been granted access only for "${input.courseTitle}" (${input.accessType}). Log in at ${inviteUrl} to begin.`;
 
     await this.dispatchEmail({
       customerId: input.customerId,

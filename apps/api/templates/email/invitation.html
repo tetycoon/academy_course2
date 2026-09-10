@@ -5,7 +5,7 @@
 <p><strong>Offer Price:</strong> {{priceText}}</p>
 {{/if}}
 
-<p>You will have access to all course modules, videos, learning materials, and resources.</p>
+<p>You will have access to all course modules, videos, learning materials, and resources for <strong>{{courseTitle}}</strong> only.</p>
 
 <p style="text-align: center; margin: 28px 0;">
   <a href="{{inviteUrl}}" class="btn" style="background-color: #4f46e5; color: #ffffff; padding: 12px 28px; text-decoration: none; border-radius: 8px; font-weight: 600; display: inline-block;">
@@ -19,9 +19,9 @@
     <li>Click the button above or visit <a href="{{inviteUrl}}" style="color: #4f46e5;">{{inviteUrl}}</a></li>
     <li>Enter your email: <strong>{{email}}</strong> to log in securely via OTP</li>
     {{#if isPaidInvite}}
-    <li>Complete your payment of <strong>{{priceText}}</strong> to instantly unlock the course</li>
+    <li>Complete your payment of <strong>{{priceText}}</strong> to instantly unlock <strong>{{courseTitle}}</strong></li>
     {{else}}
-    <li>Your course will immediately appear under <strong>My Courses</strong></li>
+    <li><strong>{{courseTitle}}</strong> will immediately appear under <strong>My Courses</strong></li>
     {{/if}}
   </ol>
 </div>

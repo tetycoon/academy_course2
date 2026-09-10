@@ -399,7 +399,7 @@ export class CustomersService {
     } else if (effectiveAccessType === CourseAccessType.ADMIN_ACCESS) {
       accessTypeLabel =
         effectivePrice === 0
-          ? 'Admin Access (Complimentary)'
+          ? 'Admin Access'
           : `Admin Access (Special Offer: ₹${effectivePrice})`;
     } else {
       accessTypeLabel = `Course Invitation (₹${effectivePrice})`;
@@ -624,7 +624,7 @@ export class CustomersService {
             } else if (rowAccessType === CourseAccessType.ADMIN_ACCESS) {
               rowAccessLabel =
                 rowPrice === 0
-                  ? 'Admin Access (Complimentary)'
+                  ? 'Admin Access'
                   : `Admin Access (Special Offer: ₹${rowPrice})`;
             } else {
               rowAccessLabel = `Course Invitation (₹${rowPrice})`;

@@ -68,7 +68,7 @@ export default function CourseInvitation() {
 
   const accessTypeTitle =
     invitation.accessType === 'FREE'
-      ? 'Complimentary Access'
+      ? 'Free Access'
       : invitation.accessType === 'ADMIN_ACCESS'
         ? invitation.price === 0
           ? 'Admin Granted Access'

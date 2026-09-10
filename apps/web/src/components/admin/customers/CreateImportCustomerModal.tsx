@@ -532,7 +532,7 @@ export function CreateImportCustomerModal({ open, onClose }: CreateImportCustome
             <div className="rounded-lg border border-emerald-200 bg-emerald-50/60 p-4">
               <div className="text-xs text-emerald-900">
                 <span className="font-semibold text-emerald-950 block text-sm">
-                  Free Access (₹0 - Complimentary)
+                  Free Access (₹0)
                 </span>
                 Tied specifically to this invited student. Grants active enrollment upon verification without payment.
               </div>
