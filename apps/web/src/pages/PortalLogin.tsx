@@ -24,12 +24,16 @@ export default function PortalLogin() {
   const { isHydrated, customer } = useCustomerStore();
   const reducedMotion = useReducedMotion();
 
-  const [email, setEmail] = useState('');
+  const searchParams = new URLSearchParams(location.search);
+  const redirectParam = searchParams.get('redirect');
+  const emailParam = searchParams.get('email');
+
+  const [email, setEmail] = useState(emailParam || '');
   const [otp, setOtp] = useState('');
   const [otpStep, setOtpStep] = useState(false);
   const [countdown, setCountdown] = useState(0);
 
-  const from = (location.state as { from?: { pathname?: string } } | null)?.from?.pathname;
+  const from = redirectParam || (location.state as { from?: { pathname?: string } } | null)?.from?.pathname;
 
   /* This effect exists to bounce an already-authenticated visitor away from
      the login page (e.g. they navigate back to /portal/login mid-session).

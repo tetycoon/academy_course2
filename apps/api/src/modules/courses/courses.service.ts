@@ -245,18 +245,19 @@ export class CoursesService {
 
     const where: Prisma.CourseWhereInput = { deletedAt: null };
 
-    if (query.categoryId) {
-      where.categoryId = query.categoryId;
+    if (query.categoryId && query.categoryId.trim()) {
+      where.categoryId = query.categoryId.trim();
     }
 
     if (query.status) {
       where.status = query.status;
     }
 
-    if (query.search) {
+    if (query.search && query.search.trim()) {
+      const search = query.search.trim();
       where.OR = [
-        { title: { contains: query.search, mode: 'insensitive' } },
-        { description: { contains: query.search, mode: 'insensitive' } },
+        { title: { contains: search, mode: 'insensitive' } },
+        { description: { contains: search, mode: 'insensitive' } },
       ];
     }
 
@@ -320,8 +321,10 @@ export class CoursesService {
   }
 
   async create(dto: CreateCourseDto) {
+    const trimmedTitle = dto.title.trim();
     const slug =
-      dto.slug || dto.title.toLowerCase().trim().replace(/\s+/g, '-');
+      dto.slug?.trim() ||
+      trimmedTitle.toLowerCase().replace(/[^a-z0-9]+/g, '-').replace(/(^-|-$)/g, '');
 
     const existing = await this.prismaService.course.findUnique({
       where: { slug },
@@ -333,18 +336,18 @@ export class CoursesService {
 
     const course = await this.prismaService.course.create({
       data: {
-        title: dto.title,
+        title: trimmedTitle,
         slug,
-        description: dto.description,
-        banner: dto.banner,
-        duration: dto.duration,
+        description: dto.description?.trim() || null,
+        banner: dto.banner?.trim() || null,
+        duration: dto.duration?.trim() || null,
         syllabus: dto.syllabus as Prisma.InputJsonValue | undefined,
         benefits: dto.benefits as Prisma.InputJsonValue | undefined,
         status: dto.status ?? CourseStatus.DRAFT,
         isFree: dto.isFree ?? false,
-        featuredOrder: dto.featuredOrder ?? null,
-        categoryId: dto.categoryId ?? null,
-        trainerId: dto.trainerId ?? null,
+        featuredOrder: dto.featuredOrder != null ? Number(dto.featuredOrder) : null,
+        categoryId: dto.categoryId && dto.categoryId.trim() ? dto.categoryId.trim() : null,
+        trainerId: dto.trainerId && dto.trainerId.trim() ? dto.trainerId.trim() : null,
       },
       include: CARD_INCLUDE,
     });
@@ -359,18 +362,18 @@ export class CoursesService {
     const updated = await this.prismaService.course.update({
       where: { id },
       data: {
-        title: dto.title,
-        slug: dto.slug,
-        description: dto.description,
-        banner: dto.banner,
-        duration: dto.duration,
-        syllabus: dto.syllabus as Prisma.InputJsonValue | undefined,
-        benefits: dto.benefits as Prisma.InputJsonValue | undefined,
+        title: dto.title !== undefined ? dto.title.trim() : undefined,
+        slug: dto.slug !== undefined ? dto.slug.trim() : undefined,
+        description: dto.description !== undefined ? (dto.description?.trim() || null) : undefined,
+        banner: dto.banner !== undefined ? (dto.banner?.trim() || null) : undefined,
+        duration: dto.duration !== undefined ? (dto.duration?.trim() || null) : undefined,
+        syllabus: dto.syllabus !== undefined ? (dto.syllabus as Prisma.InputJsonValue) : undefined,
+        benefits: dto.benefits !== undefined ? (dto.benefits as Prisma.InputJsonValue) : undefined,
         status: dto.status,
         isFree: dto.isFree,
-        featuredOrder: dto.featuredOrder,
-        categoryId: dto.categoryId,
-        trainerId: dto.trainerId,
+        featuredOrder: dto.featuredOrder !== undefined ? (dto.featuredOrder != null ? Number(dto.featuredOrder) : null) : undefined,
+        categoryId: dto.categoryId !== undefined ? (dto.categoryId && dto.categoryId.trim() ? dto.categoryId.trim() : null) : undefined,
+        trainerId: dto.trainerId !== undefined ? (dto.trainerId && dto.trainerId.trim() ? dto.trainerId.trim() : null) : undefined,
       },
       include: CARD_INCLUDE,
     });

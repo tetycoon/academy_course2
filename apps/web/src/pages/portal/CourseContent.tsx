@@ -6,6 +6,7 @@ import { Skeleton } from '@/components/ui/Skeleton';
 import { Icon, type IconName } from '@/components/ui/Icon';
 import { useToast } from '@/components/ui/Toast';
 import { ProgressRing } from '@/components/portal/ProgressRing';
+import { CourseQASection } from '@/components/portal/CourseQASection';
 import { Reveal } from '@/components/motion/Reveal';
 import { useReducedMotion } from '@/hooks/use-reduced-motion';
 import {
@@ -18,6 +19,7 @@ import {
 } from '@/hooks/use-portal';
 import { formatDateTime, resolveMediaUrl } from '@/lib/format';
 import { customerHttpGet } from '@/lib/customer-axios';
+import type { PortalMaterial } from '@/types';
 
 type Tab = 'videos' | 'sessions' | 'materials';
 
@@ -120,10 +122,15 @@ export default function CourseContent() {
   const lastBlockedSeekToastRef = useRef(0);
   const [isFullscreen, setIsFullscreen] = useState(false);
   const [isPlaying, setIsPlaying] = useState(false);
+  const [isBuffering, setIsBuffering] = useState(false);
   const [currentTime, setCurrentTime] = useState(0);
   const [duration, setDuration] = useState(0);
   const [playbackUrl, setPlaybackUrl] = useState('');
+  const [isLoadingUrl, setIsLoadingUrl] = useState(false);
   const [playbackError, setPlaybackError] = useState(false);
+  const [playbackErrorMessage, setPlaybackErrorMessage] = useState('');
+  const [retryNonce, setRetryNonce] = useState(0);
+  const [expandedModule, setExpandedModule] = useState<string | null>(null);
 
   const videoList = useMemo(() => videos.data?.data ?? [], [videos.data]);
   const selectedVideo = useMemo(
@@ -143,28 +150,77 @@ export default function CourseContent() {
     }
   }, [selectedVideo, videoList]);
 
-  useEffect(() => {
-    if (selectedVideo?.watchProgress && videoRef.current) {
-      const target = selectedVideo.watchProgress.secondsWatched;
-      if (target > 5) {
-        videoRef.current.currentTime = target;
-      }
-    }
-  }, [selectedVideo]);
-
+  // Fetch signed playback URL whenever active lesson changes or retry is clicked
   useEffect(() => {
     let active = true;
+    if (!activeVideoId || selectedVideoUnavailable || selectedYoutubeEmbed) {
+      setPlaybackUrl('');
+      setIsLoadingUrl(false);
+      setPlaybackError(false);
+      setIsPlaying(false);
+      setIsBuffering(false);
+      return;
+    }
+
     setPlaybackUrl('');
+    setIsLoadingUrl(true);
     setPlaybackError(false);
+    setPlaybackErrorMessage('');
     setIsPlaying(false);
+    setIsBuffering(false);
     setCurrentTime(0);
     setDuration(0);
-    if (!activeVideoId || selectedVideoUnavailable || selectedYoutubeEmbed) return;
-    customerHttpGet<{ url: string }>(`/recorded-videos/${activeVideoId}/playback`)
-      .then((result) => { if (active) setPlaybackUrl(result.url); })
-      .catch(() => { if (active) setPlaybackError(true); });
-    return () => { active = false; };
-  }, [activeVideoId, selectedVideoUnavailable, selectedYoutubeEmbed]);
+
+    const saved = selectedVideo?.watchProgress?.secondsWatched ?? 0;
+    furthestWatchedRef.current = saved;
+    lastSavedTimeRef.current = saved;
+
+    customerHttpGet<{ url: string; expiresIn?: number }>(`/recorded-videos/${activeVideoId}/playback`)
+      .then((result) => {
+        if (!active) return;
+        setPlaybackUrl(result.url);
+        setIsLoadingUrl(false);
+      })
+      .catch((err) => {
+        if (!active) return;
+        setIsLoadingUrl(false);
+        setPlaybackError(true);
+        setPlaybackErrorMessage(
+          err?.response?.data?.message || 'Failed to prepare video playback.',
+        );
+      });
+
+    return () => {
+      active = false;
+    };
+  }, [activeVideoId, selectedVideoUnavailable, selectedYoutubeEmbed, retryNonce]);
+
+  // Explicitly call video.load() whenever the resolved video source changes
+  useEffect(() => {
+    const video = videoRef.current;
+    if (!video) return;
+
+    if (playbackUrl) {
+      const resolved = resolveMediaUrl(playbackUrl);
+      if (video.src !== resolved) {
+        video.src = resolved;
+      }
+      try {
+        video.pause();
+        video.load();
+      } catch (err) {
+        console.warn('video.load() warning:', err);
+      }
+    } else {
+      video.pause();
+      video.removeAttribute('src');
+      try {
+        video.load();
+      } catch {
+        // ignore
+      }
+    }
+  }, [playbackUrl]);
 
   // A single drag or a held arrow key re-triggers the forward-seek block many
   // times a second — cool down so the user sees one toast, not a stack of them.
@@ -179,20 +235,26 @@ export default function CourseContent() {
     if (!courseId || !selectedVideoId) {
       return;
     }
+    const isNearEnd =
+      videoRef.current &&
+      videoRef.current.duration > 0 &&
+      secondsWatched >= Math.floor(videoRef.current.duration * 0.90);
     saveProgress.mutate(
       {
         videoId: selectedVideoId,
         input: {
           secondsWatched: Math.floor(secondsWatched),
-          completed,
+          completed: completed || Boolean(isNearEnd),
           durationSeconds: videoRef.current ? Math.floor(videoRef.current.duration) : undefined,
         },
       },
       {
-        onError: () => toast.error('Failed to save progress'),
+        onError: (err) => {
+          console.warn('Failed to save watch progress in background:', err);
+        },
       },
     );
-  }, [courseId, saveProgress, selectedVideoId, toast]);
+  }, [courseId, saveProgress, selectedVideoId]);
 
   useEffect(() => {
     const video = videoRef.current;
@@ -204,7 +266,8 @@ export default function CourseContent() {
         video.currentTime - lastSavedTimeRef.current >= 10
       ) {
         lastSavedTimeRef.current = video.currentTime;
-        handleSaveProgress(video.currentTime);
+        const isNearEnd = video.duration > 0 && video.currentTime >= Math.floor(video.duration * 0.90);
+        handleSaveProgress(video.currentTime, isNearEnd);
       }
     };
 
@@ -212,16 +275,57 @@ export default function CourseContent() {
     return () => video.removeEventListener('timeupdate', saveCheckpoint);
   }, [handleSaveProgress, selectedVideoId]);
 
-  const groupedVideos = useMemo(() => {
-    const groups = new Map<string, typeof videoList>();
+  const { moduleGroups, generalMaterials } = useMemo(() => {
+    const map = new Map<string, { videos: typeof videoList; materials: PortalMaterial[] }>();
+    const courseMaterials = materials.data ?? [];
+
     for (const video of videoList) {
-      const key = video.moduleName ?? 'Videos';
-      const current = groups.get(key) ?? [];
-      current.push(video);
-      groups.set(key, current);
+      const key = video.moduleName?.trim() || 'Videos';
+      if (!map.has(key)) {
+        map.set(key, { videos: [], materials: [] });
+      }
+      map.get(key)!.videos.push(video);
     }
-    return Array.from(groups.entries());
-  }, [videoList]);
+
+    const unassignedMaterials: PortalMaterial[] = [];
+    for (const mat of courseMaterials) {
+      const key = mat.moduleName?.trim();
+      if (key) {
+        if (!map.has(key)) {
+          map.set(key, { videos: [], materials: [] });
+        }
+        map.get(key)!.materials.push(mat);
+      } else {
+        unassignedMaterials.push(mat);
+      }
+    }
+
+    return {
+      moduleGroups: Array.from(map.entries()).map(([moduleName, data]) => ({
+        moduleName,
+        videos: data.videos,
+        materials: data.materials,
+      })),
+      generalMaterials: unassignedMaterials,
+    };
+  }, [videoList, materials.data]);
+
+  useEffect(() => {
+    if (selectedVideo?.moduleName) {
+      setExpandedModule(selectedVideo.moduleName.trim());
+    } else if (moduleGroups.length > 0 && !expandedModule) {
+      setExpandedModule(moduleGroups[0].moduleName);
+    }
+  }, [selectedVideo?.moduleName, moduleGroups]);
+
+  const totalVideosCount = enrollment?.totalVideos ?? videoList.length;
+  const watchedVideosCount =
+    enrollment?.watchedVideos ??
+    videoList.filter((v) => Boolean(v.watchProgress?.completed)).length;
+  const displayProgressPercentage =
+    totalVideosCount > 0
+      ? Math.min(100, Math.round((watchedVideosCount / totalVideosCount) * 100))
+      : (enrollment?.progress ?? 0);
 
   const now = Date.now();
   const upcomingSessions = (sessions.data?.data ?? []).filter(
@@ -394,23 +498,23 @@ export default function CourseContent() {
             <div className="mt-4 max-w-sm">
               <div className="mb-1.5 flex justify-between text-xs">
                 <span className="text-slate-500">
-                  {enrollment.watchedVideos} of {enrollment.totalVideos} lessons watched
+                  {watchedVideosCount} of {totalVideosCount} lessons watched
                 </span>
                 <span className="font-bold tabular-nums text-brand-600">
-                  {enrollment.progress}%
+                  {displayProgressPercentage}%
                 </span>
               </div>
               <div className="h-2 w-full overflow-hidden rounded-full bg-slate-100">
                 <div
                   className="h-full rounded-full bg-gradient-brand transition-[width] duration-700 ease-emphasized"
-                  style={{ width: `${Math.max(2, enrollment.progress)}%` }}
+                  style={{ width: `${displayProgressPercentage > 0 ? Math.max(2, displayProgressPercentage) : 0}%` }}
                 />
               </div>
             </div>
           </div>
 
           <div className="hidden shrink-0 sm:block">
-            <ProgressRing value={enrollment.progress} size={104} thickness={8} caption="done" />
+            <ProgressRing value={displayProgressPercentage} size={104} thickness={8} caption="done" />
           </div>
         </section>
       </Reveal>
@@ -452,7 +556,7 @@ export default function CourseContent() {
       {/* ---------------- Videos ---------------- */}
       {tab === 'videos' && (
         <section className="grid gap-6 lg:grid-cols-3">
-          <div className="lg:col-span-2">
+          <div className="lg:col-span-2 space-y-6">
             {videos.isLoading ? (
               <Skeleton className="aspect-video w-full rounded-surface" variant="rectangular" />
             ) : selectedVideo ? (
@@ -464,7 +568,9 @@ export default function CourseContent() {
                   className="relative overflow-hidden rounded-surface border border-slate-900/10 bg-slate-950 p-1.5 shadow-depth [&:fullscreen]:flex [&:fullscreen]:items-center [&:fullscreen]:rounded-none [&:fullscreen]:border-0 [&:fullscreen]:p-0"
                 >
                   {selectedVideoUnavailable ? (
-                    <div className="flex aspect-video items-center justify-center text-sm text-white/75">This video is not available yet.</div>
+                    <div className="flex aspect-video items-center justify-center text-sm text-white/75">
+                      This video is not available yet.
+                    </div>
                   ) : selectedYoutubeEmbed ? (
                     <iframe
                       src={selectedYoutubeEmbed}
@@ -473,147 +579,254 @@ export default function CourseContent() {
                       allow="accelerometer; autoplay; encrypted-media; picture-in-picture"
                       allowFullScreen
                     />
-                  ) : playbackError ? (
-                    <div className="flex aspect-video items-center justify-center text-sm text-white/75">This video is unavailable.</div>
-                  ) : !playbackUrl ? (
-                    <div className="flex aspect-video items-center justify-center text-sm text-white/75">Preparing secure playback…</div>
                   ) : (
-                  <>
-                  <video
-                    key={selectedVideo.id}
-                    ref={videoRef}
-                    src={resolveMediaUrl(playbackUrl)}
-                    playsInline
-                    className="aspect-video w-full rounded-panel bg-black [&:fullscreen]:h-full [&:fullscreen]:w-auto"
-                    onClick={() => {
-                      const el = videoRef.current;
-                      if (!el) return;
-                      if (el.paused) void el.play();
-                      else el.pause();
-                    }}
-                    onLoadedMetadata={(event) => {
-                      const saved = selectedVideo.watchProgress?.secondsWatched ?? 0;
-                      event.currentTarget.currentTime = saved;
-                      furthestWatchedRef.current = saved;
-                      lastSavedTimeRef.current = saved;
-                      setCurrentTime(saved);
-                      setDuration(event.currentTarget.duration);
-                    }}
-                    onTimeUpdate={(event) => {
-                      if (event.currentTarget.currentTime > furthestWatchedRef.current) {
-                        furthestWatchedRef.current = event.currentTarget.currentTime;
-                      }
-                      setCurrentTime(event.currentTarget.currentTime);
-                    }}
-                    onSeeking={(event) => {
-                      if (event.currentTarget.currentTime > furthestWatchedRef.current + 1) {
-                        event.currentTarget.currentTime = furthestWatchedRef.current;
-                        notifyForwardSeekBlocked();
-                      }
-                    }}
-                    onPlay={() => setIsPlaying(true)}
-                    onPause={(event) => {
-                      setIsPlaying(false);
-                      handleSaveProgress(Math.floor(event.currentTarget.currentTime), false);
-                    }}
-                    onEnded={(event) => {
-                      setIsPlaying(false);
-                      handleSaveProgress(Math.floor(event.currentTarget.currentTime), true);
-                    }}
-                  />
-                  {!isPlaying && (
-                    <button
-                      type="button"
-                      aria-label="Play"
-                      onClick={() => void videoRef.current?.play()}
-                      className="absolute inset-0 flex items-center justify-center bg-black/20 transition-colors hover:bg-black/30"
-                    >
-                      <span className="flex h-16 w-16 items-center justify-center rounded-full bg-white/90 text-slate-900 shadow-depth">
-                        <Icon name="play" size={28} />
-                      </span>
-                    </button>
-                  )}
-
-                  {/* All player controls live inside the video frame itself. */}
-                  <div className="absolute inset-x-0 bottom-0 flex flex-col gap-1 bg-gradient-to-t from-black/80 via-black/50 to-transparent px-3 pb-2 pt-6">
-                    <div className="flex items-center gap-2">
-                      <span className="w-10 shrink-0 text-right text-[11px] tabular-nums text-white/80">
-                        {formatPlaybackTime(currentTime)}
-                      </span>
-                      <input
-                        type="range"
-                        className="video-seek-range"
-                        min={0}
-                        max={duration || 0}
-                        step={0.1}
-                        value={Math.min(currentTime, duration || 0)}
-                        aria-label="Video position"
-                        onChange={(event) => {
+                    <>
+                      <video
+                        ref={videoRef}
+                        src={resolveMediaUrl(playbackUrl)}
+                        playsInline
+                        preload="metadata"
+                        className="aspect-video w-full rounded-panel bg-black [&:fullscreen]:h-full [&:fullscreen]:w-auto"
+                        onClick={() => {
                           const el = videoRef.current;
                           if (!el) return;
-                          const requested = Number(event.target.value);
-                          if (requested > furthestWatchedRef.current + 1) {
-                            el.currentTime = furthestWatchedRef.current;
-                            setCurrentTime(furthestWatchedRef.current);
-                            notifyForwardSeekBlocked();
+                          if (el.paused) void el.play();
+                          else el.pause();
+                        }}
+                        onLoadedMetadata={(event) => {
+                          const el = event.currentTarget;
+                          const dur = el.duration || 0;
+                          setDuration(dur);
+                          const saved = selectedVideo?.watchProgress?.secondsWatched ?? 0;
+                          const initialTime = saved > 0 && dur > 0 && saved < dur ? saved : 0;
+                          if (initialTime > 0) {
+                            try {
+                              el.currentTime = initialTime;
+                            } catch {
+                              // ignore if not seekable yet
+                            }
+                          }
+                          setCurrentTime(initialTime);
+                          furthestWatchedRef.current = Math.max(furthestWatchedRef.current, initialTime);
+                          lastSavedTimeRef.current = initialTime;
+                          setIsBuffering(false);
+                        }}
+                        onLoadedData={() => {
+                          setIsBuffering(false);
+                        }}
+                        onCanPlay={() => {
+                          setIsBuffering(false);
+                          setIsLoadingUrl(false);
+                        }}
+                        onCanPlayThrough={() => {
+                          setIsBuffering(false);
+                        }}
+                        onPlaying={() => {
+                          setIsPlaying(true);
+                          setIsBuffering(false);
+                        }}
+                        onPlay={() => {
+                          setIsPlaying(true);
+                        }}
+                        onPause={(event) => {
+                          setIsPlaying(false);
+                          setIsBuffering(false);
+                          handleSaveProgress(Math.floor(event.currentTarget.currentTime), false);
+                        }}
+                        onWaiting={(event) => {
+                          // Only show buffering indicator if the video is actually trying to play
+                          if (!event.currentTarget.paused) {
+                            setIsBuffering(true);
+                          }
+                        }}
+                        onStalled={(event) => {
+                          const el = event.currentTarget;
+                          // In modern browsers, 'stalled' fires even when playback is normal and the
+                          // socket is temporarily idle because the forward buffer is satisfied.
+                          // Only mark buffering if we truly have no data to play (readyState < HAVE_FUTURE_DATA)
+                          // and the video is playing.
+                          if (!el.paused && el.readyState < 3) {
+                            setIsBuffering(true);
+                          }
+                        }}
+                        onProgress={(event) => {
+                          const el = event.currentTarget;
+                          // If browser just downloaded buffered chunks ahead of current position, clear buffering
+                          if (el.readyState >= 3) {
+                            setIsBuffering(false);
+                          }
+                        }}
+                        onError={(event) => {
+                          const err = event.currentTarget.error;
+                          if (err && err.code === 1) {
+                            // MEDIA_ERR_ABORTED: happens during video switching or .load()
                             return;
                           }
-                          el.currentTime = requested;
-                          setCurrentTime(requested);
+                          setIsBuffering(false);
+                          setIsPlaying(false);
+                          setPlaybackError(true);
+                          setPlaybackErrorMessage('Video stream error. Click Retry to reload.');
+                        }}
+                        onTimeUpdate={(event) => {
+                          const el = event.currentTarget;
+                          const t = el.currentTime;
+                          if (t > furthestWatchedRef.current) {
+                            furthestWatchedRef.current = t;
+                          }
+                          // If playback is progressing, make sure buffering spinner is cleared
+                          if (el.readyState >= 3) {
+                            setIsBuffering(false);
+                          }
+                          setCurrentTime(t);
+                        }}
+                        onSeeking={(event) => {
+                          if (event.currentTarget.currentTime > furthestWatchedRef.current + 1) {
+                            event.currentTarget.currentTime = furthestWatchedRef.current;
+                            notifyForwardSeekBlocked();
+                          }
+                        }}
+                        onSeeked={() => {
+                          setIsBuffering(false);
+                        }}
+                        onEnded={(event) => {
+                          setIsPlaying(false);
+                          setIsBuffering(false);
+                          handleSaveProgress(Math.floor(event.currentTarget.currentTime), true);
                         }}
                       />
-                      <span className="w-10 shrink-0 text-[11px] tabular-nums text-white/80">
-                        {formatPlaybackTime(duration)}
-                      </span>
-                    </div>
-                    <div className="flex items-center gap-1.5">
-                    <button
-                      type="button"
-                      aria-label={isPlaying ? 'Pause' : 'Play'}
-                      onClick={() => {
-                        const el = videoRef.current;
-                        if (!el) return;
-                        if (el.paused) void el.play();
-                        else el.pause();
-                      }}
-                      className="video-control-btn"
-                    >
-                      <Icon name={isPlaying ? 'pause' : 'play'} size={15} />
-                    </button>
-                    <button
-                      type="button"
-                      onClick={() => {
-                        if (videoRef.current) {
-                          videoRef.current.currentTime = Math.max(0, videoRef.current.currentTime - 10);
-                        }
-                      }}
-                      className="video-control-btn px-2.5 text-xs font-medium"
-                    >
-                      Back 10s
-                    </button>
-                    <button
-                      type="button"
-                      onClick={() => {
-                        if (videoRef.current) {
-                          videoRef.current.currentTime = 0;
-                          void videoRef.current.play();
-                        }
-                      }}
-                      className="video-control-btn px-2.5 text-xs font-medium"
-                    >
-                      Restart
-                    </button>
-                    <button
-                      type="button"
-                      onClick={toggleFullscreen}
-                      aria-label={isFullscreen ? 'Exit fullscreen' : 'Enter fullscreen'}
-                      className="video-control-btn ml-auto"
-                    >
-                      <Icon name={isFullscreen ? 'minimize' : 'expand'} size={15} />
-                    </button>
-                    </div>
-                  </div>
-                  </>
+
+                      {/* Loading Presigned URL overlay */}
+                      {isLoadingUrl && (
+                        <div className="absolute inset-0 flex flex-col items-center justify-center gap-3 bg-slate-950/80 text-white z-10">
+                          <div className="h-8 w-8 animate-spin rounded-full border-2 border-brand-500 border-t-transparent" />
+                          <p className="text-xs font-medium text-slate-300">Preparing secure playback…</p>
+                        </div>
+                      )}
+
+                      {/* Buffering from R2 spinner */}
+                      {isBuffering && !isLoadingUrl && !playbackError && isPlaying && (
+                        <div className="pointer-events-none absolute inset-0 flex items-center justify-center bg-black/20 z-10">
+                          <div className="h-10 w-10 animate-spin rounded-full border-2 border-white/80 border-t-transparent" />
+                        </div>
+                      )}
+
+                      {/* Play button overlay */}
+                      {!isPlaying && !isLoadingUrl && !playbackError && (
+                        <button
+                          type="button"
+                          aria-label="Play"
+                          onClick={() => void videoRef.current?.play()}
+                          className="absolute inset-0 flex items-center justify-center bg-black/20 transition-colors hover:bg-black/30"
+                        >
+                          <span className="flex h-16 w-16 items-center justify-center rounded-full bg-white/90 text-slate-900 shadow-depth transition-transform hover:scale-105">
+                            <Icon name="play" size={28} />
+                          </span>
+                        </button>
+                      )}
+
+                      {/* Playback Error overlay with Retry button */}
+                      {playbackError && !isLoadingUrl && (
+                        <div className="absolute inset-0 flex flex-col items-center justify-center gap-3 bg-slate-950/90 p-4 text-center text-white z-10">
+                          <p className="text-sm font-medium text-slate-200">
+                            {playbackErrorMessage || 'Unable to play this video.'}
+                          </p>
+                          <button
+                            type="button"
+                            onClick={() => {
+                              setPlaybackError(false);
+                              setRetryNonce((n) => n + 1);
+                            }}
+                            className="rounded-panel bg-brand-600 px-4 py-2 text-xs font-semibold text-white shadow-soft transition-colors hover:bg-brand-500"
+                          >
+                            Retry Video
+                          </button>
+                        </div>
+                      )}
+
+                      {/* All player controls live inside the video frame itself. */}
+                      <div className="absolute inset-x-0 bottom-0 flex flex-col gap-1 bg-gradient-to-t from-black/80 via-black/50 to-transparent px-3 pb-2 pt-6">
+                        <div className="flex items-center gap-2">
+                          <span className="w-10 shrink-0 text-right text-[11px] tabular-nums text-white/80">
+                            {formatPlaybackTime(currentTime)}
+                          </span>
+                          <input
+                            type="range"
+                            className="video-seek-range"
+                            min={0}
+                            max={duration || 0}
+                            step={0.1}
+                            value={Math.min(currentTime, duration || 0)}
+                            aria-label="Video position"
+                            disabled={isLoadingUrl || playbackError}
+                            onChange={(event) => {
+                              const el = videoRef.current;
+                              if (!el) return;
+                              const requested = Number(event.target.value);
+                              if (requested > furthestWatchedRef.current + 1) {
+                                el.currentTime = furthestWatchedRef.current;
+                                setCurrentTime(furthestWatchedRef.current);
+                                notifyForwardSeekBlocked();
+                                return;
+                              }
+                              el.currentTime = requested;
+                              setCurrentTime(requested);
+                            }}
+                          />
+                          <span className="w-10 shrink-0 text-[11px] tabular-nums text-white/80">
+                            {formatPlaybackTime(duration)}
+                          </span>
+                        </div>
+                        <div className="flex items-center gap-1.5">
+                          <button
+                            type="button"
+                            aria-label={isPlaying ? 'Pause' : 'Play'}
+                            disabled={isLoadingUrl || playbackError}
+                            onClick={() => {
+                              const el = videoRef.current;
+                              if (!el) return;
+                              if (el.paused) void el.play();
+                              else el.pause();
+                            }}
+                            className="video-control-btn"
+                          >
+                            <Icon name={isPlaying ? 'pause' : 'play'} size={15} />
+                          </button>
+                          <button
+                            type="button"
+                            disabled={isLoadingUrl || playbackError}
+                            onClick={() => {
+                              if (videoRef.current) {
+                                videoRef.current.currentTime = Math.max(0, videoRef.current.currentTime - 10);
+                              }
+                            }}
+                            className="video-control-btn px-2.5 text-xs font-medium"
+                          >
+                            Back 10s
+                          </button>
+                          <button
+                            type="button"
+                            disabled={isLoadingUrl || playbackError}
+                            onClick={() => {
+                              if (videoRef.current) {
+                                videoRef.current.currentTime = 0;
+                                void videoRef.current.play();
+                              }
+                            }}
+                            className="video-control-btn px-2.5 text-xs font-medium"
+                          >
+                            Restart
+                          </button>
+                          <button
+                            type="button"
+                            onClick={toggleFullscreen}
+                            aria-label={isFullscreen ? 'Exit fullscreen' : 'Enter fullscreen'}
+                            className="video-control-btn ml-auto"
+                          >
+                            <Icon name={isFullscreen ? 'minimize' : 'expand'} size={15} />
+                          </button>
+                        </div>
+                      </div>
+                    </>
                   )}
                 </div>
 
@@ -641,84 +854,226 @@ export default function CourseContent() {
                 Select a lesson to play
               </div>
             )}
+
+            {/* Course Description */}
+            {enrollment.course.description && (
+              <div className="card-surface p-5 sm:p-6 space-y-2.5">
+                <h2 className="text-base font-bold text-slate-900 flex items-center gap-2">
+                  <Icon name="book" size={17} className="text-brand-600" />
+                  About this course
+                </h2>
+                <p className="text-sm text-slate-700 leading-relaxed whitespace-pre-line">
+                  {enrollment.course.description}
+                </p>
+              </div>
+            )}
+
+            {/* Course Q&A */}
+            <CourseQASection
+              courseId={enrollment.courseId}
+              activeVideo={selectedVideo}
+            />
           </div>
 
-          {/* Learning timeline: completed → current → not started */}
-          <div className="space-y-4">
-            {groupedVideos.map(([moduleName, moduleVideos]) => (
-              <div key={moduleName} className="panel p-4">
-                <h3 className="mb-3 flex items-center gap-2 px-1 text-sm font-semibold text-slate-900">
-                  <Icon name="layers" size={15} className="text-slate-400" />
-                  {moduleName}
-                </h3>
-                <ul className="relative">
-                  {moduleVideos.map((video, index) => {
-                    const isCurrent = selectedVideoId === video.id;
-                    const isCompleted = Boolean(video.watchProgress?.completed);
-                    const isStarted = Boolean(video.watchProgress);
-                    const isUnavailable = Boolean(
-                      video.uploadStatus && video.uploadStatus !== 'READY',
-                    );
+          {/* Learning timeline: single-expanded accordion */}
+          <div className="space-y-3">
+            {moduleGroups.map(({ moduleName, videos: moduleVideos, materials: moduleMaterials }) => {
+              const isExpanded = expandedModule === moduleName;
+              return (
+                <div key={moduleName} className="panel overflow-hidden transition-all">
+                  <button
+                    type="button"
+                    onClick={() => setExpandedModule(isExpanded ? null : moduleName)}
+                    className="flex w-full items-center justify-between p-4 text-left hover:bg-slate-50/75 transition-colors focus:outline-none"
+                  >
+                    <div className="min-w-0 flex-1 pr-3">
+                      <h3 className="flex items-center gap-2 text-sm font-semibold text-slate-900 truncate">
+                        <Icon name="layers" size={15} className="shrink-0 text-slate-400" />
+                        {moduleName}
+                      </h3>
+                      <p className="text-xs text-slate-500 mt-0.5">
+                        {moduleVideos.length} {moduleVideos.length === 1 ? 'lesson' : 'lessons'}
+                        {moduleMaterials.length > 0 && ` · ${moduleMaterials.length} ${moduleMaterials.length === 1 ? 'material' : 'materials'}`}
+                      </p>
+                    </div>
+                    <Icon
+                      name="chevron-down"
+                      size={16}
+                      className={`shrink-0 text-slate-400 transition-transform duration-200 ${
+                        isExpanded ? 'rotate-180 text-brand-600' : ''
+                      }`}
+                    />
+                  </button>
 
+                  {isExpanded && (
+                    <div className="border-t border-slate-100 p-4 pt-3">
+                      {moduleVideos.length > 0 && (
+                        <ul className="relative">
+                          {moduleVideos.map((video, index) => {
+                            const isCurrent = selectedVideoId === video.id;
+                            const isCompleted = Boolean(video.watchProgress?.completed);
+                            const isStarted = Boolean(video.watchProgress);
+                            const isUnavailable = Boolean(
+                              video.uploadStatus && video.uploadStatus !== 'READY',
+                            );
+
+                            return (
+                              <li key={video.id} className="relative">
+                                {index < moduleVideos.length - 1 && (
+                                  <span
+                                    className={`absolute left-[19px] top-9 h-[calc(100%-1.25rem)] w-0.5 ${
+                                      isCompleted ? 'bg-emerald-200' : 'bg-slate-100'
+                                    }`}
+                                  />
+                                )}
+                                <button
+                                  type="button"
+                                  onClick={() => {
+                                    if (isUnavailable) return;
+                                    setSelectedVideoId(video.id);
+                                    setTab('videos');
+                                  }}
+                                  disabled={isUnavailable}
+                                  aria-current={isCurrent ? 'true' : undefined}
+                                  className={`flex w-full items-center gap-3 rounded-soft px-2 py-2.5 text-left transition-colors ${
+                                    isUnavailable
+                                      ? 'cursor-not-allowed opacity-55'
+                                      : isCurrent ? 'bg-brand-50' : 'hover:bg-slate-50'
+                                  }`}
+                                >
+                                  <span
+                                    className={`relative z-10 flex h-6 w-6 shrink-0 items-center justify-center rounded-full text-[10px] font-bold ring-4 ring-white ${
+                                      isCompleted
+                                        ? 'bg-emerald-500 text-white'
+                                        : isCurrent
+                                          ? 'bg-violet-500 text-white'
+                                          : isStarted
+                                            ? 'border-2 border-brand-400 bg-white text-brand-600'
+                                            : 'border-2 border-slate-200 bg-white text-slate-300'
+                                    }`}
+                                  >
+                                    {isCompleted ? <Icon name="check" size={11} /> : index + 1}
+                                  </span>
+                                  <div className="min-w-0 flex-1">
+                                    <p
+                                      className={`truncate text-sm font-medium ${
+                                        isCurrent ? 'text-brand-700' : 'text-slate-800'
+                                      }`}
+                                    >
+                                      {video.title}
+                                    </p>
+                                    <p className="text-xs text-slate-400">
+                                      {isUnavailable ? 'Unavailable' : video.duration ?? '—'}
+                                    </p>
+                                  </div>
+                                  {isCurrent && (
+                                    <Icon name="play" size={13} className="shrink-0 text-violet-500" />
+                                  )}
+                                </button>
+                              </li>
+                            );
+                          })}
+                        </ul>
+                      )}
+
+                      {moduleMaterials.length > 0 && (
+                        <div className={`pt-3 ${moduleVideos.length > 0 ? 'mt-3 border-t border-slate-100' : ''}`}>
+                          <p className="mb-2 px-1 text-xs font-semibold uppercase tracking-wider text-slate-400">
+                            Module Materials
+                          </p>
+                          <ul className="space-y-1.5">
+                            {moduleMaterials.map((mat) => {
+                              const isUnavailable = Boolean(
+                                mat.uploadStatus && mat.uploadStatus !== 'READY',
+                              );
+                              return (
+                                <li
+                                  key={mat.id}
+                                  className="flex items-center justify-between gap-2 rounded-soft bg-slate-50/80 px-2.5 py-2 transition-colors hover:bg-slate-100/80"
+                                >
+                                  <div className="flex min-w-0 items-center gap-2.5">
+                                    <span className="flex h-7 w-7 shrink-0 items-center justify-center rounded bg-white text-brand-600 shadow-xs">
+                                      <Icon name={materialIcon(mat.type)} size={13} />
+                                    </span>
+                                    <div className="min-w-0">
+                                      <p className="truncate text-xs font-medium text-slate-800">{mat.title}</p>
+                                      <p className="text-[10px] text-slate-400">
+                                        {mat.type ?? 'File'}
+                                        {mat.fileSize ? ` · ${Math.round(mat.fileSize / 1024)} KB` : ''}
+                                      </p>
+                                    </div>
+                                  </div>
+                                  <button
+                                    type="button"
+                                    onClick={() => handleDownload(mat.id)}
+                                    disabled={download.isPending || isUnavailable}
+                                    className="btn-soft inline-flex items-center gap-1 px-2.5 py-1 text-xs font-medium"
+                                    title="Download material"
+                                  >
+                                    <Icon name="download" size={12} />
+                                    <span>{isUnavailable ? 'Unavailable' : 'Download'}</span>
+                                  </button>
+                                </li>
+                              );
+                            })}
+                          </ul>
+                        </div>
+                      )}
+                    </div>
+                  )}
+                </div>
+              );
+            })}
+
+            {generalMaterials.length > 0 && (
+              <div className="panel p-4">
+                <div className="mb-3 flex items-center justify-between px-1">
+                  <h3 className="flex items-center gap-2 text-sm font-semibold text-slate-900">
+                    <Icon name="book" size={15} className="text-slate-400" />
+                    Course Resources
+                  </h3>
+                  <span className="text-xs text-slate-400">
+                    {generalMaterials.length} {generalMaterials.length === 1 ? 'material' : 'materials'}
+                  </span>
+                </div>
+                <ul className="space-y-1.5">
+                  {generalMaterials.map((mat) => {
+                    const isUnavailable = Boolean(
+                      mat.uploadStatus && mat.uploadStatus !== 'READY',
+                    );
                     return (
-                      <li key={video.id} className="relative">
-                        {index < moduleVideos.length - 1 && (
-                          <span
-                            className={`absolute left-[19px] top-9 h-[calc(100%-1.25rem)] w-0.5 ${
-                              isCompleted ? 'bg-emerald-200' : 'bg-slate-100'
-                            }`}
-                          />
-                        )}
-                        <button
-                          type="button"
-                          onClick={() => {
-                            if (isUnavailable) return;
-                            setSelectedVideoId(video.id);
-                            setTab('videos');
-                          }}
-                          disabled={isUnavailable}
-                          aria-current={isCurrent ? 'true' : undefined}
-                          className={`flex w-full items-center gap-3 rounded-soft px-2 py-2.5 text-left transition-colors ${
-                            isUnavailable
-                              ? 'cursor-not-allowed opacity-55'
-                              : isCurrent ? 'bg-brand-50' : 'hover:bg-slate-50'
-                          }`}
-                        >
-                          <span
-                            className={`relative z-10 flex h-6 w-6 shrink-0 items-center justify-center rounded-full text-[10px] font-bold ring-4 ring-white ${
-                              isCompleted
-                                ? 'bg-emerald-500 text-white'
-                                : isCurrent
-                                  ? 'bg-violet-500 text-white'
-                                  : isStarted
-                                    ? 'border-2 border-brand-400 bg-white text-brand-600'
-                                    : 'border-2 border-slate-200 bg-white text-slate-300'
-                            }`}
-                          >
-                            {isCompleted ? <Icon name="check" size={11} /> : index + 1}
+                      <li
+                        key={mat.id}
+                        className="flex items-center justify-between gap-2 rounded-soft bg-slate-50/80 px-2.5 py-2 transition-colors hover:bg-slate-100/80"
+                      >
+                        <div className="flex min-w-0 items-center gap-2.5">
+                          <span className="flex h-7 w-7 shrink-0 items-center justify-center rounded bg-white text-brand-600 shadow-xs">
+                            <Icon name={materialIcon(mat.type)} size={13} />
                           </span>
-                          <div className="min-w-0 flex-1">
-                            <p
-                              className={`truncate text-sm font-medium ${
-                                isCurrent ? 'text-brand-700' : 'text-slate-800'
-                              }`}
-                            >
-                              {video.title}
-                            </p>
-                            <p className="text-xs text-slate-400">
-                              {isUnavailable ? 'Unavailable' : video.duration ?? '—'}
+                          <div className="min-w-0">
+                            <p className="truncate text-xs font-medium text-slate-800">{mat.title}</p>
+                            <p className="text-[10px] text-slate-400">
+                              {mat.type ?? 'File'}
+                              {mat.fileSize ? ` · ${Math.round(mat.fileSize / 1024)} KB` : ''}
                             </p>
                           </div>
-                          {isCurrent && (
-                            <Icon name="play" size={13} className="shrink-0 text-violet-500" />
-                          )}
+                        </div>
+                        <button
+                          type="button"
+                          onClick={() => handleDownload(mat.id)}
+                          disabled={download.isPending || isUnavailable}
+                          className="btn-soft inline-flex items-center gap-1 px-2.5 py-1 text-xs font-medium"
+                          title="Download resource"
+                        >
+                          <Icon name="download" size={12} />
+                          <span>{isUnavailable ? 'Unavailable' : 'Download'}</span>
                         </button>
                       </li>
                     );
                   })}
                 </ul>
               </div>
-            ))}
+            )}
           </div>
         </section>
       )}
@@ -843,6 +1198,7 @@ export default function CourseContent() {
                     <div className="min-w-0">
                       <p className="truncate font-medium text-slate-900">{material.title}</p>
                       <p className="text-xs uppercase tracking-wide text-slate-400">
+                        {material.moduleName ? `${material.moduleName} · ` : ''}
                         {material.type ?? 'File'}
                         {material.fileSize
                           ? ` · ${Math.round(material.fileSize / 1024)} KB`

@@ -8,7 +8,8 @@ export type NotificationTemplate =
   | 'session-reminder'
   | 'course-completed'
   | 'certificate'
-  | 'new-course';
+  | 'new-course'
+  | 'invitation';
 
 export type EmailTemplateName = NotificationTemplate;
 
@@ -28,6 +29,7 @@ export const EMAIL_TEMPLATE_FILE: Record<EmailTemplateName, string> = {
   'course-completed': 'course-completed.html',
   certificate: 'certificate.html',
   'new-course': 'new-course.html',
+  invitation: 'invitation.html',
 };
 
 export const WHATSAPP_TEMPLATES: Record<WhatsappTemplateName, string> = {
@@ -47,4 +49,6 @@ export const WHATSAPP_TEMPLATES: Record<WhatsappTemplateName, string> = {
     'Your certificate {certificateId} for {courseTitle} is ready. Verify it here: {verifyUrl}',
   'new-course':
     'New course alert: {courseTitle} is now live. Explore it here: {courseUrl}',
+  invitation:
+    'You are invited and enrolled in {courseTitle}. Log in at {portalUrl} to begin learning. {appName}',
 };

@@ -40,4 +40,10 @@ export class CreateMaterialDto {
   @IsOptional()
   @IsInt()
   order?: number;
+
+  @ApiPropertyOptional({ example: 'Module 1 – Claude Fundamentals' })
+  @IsOptional()
+  @IsString()
+  @MaxLength(200)
+  moduleName?: string;
 }

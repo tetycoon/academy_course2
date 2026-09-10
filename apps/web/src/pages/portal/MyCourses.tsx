@@ -154,20 +154,29 @@ export default function MyCourses() {
                     </p>
 
                     <div className="mt-auto pt-5">
-                      <div className="mb-1.5 flex items-center justify-between text-xs">
-                        <span className="text-slate-500">
-                          {enrollment.watchedVideos} of {enrollment.totalVideos} lessons watched
-                        </span>
-                        <span className="font-bold tabular-nums text-brand-600">
-                          {enrollment.progress}%
-                        </span>
-                      </div>
-                      <div className="h-2 w-full overflow-hidden rounded-full bg-slate-100">
-                        <div
-                          className="h-full rounded-full bg-gradient-brand transition-[width] duration-700 ease-emphasized"
-                          style={{ width: `${Math.max(2, enrollment.progress)}%` }}
-                        />
-                      </div>
+                      {(() => {
+                        const total = enrollment.totalVideos || 0;
+                        const watched = enrollment.watchedVideos || 0;
+                        const percent = total > 0 ? Math.min(100, Math.round((watched / total) * 100)) : (enrollment.progress || 0);
+                        return (
+                          <>
+                            <div className="mb-1.5 flex items-center justify-between text-xs">
+                              <span className="text-slate-500">
+                                {watched} of {total} lessons watched
+                              </span>
+                              <span className="font-bold tabular-nums text-brand-600">
+                                {percent}%
+                              </span>
+                            </div>
+                            <div className="h-2 w-full overflow-hidden rounded-full bg-slate-100">
+                              <div
+                                className="h-full rounded-full bg-gradient-brand transition-[width] duration-700 ease-emphasized"
+                                style={{ width: `${percent > 0 ? Math.max(2, percent) : 0}%` }}
+                              />
+                            </div>
+                          </>
+                        );
+                      })()}
                     </div>
                   </div>
                 </Link>

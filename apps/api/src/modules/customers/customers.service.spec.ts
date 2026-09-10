@@ -1,16 +1,42 @@
 import { Test, TestingModule } from '@nestjs/testing';
-import { NotFoundException } from '@nestjs/common';
+import { NotFoundException, BadRequestException } from '@nestjs/common';
 import { CustomersService } from './customers.service';
 import { PrismaService } from '../../prisma/prisma.service';
+import { NotificationsService } from '../notifications/notifications.service';
+import { AuditLogService } from '../audit-log/audit-log.service';
 
 const mockPrismaService = {
   customer: {
     findMany: jest.fn(),
     findUnique: jest.fn(),
     findFirst: jest.fn(),
+    create: jest.fn(),
     count: jest.fn(),
     update: jest.fn(),
   },
+  course: {
+    findFirst: jest.fn(),
+  },
+  enrollment: {
+    findUnique: jest.fn(),
+    create: jest.fn(),
+    update: jest.fn(),
+  },
+  courseAccessInvitation: {
+    create: jest.fn(),
+    findUnique: jest.fn(),
+    update: jest.fn(),
+  },
+};
+
+const mockNotificationsService = {
+  sendCourseInvitation: jest.fn(() => Promise.resolve()),
+  sendCustomerInvitation: jest.fn(() => Promise.resolve()),
+};
+
+const mockAuditLogService = {
+  record: jest.fn(() => Promise.resolve()),
+  log: jest.fn(() => Promise.resolve()),
 };
 
 const mockCustomer = {
@@ -32,6 +58,8 @@ describe('CustomersService', () => {
       providers: [
         CustomersService,
         { provide: PrismaService, useValue: mockPrismaService },
+        { provide: NotificationsService, useValue: mockNotificationsService },
+        { provide: AuditLogService, useValue: mockAuditLogService },
       ],
     }).compile();
 
@@ -208,4 +236,243 @@ describe('CustomersService', () => {
       expect(result.mobile).toBe('9000000000');
     });
   });
+
+  describe('inviteCustomer', () => {
+    const mockCourse = {
+      id: 'course-1',
+      title: 'Claude AI Masterclass',
+      slug: 'claude-ai-masterclass',
+      isFree: false,
+      plans: [{ id: 'plan-1', planName: 'Standard', price: 1999 }],
+    };
+
+    it('should invite customer with FREE access, create active enrollment, and mark invitation USED', async () => {
+      prisma.course.findFirst.mockResolvedValue(mockCourse);
+      prisma.customer.findUnique.mockResolvedValue(null);
+      prisma.customer.create.mockResolvedValue(mockCustomer);
+      prisma.courseAccessInvitation.create.mockResolvedValue({
+        id: 'inv-1',
+        token: 'test-token-free',
+        accessType: 'FREE',
+        price: 0,
+        status: 'USED',
+      });
+      prisma.enrollment.findUnique.mockResolvedValue(null);
+      prisma.enrollment.create.mockResolvedValue({
+        id: 'enr-1',
+        status: 'ACTIVE',
+      });
+
+      const result = await service.inviteCustomer({
+        name: 'Ravi Kumar',
+        email: 'ravi@example.com',
+        courseId: 'course-1',
+        accessType: 'FREE',
+      });
+
+      expect(result.isNewCustomer).toBe(true);
+      expect(result.enrollment?.status).toBe('ACTIVE');
+      expect(prisma.courseAccessInvitation.create).toHaveBeenCalledWith(
+        expect.objectContaining({
+          data: expect.objectContaining({
+            accessType: 'FREE',
+            price: 0,
+            status: 'USED',
+          }),
+        }),
+      );
+      expect(mockNotificationsService.sendCustomerInvitation).toHaveBeenCalledWith(
+        expect.objectContaining({
+          accessType: 'Free Access',
+          price: 0,
+        }),
+      );
+    });
+
+    it('should invite customer with ADMIN_ACCESS at ₹0 and create active enrollment', async () => {
+      prisma.course.findFirst.mockResolvedValue(mockCourse);
+      prisma.customer.findUnique.mockResolvedValue(mockCustomer);
+      prisma.courseAccessInvitation.create.mockResolvedValue({
+        id: 'inv-2',
+        token: 'test-token-admin-zero',
+        accessType: 'ADMIN_ACCESS',
+        price: 0,
+        status: 'USED',
+      });
+      prisma.enrollment.findUnique.mockResolvedValue(null);
+      prisma.enrollment.create.mockResolvedValue({
+        id: 'enr-2',
+        status: 'ACTIVE',
+      });
+
+      const result = await service.inviteCustomer({
+        name: 'John Doe',
+        email: 'john@example.com',
+        courseId: 'course-1',
+        accessType: 'ADMIN_ACCESS',
+        price: 0,
+      });
+
+      expect(result.enrollment?.status).toBe('ACTIVE');
+      expect(prisma.courseAccessInvitation.create).toHaveBeenCalledWith(
+        expect.objectContaining({
+          data: expect.objectContaining({
+            accessType: 'ADMIN_ACCESS',
+            price: 0,
+            status: 'USED',
+          }),
+        }),
+      );
+    });
+
+    it('should invite customer with ADMIN_ACCESS at custom price > 0, create PENDING invitation without active enrollment', async () => {
+      prisma.course.findFirst.mockResolvedValue(mockCourse);
+      prisma.customer.findUnique.mockResolvedValue(mockCustomer);
+      prisma.courseAccessInvitation.create.mockResolvedValue({
+        id: 'inv-3',
+        token: 'test-token-admin-paid',
+        accessType: 'ADMIN_ACCESS',
+        price: 499,
+        status: 'PENDING',
+      });
+
+      const result = await service.inviteCustomer({
+        name: 'John Doe',
+        email: 'john@example.com',
+        courseId: 'course-1',
+        accessType: 'ADMIN_ACCESS',
+        price: 499,
+      });
+
+      expect(result.enrollment).toBeNull();
+      expect(prisma.enrollment.create).not.toHaveBeenCalled();
+      expect(prisma.courseAccessInvitation.create).toHaveBeenCalledWith(
+        expect.objectContaining({
+          data: expect.objectContaining({
+            accessType: 'ADMIN_ACCESS',
+            price: 499,
+            status: 'PENDING',
+          }),
+        }),
+      );
+      expect(mockNotificationsService.sendCustomerInvitation).toHaveBeenCalledWith(
+        expect.objectContaining({
+          accessType: 'Admin Access (Special Offer: ₹499)',
+          price: 499,
+        }),
+      );
+    });
+
+    it('should reject ADMIN_ACCESS if custom price exceeds standard course price', async () => {
+      prisma.course.findFirst.mockResolvedValue(mockCourse);
+      prisma.customer.findUnique.mockResolvedValue(mockCustomer);
+
+      await expect(
+        service.inviteCustomer({
+          name: 'John Doe',
+          email: 'john@example.com',
+          courseId: 'course-1',
+          accessType: 'ADMIN_ACCESS',
+          price: 2500, // Course price is 1999
+        }),
+      ).rejects.toThrow(BadRequestException);
+    });
+
+    it('should reject ADMIN_ACCESS if price is negative', async () => {
+      prisma.course.findFirst.mockResolvedValue(mockCourse);
+      prisma.customer.findUnique.mockResolvedValue(mockCustomer);
+
+      await expect(
+        service.inviteCustomer({
+          name: 'John Doe',
+          email: 'john@example.com',
+          courseId: 'course-1',
+          accessType: 'ADMIN_ACCESS',
+          price: -100,
+        }),
+      ).rejects.toThrow(BadRequestException);
+    });
+
+    it('should invite customer with PAID_COURSE_INVITATION at normal course price without creating active enrollment', async () => {
+      prisma.course.findFirst.mockResolvedValue(mockCourse);
+      prisma.customer.findUnique.mockResolvedValue(mockCustomer);
+      prisma.courseAccessInvitation.create.mockResolvedValue({
+        id: 'inv-4',
+        token: 'test-token-paid-invite',
+        accessType: 'PAID_COURSE_INVITATION',
+        price: 1999,
+        status: 'PENDING',
+      });
+
+      const result = await service.inviteCustomer({
+        name: 'John Doe',
+        email: 'john@example.com',
+        courseId: 'course-1',
+        accessType: 'PAID_COURSE_INVITATION',
+      });
+
+      expect(result.enrollment).toBeNull();
+      expect(prisma.enrollment.create).not.toHaveBeenCalled();
+      expect(prisma.courseAccessInvitation.create).toHaveBeenCalledWith(
+        expect.objectContaining({
+          data: expect.objectContaining({
+            accessType: 'PAID_COURSE_INVITATION',
+            price: 1999,
+            status: 'PENDING',
+          }),
+        }),
+      );
+    });
+  });
+
+  describe('importCustomers', () => {
+    const mockCourse = {
+      id: 'course-1',
+      title: 'Claude AI Masterclass',
+      isFree: false,
+      plans: [{ id: 'plan-1', planName: 'Standard', price: 1999 }],
+    };
+
+    it('should import bulk customers with FREE access and create active enrollments', async () => {
+      prisma.course.findFirst.mockResolvedValue(mockCourse);
+      prisma.customer.findUnique.mockResolvedValue(null);
+      prisma.customer.create.mockResolvedValue(mockCustomer);
+      prisma.courseAccessInvitation.create.mockResolvedValue({ id: 'inv-b-1' });
+      prisma.enrollment.findUnique.mockResolvedValue(null);
+      prisma.enrollment.create.mockResolvedValue({ id: 'enr-b-1' });
+
+      const result = await service.importCustomers({
+        courseId: 'course-1',
+        accessType: 'FREE',
+        customers: [
+          { name: 'User 1', email: 'user1@example.com' },
+          { name: 'User 2', email: 'user2@example.com' },
+        ],
+      });
+
+      expect(result.total).toBe(2);
+      expect(result.createdCustomers).toBe(2);
+      expect(result.createdEnrollments).toBe(2);
+    });
+
+    it('should import bulk customers with PAID_COURSE_INVITATION without creating active enrollments', async () => {
+      prisma.course.findFirst.mockResolvedValue(mockCourse);
+      prisma.customer.findUnique.mockResolvedValue(null);
+      prisma.customer.create.mockResolvedValue(mockCustomer);
+      prisma.courseAccessInvitation.create.mockResolvedValue({ id: 'inv-b-2' });
+
+      const result = await service.importCustomers({
+        courseId: 'course-1',
+        accessType: 'PAID_COURSE_INVITATION',
+        customers: [
+          { name: 'User 1', email: 'user1@example.com' },
+        ],
+      });
+
+      expect(result.total).toBe(1);
+      expect(result.createdEnrollments).toBe(0); // No active enrollment for paid invitation
+      expect(prisma.enrollment.create).not.toHaveBeenCalled();
+    });
+  });
 });
+

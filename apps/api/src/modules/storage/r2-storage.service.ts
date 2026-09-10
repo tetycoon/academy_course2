@@ -51,9 +51,9 @@ export class R2StorageService {
     const client = this.ready();
     return getSignedUrl(client, new PutObjectCommand({ Bucket: this.bucket, Key: key, ContentType: contentType, ContentLength: contentLength }), { expiresIn: 300 });
   }
-  async signedDownload(key: string) {
+  async signedDownload(key: string, expiresIn = 3600) {
     const client = this.ready();
-    return getSignedUrl(client, new GetObjectCommand({ Bucket: this.bucket, Key: key }), { expiresIn: 300 });
+    return getSignedUrl(client, new GetObjectCommand({ Bucket: this.bucket, Key: key }), { expiresIn });
   }
   async head(key: string) {
     const client = this.ready();

@@ -20,6 +20,7 @@ export const EMAIL_SUBJECTS: Record<NotificationTemplate, string> = {
   'course-completed': 'Congratulations on completing {{courseTitle}}!',
   certificate: 'Your certificate for {{courseTitle}} is ready',
   'new-course': 'New course: {{courseTitle}}',
+  invitation: "You're invited to join {{courseTitle}} on Tech Tycoon Academy!",
 };
 
 @Injectable()

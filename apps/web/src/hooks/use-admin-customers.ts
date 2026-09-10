@@ -1,13 +1,17 @@
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
-import { httpGet, httpPatch, httpDelete } from '@/lib/axios';
+import { httpGet, httpPost, httpPatch, httpDelete } from '@/lib/axios';
 import type {
   CustomerListItem,
   CustomerDetail,
   Paginated,
   UpdateCustomerInput,
+  CreateInviteCustomerInput,
+  ImportCustomersInput,
+  ImportCustomersResult,
 } from '@/types';
 
 const CUSTOMERS_ADMIN_KEY = ['admin', 'customers'];
+const ENROLLMENTS_ADMIN_KEY = ['admin', 'enrollments'];
 
 export interface CustomerListParams {
   page?: number;
@@ -36,6 +40,7 @@ export function useAdminCustomerMutations() {
   const queryClient = useQueryClient();
   const invalidate = () => {
     queryClient.invalidateQueries({ queryKey: CUSTOMERS_ADMIN_KEY });
+    queryClient.invalidateQueries({ queryKey: ENROLLMENTS_ADMIN_KEY });
   };
 
   const updateCustomer = useMutation({
@@ -49,5 +54,20 @@ export function useAdminCustomerMutations() {
     onSuccess: invalidate,
   });
 
-  return { updateCustomer, deleteCustomer };
+  const inviteCustomer = useMutation({
+    mutationFn: (input: CreateInviteCustomerInput) =>
+      httpPost<{ customer: CustomerListItem; enrollment: unknown; isNewCustomer: boolean; isNewEnrollment: boolean; invitationSent: boolean }>(
+        '/customers/invite',
+        input,
+      ),
+    onSuccess: invalidate,
+  });
+
+  const importCustomers = useMutation({
+    mutationFn: (input: ImportCustomersInput) =>
+      httpPost<ImportCustomersResult>('/customers/import', input),
+    onSuccess: invalidate,
+  });
+
+  return { updateCustomer, deleteCustomer, inviteCustomer, importCustomers };
 }

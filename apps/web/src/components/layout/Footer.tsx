@@ -11,8 +11,8 @@ const QUICK_LINKS = [
 const TOPICS = ['Web Development', 'Data Science', 'Mobile Development', 'Cloud & DevOps'];
 
 const CONTACT = [
-  { icon: 'support' as const, text: 'support@antonycourses.com' },
-  { icon: 'users' as const, text: '+91 98765 43210' },
+  { icon: 'support' as const, text: 'support@techtycoon.in' },
+  { icon: 'users' as const, text: '+91 6379209689' },
   { icon: 'calendar' as const, text: 'Mon – Sat, 9 AM – 7 PM' },
 ];
 

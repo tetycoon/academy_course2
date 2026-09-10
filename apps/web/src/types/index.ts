@@ -89,6 +89,7 @@ export interface RecordedVideo {
 
 export interface Material {
   id: string;
+  moduleName?: string | null;
   title: string;
   type: string | null;
   fileSize: number | null;
@@ -254,6 +255,82 @@ export interface UpdateCustomerInput {
   state?: string;
 }
 
+export type CourseAccessType = 'ADMIN_ACCESS' | 'FREE' | 'PAID_COURSE_INVITATION';
+
+export interface CourseAccessInvitationDetail {
+  id: string;
+  token: string;
+  email: string;
+  customerName: string;
+  phone?: string | null;
+  location?: string | null;
+  accessType: CourseAccessType;
+  price: number;
+  status: 'PENDING' | 'USED' | 'EXPIRED' | 'CANCELLED';
+  isExpired: boolean;
+  expiresAt?: string | null;
+  usedAt?: string | null;
+  course: {
+    id: string;
+    title: string;
+    slug: string;
+    description: string | null;
+    banner: string | null;
+    isFree: boolean;
+  };
+}
+
+export interface AcceptInvitationResult {
+  success: boolean;
+  requiresPayment: boolean;
+  enrollmentId?: string;
+  courseId?: string;
+  redirectUrl?: string;
+  orderId?: string;
+  amount?: number;
+  currency?: string;
+  keyId?: string;
+  customerEmail?: string;
+  customerName?: string;
+}
+
+export interface CreateInviteCustomerInput {
+  name: string;
+  email: string;
+  phone?: string;
+  location?: string;
+  courseId: string;
+  accessType: CourseAccessType | 'PAID';
+  price?: number;
+  sendInvitation?: boolean;
+}
+
+export interface ImportCustomerRow {
+  name: string;
+  email: string;
+  phone?: string;
+  location?: string;
+  price?: number;
+}
+
+export interface ImportCustomersInput {
+  courseId: string;
+  accessType: CourseAccessType | 'PAID';
+  price?: number;
+  sendInvitation?: boolean;
+  customers: ImportCustomerRow[];
+}
+
+export interface ImportCustomersResult {
+  total: number;
+  createdCustomers: number;
+  existingCustomers: number;
+  createdEnrollments: number;
+  skippedEnrollments: number;
+  invitationsSent: number;
+  errors: Array<{ email: string; error: string }>;
+}
+
 export type EnrollmentStatusType = 'ACTIVE' | 'COMPLETED' | 'CANCELLED';
 export type SessionStatusType = 'SCHEDULED' | 'LIVE' | 'COMPLETED' | 'CANCELLED';
 export type CertificateStatusType = 'GENERATED' | 'SENT' | 'REVOKED';
@@ -375,6 +452,7 @@ export type UpdateVideoInput = Partial<Omit<CreateVideoInput, 'courseId'>>;
 export interface AdminMaterial {
   id: string;
   courseId: string;
+  moduleName?: string | null;
   title: string;
   /** Present only for legacy media; private R2 locations are never returned. */
   fileUrl?: string;
@@ -388,6 +466,7 @@ export interface AdminMaterial {
 
 export interface CreateMaterialInput {
   courseId: string;
+  moduleName?: string;
   title: string;
   fileUrl: string;
   type?: MaterialTypeType;
@@ -668,6 +747,7 @@ export interface PortalEnrollment {
     id: string;
     title: string;
     slug: string;
+    description?: string | null;
     banner: string | null;
     duration: string | null;
     _count?: { videos: number };
@@ -695,6 +775,7 @@ export interface PortalEnrollment {
 export interface PortalMaterial {
   id: string;
   courseId: string;
+  moduleName?: string | null;
   title: string;
   fileUrl?: string;
   type: MaterialTypeType | null;
@@ -859,4 +940,50 @@ export interface CreateBundleInput {
 }
 
 export type UpdateBundleInput = Partial<CreateBundleInput>;
+
+// ---- Course Q&A types ----
+
+export type QuestionStatusType = 'OPEN' | 'ANSWERED' | 'CLOSED';
+
+export interface CourseAnswer {
+  id: string;
+  questionId: string;
+  customerId: string | null;
+  adminId: string | null;
+  body: string;
+  isBestAnswer: boolean;
+  createdAt: string;
+  updatedAt: string;
+  customer?: { id: string; name: string; email: string } | null;
+  admin?: { id: string; name: string; email: string; role: string } | null;
+}
+
+export interface CourseQuestion {
+  id: string;
+  courseId: string;
+  customerId: string;
+  videoId: string | null;
+  title: string;
+  body: string;
+  status: QuestionStatusType;
+  isFeatured: boolean;
+  createdAt: string;
+  updatedAt: string;
+  customer: { id: string; name: string; email: string };
+  video?: { id: string; title: string; moduleName?: string | null } | null;
+  course?: { id: string; title: string; slug: string } | null;
+  answers: CourseAnswer[];
+  _count?: { answers: number };
+}
+
+export interface CreateQuestionInput {
+  title: string;
+  body: string;
+  videoId?: string;
+}
+
+export interface CreateAnswerInput {
+  body: string;
+}
+
 

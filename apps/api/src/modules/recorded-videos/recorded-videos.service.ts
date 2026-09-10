@@ -144,7 +144,9 @@ export class RecordedVideosService {
       where: { customerId_videoId: { customerId, videoId } },
     });
     const previousPosition = existing?.secondsWatched ?? 0;
-    const maximumAdvance = previousPosition + 20;
+    // Allow up to 90 seconds forward progress between saves to tolerate background tab throttling
+    // or delayed network retries while still preventing large skips/scraping.
+    const maximumAdvance = previousPosition + 90;
 
     if (dto.secondsWatched > maximumAdvance) {
       throw new BadRequestException(
@@ -154,11 +156,12 @@ export class RecordedVideosService {
 
     const isAtVideoEnd =
       dto.durationSeconds !== undefined &&
-      dto.secondsWatched >= Math.floor(dto.durationSeconds) - 2;
+      (dto.secondsWatched >= Math.floor(dto.durationSeconds * 0.90) ||
+        dto.secondsWatched >= Math.floor(dto.durationSeconds) - 2);
 
     if (dto.completed && !isAtVideoEnd) {
       throw new BadRequestException(
-        'A video can only be completed after it reaches the end.',
+        'A video can only be completed after watching at least 90% of its duration.',
       );
     }
 
@@ -209,7 +212,7 @@ export class RecordedVideosService {
   private async tryAutoCompleteCourse(customerId: string, courseId: string) {
     const enrollment = await this.prismaService.enrollment.findFirst({
       where: { customerId, courseId, status: EnrollmentStatus.ACTIVE },
-      select: { id: true },
+      select: { id: true, progress: true },
     });
     if (!enrollment) return;
 
@@ -226,6 +229,15 @@ export class RecordedVideosService {
         completed: true,
       },
     });
+
+    const progressPercentage = Math.min(100, Math.round((completedCount / videos.length) * 100));
+    if (enrollment.progress !== progressPercentage) {
+      await this.prismaService.enrollment.update({
+        where: { id: enrollment.id },
+        data: { progress: progressPercentage },
+      });
+    }
+
     if (completedCount < videos.length) return;
 
     await this.enrollmentsService.complete(enrollment.id);
@@ -425,8 +437,8 @@ export class RecordedVideosService {
     const video = await this.prismaService.recordedVideo.findUnique({ where: { id } });
     if (!video || video.uploadStatus !== 'READY') throw new NotFoundException('Recorded video not found');
     await this.enrollmentAccessService.assertEnrolled(customerId, video.courseId);
-    if (video.r2ObjectKey) return { url: await this.r2StorageService.signedDownload(video.r2ObjectKey), expiresIn: 300 };
-    return { url: this.mediaUrl(video, customerId), expiresIn: 300 };
+    if (video.r2ObjectKey) return { url: await this.r2StorageService.signedDownload(video.r2ObjectKey, 3600), expiresIn: 3600 };
+    return { url: this.mediaUrl(video, customerId), expiresIn: 3600 };
   }
 
   async initiateR2Upload(dto: InitiateR2UploadDto) {

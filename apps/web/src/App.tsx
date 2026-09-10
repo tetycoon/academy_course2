@@ -21,6 +21,7 @@ const PaymentCancelled = lazy(() => import('@/pages/payment/PaymentCancelled'));
 const CertificateVerify = lazy(() => import('@/pages/CertificateVerify'));
 const Login = lazy(() => import('@/pages/Login'));
 const PortalLogin = lazy(() => import('@/pages/PortalLogin'));
+const CourseInvitation = lazy(() => import('@/pages/CourseInvitation'));
 const PortalDashboard = lazy(() => import('@/pages/portal/PortalDashboard'));
 const MyCourses = lazy(() => import('@/pages/portal/MyCourses'));
 const CourseContent = lazy(() => import('@/pages/portal/CourseContent'));
@@ -31,12 +32,14 @@ const PortalProfile = lazy(() => import('@/pages/portal/PortalProfile'));
 const PortalPayments = lazy(() => import('@/pages/portal/PortalPayments'));
 const Dashboard = lazy(() => import('@/pages/Dashboard'));
 const AdminCourses = lazy(() => import('@/pages/AdminCourses'));
+const AdminCategories = lazy(() => import('@/pages/AdminCategories'));
 const AdminTrainers = lazy(() => import('@/pages/AdminTrainers'));
 const AdminCustomers = lazy(() => import('@/pages/AdminCustomers'));
 const AdminEnrollments = lazy(() => import('@/pages/AdminEnrollments'));
 const AdminBatches = lazy(() => import('@/pages/AdminBatches'));
 const AdminSessions = lazy(() => import('@/pages/AdminSessions'));
 const AdminMaterials = lazy(() => import('@/pages/AdminMaterials'));
+const AdminQA = lazy(() => import('@/pages/AdminQA'));
 const AdminCertificates = lazy(() => import('@/pages/AdminCertificates'));
 const AdminPayments = lazy(() => import('@/pages/AdminPayments'));
 const AdminNotifications = lazy(() => import('@/pages/AdminNotifications'));
@@ -75,6 +78,7 @@ const PORTAL_ROUTES = () => [
 const ADMIN_ROUTES = () => [
   import('@/pages/Dashboard'),
   import('@/pages/AdminCourses'),
+  import('@/pages/AdminCategories'),
   import('@/pages/AdminTrainers'),
   import('@/pages/AdminCustomers'),
   import('@/pages/AdminEnrollments'),
@@ -154,6 +158,7 @@ function App() {
         <Route path="certificates/verify/:certId" element={<CertificateVerify />} />
         <Route path="admin-panel" element={<Login />} />
         <Route path="portal/login" element={<PortalLogin />} />
+        <Route path="invite/:token" element={<CourseInvitation />} />
       </Route>
 
       {/* Portal + admin ship their own top nav (PortalLayout / DashboardLayout),
@@ -198,12 +203,14 @@ function App() {
       >
         <Route index element={<Dashboard />} />
         <Route path="courses" element={<AdminCourses />} />
+        <Route path="categories" element={<AdminCategories />} />
         <Route path="trainers" element={<AdminTrainers />} />
         <Route path="customers" element={<AdminCustomers />} />
         <Route path="enrollments" element={<AdminEnrollments />} />
         <Route path="batches" element={<AdminBatches />} />
         <Route path="sessions" element={<AdminSessions />} />
         <Route path="content" element={<AdminMaterials />} />
+        <Route path="qa" element={<AdminQA />} />
         <Route path="certificates" element={<AdminCertificates />} />
         <Route path="payments" element={<AdminPayments />} />
         <Route path="notifications" element={<AdminNotifications />} />

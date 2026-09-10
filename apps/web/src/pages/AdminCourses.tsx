@@ -10,6 +10,7 @@ import {
   useAdminCourses,
   useAdminCourseMutations,
 } from '@/hooks/use-admin-courses';
+import { getApiError } from '@/lib/api-error';
 import type { AdminCourseListItem, CourseStatus } from '@/types';
 
 const PAGE_SIZE = 10;
@@ -62,7 +63,7 @@ export default function AdminCourses() {
   const handlePublish = (course: AdminCourseListItem) => {
     mutations.publishCourse.mutate(course.id, {
       onSuccess: () => toast.success(`Published "${course.title}"`),
-      onError: () => toast.error('Failed to publish course'),
+      onError: (err) => toast.error(getApiError(err) || 'Failed to publish course'),
     });
   };
 
@@ -78,7 +79,7 @@ export default function AdminCourses() {
           toast.success(`Deleted "${course.title}"`);
           setConfirmTarget(null);
         },
-        onError: () => toast.error('Failed to delete course'),
+        onError: (err) => toast.error(getApiError(err) || 'Failed to delete course'),
       });
     } else {
       mutations.archiveCourse.mutate(course.id, {
@@ -86,7 +87,7 @@ export default function AdminCourses() {
           toast.success(`Archived "${course.title}"`);
           setConfirmTarget(null);
         },
-        onError: () => toast.error('Failed to archive course'),
+        onError: (err) => toast.error(getApiError(err) || 'Failed to archive course'),
       });
     }
   };
@@ -193,7 +194,17 @@ export default function AdminCourses() {
               {courses.isError && (
                 <tr>
                   <td colSpan={6} className="px-5 py-10 text-center text-slate-500">
-                    Failed to load courses.
+                    <p className="font-medium text-red-600">Failed to load courses.</p>
+                    <p className="mt-1 text-xs text-slate-500">
+                      {courses.error ? getApiError(courses.error) || 'An unexpected error occurred.' : ''}
+                    </p>
+                    <button
+                      type="button"
+                      onClick={() => courses.refetch()}
+                      className="mt-3 inline-flex items-center rounded-md bg-white px-3 py-1.5 text-xs font-semibold text-slate-900 shadow-sm ring-1 ring-inset ring-slate-300 hover:bg-slate-50"
+                    >
+                      Retry
+                    </button>
                   </td>
                 </tr>
               )}
@@ -308,11 +319,16 @@ export default function AdminCourses() {
         </div>
       )}
 
-      <CourseFormModal
-        open={formOpen}
-        onClose={() => setFormOpen(false)}
-        course={editing}
-      />
+      {formOpen && (
+        <CourseFormModal
+          open={formOpen}
+          onClose={() => {
+            setFormOpen(false);
+            setEditing(null);
+          }}
+          course={editing}
+        />
+      )}
 
       <ConfirmDialog
         open={confirmTarget !== null}
