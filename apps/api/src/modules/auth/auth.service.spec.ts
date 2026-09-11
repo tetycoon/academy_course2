@@ -203,7 +203,7 @@ describe('AuthService', () => {
 
         await expect(
           service.sendOtp({ email: 'student@example.com', purpose: OtpPurpose.ADMIN_LOGIN }),
-        ).rejects.toThrow('No account found with this email address.');
+        ).rejects.toThrow('This Email Not Authorize for admin-panel');
 
         expect(notifications.sendOtpEmail).not.toHaveBeenCalled();
       });

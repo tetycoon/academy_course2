@@ -536,8 +536,15 @@ export interface CertificateListItem {
   certificateUrl: string | null;
   status: CertificateStatusType;
   issuedAt: string;
+  studentName?: string;
   customer: CustomerRef;
   course: CourseRef;
+}
+
+export interface CorrectCertificateNameInput {
+  id: string;
+  studentName: string;
+  reason?: string;
 }
 
 export interface GenerateCertificateInput {

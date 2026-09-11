@@ -3,6 +3,7 @@ import { httpGet, httpPost, httpPatch } from '@/lib/axios';
 import type {
   CertificateListItem,
   CertificateStatusType,
+  CorrectCertificateNameInput,
   GenerateCertificateInput,
   Paginated,
 } from '@/types';
@@ -47,5 +48,11 @@ export function useAdminCertificateMutations() {
     onSuccess: invalidate,
   });
 
-  return { generateCertificate, sendCertificate, revokeCertificate };
+  const correctStudentName = useMutation({
+    mutationFn: ({ id, studentName, reason }: CorrectCertificateNameInput) =>
+      httpPatch(`/certificates/${id}/correct-name`, { studentName, reason }),
+    onSuccess: invalidate,
+  });
+
+  return { generateCertificate, sendCertificate, revokeCertificate, correctStudentName };
 }

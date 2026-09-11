@@ -9,6 +9,11 @@ import { AuditLogService } from '../audit-log/audit-log.service';
 import { AuthAbuseService } from '../security/auth-abuse.service';
 import { ContactDetailsService } from '../../common/services/contact-details.service';
 
+jest.mock('bcrypt', () => ({
+  hash: jest.fn().mockResolvedValue('hash'),
+  compare: jest.fn().mockResolvedValue(true),
+}));
+
 /**
  * Only an authorised address may reach the admin panel, checked on the server.
  *
@@ -65,7 +70,7 @@ describe('Admin panel access', () => {
 
       await expect(
         service.sendOtp({ email: OTHER, purpose: OtpPurpose.ADMIN_LOGIN }),
-      ).rejects.toThrow('No account found with this email address.');
+      ).rejects.toThrow('This Email Not Authorize for admin-panel');
     });
 
     it('still sends a code to the authorised address', async () => {
@@ -140,6 +145,6 @@ describe('Admin panel access', () => {
 
     await expect(
       service.adminLoginWithOtp({ email: OTHER, otp: '123456' }),
-    ).rejects.toThrow(/not authorised for the admin panel|Invalid OTP/);
+    ).rejects.toThrow('This Email Not Authorize for admin-panel');
   });
 });

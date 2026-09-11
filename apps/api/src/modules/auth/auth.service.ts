@@ -313,7 +313,7 @@ export class AuthService {
       // access is actually granted.
       if (!admin || !this.isAdminEmailAllowed(email)) {
         throw new UnauthorizedException(
-          'This email is not authorised for the admin panel',
+          'This Email Not Authorize for admin-panel',
         );
       }
 
@@ -659,6 +659,10 @@ export class AuthService {
       userAgent: context.userAgent,
       reason: 'OTP requested for an address with no eligible account',
     });
+
+    if (purpose === OtpPurpose.ADMIN_LOGIN) {
+      throw new UnauthorizedException('This Email Not Authorize for admin-panel');
+    }
 
     throw new NotFoundException('No account found with this email address.');
   }
