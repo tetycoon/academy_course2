@@ -10,9 +10,33 @@ import type {
   InvoiceData,
   MyPaymentListItem,
   OtpVerifyResult,
+  PriceQuote,
   VerifyPaymentInput,
   VerifyPaymentResult,
 } from '@/types';
+
+/**
+ * The price breakdown to display before payment.
+ *
+ * The figures always come from the server — the page never adds a fee itself,
+ * so what a customer is shown is exactly what the backend will charge, and
+ * tampering with the response changes the display only, not the order.
+ */
+export function useOrderQuote(input: {
+  courseId?: string;
+  planId?: string;
+  bundleId?: string;
+  email?: string;
+  country?: string;
+}) {
+  const hasTarget = Boolean(input.bundleId || (input.courseId && input.planId));
+
+  return useQuery({
+    queryKey: ['payments', 'quote', input],
+    queryFn: () => httpPost<PriceQuote>('/payments/quote', input),
+    enabled: hasTarget,
+  });
+}
 
 export function useCreateOrder() {
   return useMutation({

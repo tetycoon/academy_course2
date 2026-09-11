@@ -45,6 +45,7 @@ const AdminPayments = lazy(() => import('@/pages/AdminPayments'));
 const AdminNotifications = lazy(() => import('@/pages/AdminNotifications'));
 const AdminAuditLogs = lazy(() => import('@/pages/AdminAuditLogs'));
 const AdminSecurity = lazy(() => import('@/pages/AdminSecurity'));
+const AdminDeviceRequests = lazy(() => import('@/pages/AdminDeviceRequests'));
 const NotFound = lazy(() => import('@/pages/NotFound'));
 
 /** Routes any visitor is likely to reach next. */
@@ -90,6 +91,7 @@ const ADMIN_ROUTES = () => [
   import('@/pages/AdminNotifications'),
   import('@/pages/AdminAuditLogs'),
   import('@/pages/AdminSecurity'),
+  import('@/pages/AdminDeviceRequests'),
 ];
 
 type IdleWindow = Window & {
@@ -216,6 +218,7 @@ function App() {
         <Route path="notifications" element={<AdminNotifications />} />
         <Route path="audit-logs" element={<AdminAuditLogs />} />
         <Route path="security" element={<AdminSecurity />} />
+        <Route path="device-requests" element={<AdminDeviceRequests />} />
       </Route>
 
       <Route element={<RootLayout />}>

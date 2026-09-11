@@ -15,6 +15,7 @@ import {
   Prisma,
 } from '@prisma/client';
 import { PrismaService } from '../../prisma/prisma.service';
+import { PricingService } from './pricing.service';
 import { RazorpayService, TEST_KEY_SECRET } from './razorpay.service';
 import { NotificationsService } from '../notifications/notifications.service';
 import { CreateOrderDto } from './dto/create-order.dto';
@@ -41,66 +42,40 @@ export class PaymentsService {
     private razorpayService: RazorpayService,
     private configService: ConfigService,
     private notificationsService: NotificationsService,
+    private pricingService: PricingService,
   ) {}
 
   async createOrder(dto: CreateOrderDto) {
     let courseId: string | null = null;
     let planId: string | null = null;
     let bundleId: string | null = null;
-    let amount: Prisma.Decimal;
+
+    // Which country's pricing applies is decided from the registered customer
+    // record where one exists, never from anything the page can set.
+    const country = await this.pricingService.resolveCountry(
+      dto.customerData?.email,
+      dto.customerData?.country,
+    );
+
+    // The total is always recomputed here. Whatever the browser believes the
+    // price to be is irrelevant — Razorpay is only ever asked for this figure.
+    const quote = dto.bundleId
+      ? await this.pricingService.quoteBundle(dto.bundleId, country)
+      : await this.pricingService.quoteCoursePlan(
+          dto.courseId as string,
+          dto.planId as string,
+          country,
+        );
 
     if (dto.bundleId) {
-      const bundle = await this.prismaService.courseBundle.findFirst({
-        where: {
-          id: dto.bundleId,
-          status: CourseStatus.PUBLISHED,
-          deletedAt: null,
-        },
-      });
-
-      if (!bundle) {
-        throw new NotFoundException('Bundle not found or not published');
-      }
-
-      const validItemCount = await this.prismaService.courseBundleItem.count({
-        where: {
-          bundleId: bundle.id,
-          course: { deletedAt: null, status: CourseStatus.PUBLISHED },
-        },
-      });
-      if (!validItemCount) {
-        throw new BadRequestException('This bundle is currently unavailable');
-      }
-
-      bundleId = bundle.id;
-      amount = bundle.offerPrice;
+      bundleId = dto.bundleId;
     } else {
-      const course = await this.prismaService.course.findFirst({
-        where: {
-          id: dto.courseId,
-          status: CourseStatus.PUBLISHED,
-          deletedAt: null,
-        },
-      });
-
-      if (!course) {
-        throw new NotFoundException('Course not found or not published');
-      }
-
-      const plan = await this.prismaService.coursePlan.findUnique({
-        where: { id: dto.planId },
-      });
-
-      if (!plan || plan.courseId !== dto.courseId) {
-        throw new BadRequestException('Plan not found for this course');
-      }
-
       courseId = dto.courseId ?? null;
       planId = dto.planId ?? null;
-      amount = plan.price;
     }
 
-    const amountInPaise = Math.round(Number(amount) * 100);
+    const amount = new Prisma.Decimal(quote.total);
+    const amountInPaise = Math.round(quote.total * 100);
 
     let razorpayOrder: { id: string };
     try {

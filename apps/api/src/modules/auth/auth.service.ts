@@ -18,6 +18,7 @@ import { PrismaService } from '../../prisma/prisma.service';
 import { NotificationsService } from '../notifications/notifications.service';
 import { AuditLogService } from '../audit-log/audit-log.service';
 import { AuthAbuseService } from '../security/auth-abuse.service';
+import { ContactDetailsService } from '../../common/services/contact-details.service';
 import { OtpPurpose, SendOtpDto, VerifyOtpDto } from './dto/otp.dto';
 import { CompleteRegistrationDto } from './dto/complete-registration.dto';
 import { JwtPayload } from './strategies/jwt.strategy';
@@ -50,6 +51,7 @@ export class AuthService {
     private notificationsService: NotificationsService,
     private auditLogService: AuditLogService,
     private authAbuseService: AuthAbuseService,
+    private contactDetailsService: ContactDetailsService,
   ) {}
 
   async sendOtp(dto: SendOtpDto, context: RequestContext = {}) {
@@ -205,7 +207,9 @@ export class AuthService {
     await this.authAbuseService.assertAllowed(this.ip(context), email);
 
     try {
-      const mobile = dto.mobile.replace(/[\s-]/g, '');
+      // Validated against the rules of the selected country, not a single
+      // hard-coded Indian pattern, and stored in a canonical shape.
+      const contact = this.contactDetailsService.normalise(dto.mobile, dto.country);
       const session = await this.findValidSession(email);
       await this.markAttemptOrLock(session, dto.otp);
 
@@ -222,8 +226,27 @@ export class AuthService {
       const customer = await this.prismaService.$transaction(async (tx) => {
         const current = await tx.customer.findUnique({ where: { email } });
         const saved = current
-          ? await tx.customer.update({ where: { id: current.id }, data: { name: dto.name.trim(), mobile, lastLoginAt: new Date(), deletedAt: null } })
-          : await tx.customer.create({ data: { name: dto.name.trim(), email, mobile, lastLoginAt: new Date() } });
+          ? await tx.customer.update({
+              where: { id: current.id },
+              data: {
+                name: dto.name.trim(),
+                mobile: contact.nationalNumber,
+                countryCode: contact.countryCode,
+                country: contact.country,
+                lastLoginAt: new Date(),
+                deletedAt: null,
+              },
+            })
+          : await tx.customer.create({
+              data: {
+                name: dto.name.trim(),
+                email,
+                mobile: contact.nationalNumber,
+                countryCode: contact.countryCode,
+                country: contact.country,
+                lastLoginAt: new Date(),
+              },
+            });
         await tx.customerRegistrationInterest.upsert({
           where: { customerId: saved.id },
           create: { customerId: saved.id, productType: dto.productType, selectedCourseId: dto.productType === ProductInterestType.COURSE ? dto.selectedCourseId : null, selectedBundleId: dto.productType === ProductInterestType.BUNDLE ? dto.selectedBundleId : null },
@@ -285,8 +308,13 @@ export class AuthService {
         where: { email },
       });
 
-      if (!admin) {
-        throw new UnauthorizedException('This email is not registered as an admin');
+      // Checked again at sign-in, not only when the code was requested: the
+      // allowlist could have changed in between, and this is the point where
+      // access is actually granted.
+      if (!admin || !this.isAdminEmailAllowed(email)) {
+        throw new UnauthorizedException(
+          'This email is not authorised for the admin panel',
+        );
       }
 
       const tokens = await this.generateTokens(
@@ -557,6 +585,32 @@ export class AuthService {
   }
 
   /**
+   * Whether an address is permitted to reach the admin panel.
+   *
+   * The `Admin` table stays the source of truth for *who* an admin is, so
+   * adding or removing one never needs a deployment. `ADMIN_ALLOWLIST` is an
+   * optional second gate on top: when set, only the addresses it names may sign
+   * in as admin, regardless of what rows exist. That guards against a stale or
+   * mistakenly re-added admin row granting access.
+   *
+   * Unset means "trust the table", which is the behaviour that existed before
+   * and keeps a misconfigured deployment from locking every admin out.
+   */
+  private isAdminEmailAllowed(email: string): boolean {
+    const configured = this.configService.get<string>('ADMIN_ALLOWLIST');
+
+    if (!configured?.trim()) {
+      return true;
+    }
+
+    return configured
+      .split(',')
+      .map((entry) => entry.trim().toLowerCase())
+      .filter(Boolean)
+      .includes(email.toLowerCase());
+  }
+
+  /**
    * Rejects a sign-in OTP request for an address that has no account able to
    * use it. Registration and checkout deliberately skip this — onboarding a
    * brand-new address is the entire point of those flows.
@@ -572,7 +626,8 @@ export class AuthService {
 
     const exists =
       purpose === OtpPurpose.ADMIN_LOGIN
-        ? Boolean(await this.prismaService.admin.findUnique({ where: { email }, select: { id: true } }))
+        ? this.isAdminEmailAllowed(email) &&
+          Boolean(await this.prismaService.admin.findUnique({ where: { email }, select: { id: true } }))
         : Boolean(
             // A soft-deleted customer is not eligible to sign in, so it is
             // treated exactly like an address that was never registered.

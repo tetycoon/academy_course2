@@ -7,6 +7,7 @@ import { useBundles } from '@/hooks/use-bundles';
 import { useSendOtp } from '@/hooks/use-auth';
 import { httpPost } from '@/lib/axios';
 import { getApiError } from '@/lib/api-error';
+import { WhatsAppField } from '@/components/ui/WhatsAppField';
 import { useCustomerStore } from '@/store/customer-store';
 
 type ProductType = 'COURSE' | 'BUNDLE';
@@ -14,7 +15,6 @@ type Intent = 'REGISTER' | 'PURCHASE';
 type Step = 'form' | 'otp' | 'success';
 
 const SEEN_KEY = 'antony_home_registration_seen';
-const MOBILE_PATTERN = /^(?:\+91[\s-]?)?[6-9]\d{9}$/;
 
 interface RegistrationResult {
   customer: { id: string; name: string; email: string; mobile: string | null; city: string | null; state: string | null; lastLoginAt: string | null; createdAt: string };
@@ -34,6 +34,7 @@ export function HomeRegistrationModal({ open, onClose }: { open: boolean; onClos
   const [name, setName] = useState('');
   const [email, setEmail] = useState('');
   const [mobile, setMobile] = useState('');
+  const [country, setCountry] = useState('IN');
   const [otp, setOtp] = useState('');
   const [error, setError] = useState<string | null>(null);
   const [isCompleting, setIsCompleting] = useState(false);
@@ -53,7 +54,7 @@ export function HomeRegistrationModal({ open, onClose }: { open: boolean; onClos
     setError(null);
     if (name.trim().length < 2) return setError('Please enter your full name.');
     if (!/^\S+@\S+\.\S+$/.test(email)) return setError('Please enter a valid email address.');
-    if (!MOBILE_PATTERN.test(mobile.trim())) return setError('Please enter a valid Indian mobile number.');
+    if (mobile.trim().length < 4) return setError('Please enter your WhatsApp number.');
     if (!productId) return setError(`Please select a ${productType === 'COURSE' ? 'course' : 'bundle'}.`);
     setIntent(nextIntent);
     sendOtp.mutate({ email, purpose: 'REGISTRATION' }, { onSuccess: () => { setOtp(''); setStep('otp'); }, onError: (requestError) => setError(getApiError(requestError) ?? 'Unable to send OTP. Please try again.') });
@@ -64,7 +65,7 @@ export function HomeRegistrationModal({ open, onClose }: { open: boolean; onClos
     setIsCompleting(true); setError(null);
     try {
       const result = await httpPost<RegistrationResult>('/auth/registration/complete', {
-        name: name.trim(), email, mobile: mobile.trim(), otp, productType,
+        name: name.trim(), email, mobile: mobile.trim(), country, otp, productType,
         ...(productType === 'COURSE' ? { selectedCourseId: productId } : { selectedBundleId: productId }),
       });
       setSession(result.customer, result.accessToken);
@@ -90,7 +91,14 @@ export function HomeRegistrationModal({ open, onClose }: { open: boolean; onClos
         <div className="space-y-4">
           <label className="block"><span className="input-label">Full name</span><input className="input-base" value={name} onChange={(e) => setName(e.target.value)} autoComplete="name" /></label>
           <label className="block"><span className="input-label">Email</span><input className="input-base" type="email" value={email} onChange={(e) => setEmail(e.target.value)} autoComplete="email" /></label>
-          <label className="block"><span className="input-label">Mobile number</span><input className="input-base" inputMode="tel" value={mobile} onChange={(e) => setMobile(e.target.value)} placeholder="9876543210" autoComplete="tel" /></label>
+          <WhatsAppField
+            country={country}
+            whatsappNumber={mobile}
+            onCountryChange={setCountry}
+            onNumberChange={setMobile}
+            compact
+            required
+          />
           <fieldset><legend className="input-label">Interested in</legend><div className="mb-3 flex gap-2"><button type="button" onClick={() => setProductType('COURSE')} className={productType === 'COURSE' ? 'btn-primary px-4 py-2 text-sm' : 'btn-secondary px-4 py-2 text-sm'}>Course</button><button type="button" onClick={() => setProductType('BUNDLE')} className={productType === 'BUNDLE' ? 'btn-primary px-4 py-2 text-sm' : 'btn-secondary px-4 py-2 text-sm'}>Bundle</button></div>
           {isLoadingProducts ? <p className="text-sm text-slate-500">Loading {productType.toLowerCase()}s…</p> : hasProductsError ? <p className="text-sm text-red-600">Unable to load {productType.toLowerCase()}s. Please try again later.</p> : products.length === 0 ? <p className="text-sm text-slate-500">No {productType.toLowerCase()}s are available right now.</p> : <select className="input-base" value={productId} onChange={(e) => setProductId(e.target.value)}><option value="">Select a {productType.toLowerCase()}</option>{products.map((product) => <option key={product.id} value={product.id}>{'title' in product ? product.title : product.name}</option>)}</select>}</fieldset>
           {error && <p role="alert" className="text-sm text-red-600">{error}</p>}

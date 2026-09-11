@@ -8,6 +8,7 @@ import {
   useCheckoutOtpVerify,
   useCompleteTestPayment,
   useCreateOrder,
+  useOrderQuote,
   useVerifyPayment,
 } from '@/hooks/use-checkout';
 import { useCustomerStore } from '@/store/customer-store';
@@ -21,7 +22,7 @@ import { Icon } from '@/components/ui/Icon';
 import { useReducedMotion } from '@/hooks/use-reduced-motion';
 import { loadRazorpayScript, openRazorpay } from '@/lib/razorpay';
 import { getApiError } from '@/lib/api-error';
-import type { CourseBundle, CourseDetail, CreateOrderResult } from '@/types';
+import type { CourseBundle, CourseDetail, CreateOrderResult, PriceQuote } from '@/types';
 
 type Step = 'email' | 'otp' | 'details' | 'payment';
 
@@ -87,6 +88,15 @@ export default function Checkout({ purchaseKind, purchaseSlug, embedded = false,
     () => course?.plans.find((plan) => plan.id === selectedPlanId) ?? null,
     [course, selectedPlanId],
   );
+
+  // The breakdown the customer sees, calculated by the server from the plan and
+  // their registered country. The page never works out a total itself.
+  const orderQuote = useOrderQuote({
+    courseId: isBundlePath ? undefined : course?.id,
+    planId: isBundlePath ? undefined : selectedPlanId || undefined,
+    bundleId: isBundlePath ? bundle?.id : undefined,
+    email: (profile?.email ?? email) || undefined,
+  });
 
   /*
    * Pre-select the plan when there is nothing to choose between.
@@ -725,6 +735,7 @@ export default function Checkout({ purchaseKind, purchaseSlug, embedded = false,
               <OrderSummary
                 course={purchase.course}
                 plan={selectedPlan}
+                quote={orderQuote.data}
                 isProcessing={isProcessing}
               />
             ) : (
@@ -1104,10 +1115,13 @@ function BundleOrderSummary({
 function OrderSummary({
   course,
   plan,
+  quote,
   isProcessing,
 }: {
   course: CourseDetail;
   plan: { id: string; planName: string; price: number | string } | null;
+  /** Server-calculated breakdown; absent until a plan is chosen or while loading. */
+  quote: PriceQuote | undefined;
   isProcessing: boolean;
 }) {
   return (
@@ -1129,14 +1143,36 @@ function OrderSummary({
 
         {/* With no plan chosen there is no price to state. Showing ₹0 here read
             as "this course is free" next to "Instant access after payment", so
-            an explicit placeholder is used until a plan is selected. */}
+            an explicit placeholder is used until a plan is selected.
+
+            Once a plan is chosen the figures come from the server's quote, so
+            the breakdown shown is exactly what will be charged. The convenience
+            fee is always displayed when it applies — never folded into the
+            total silently. */}
         <dl className="mt-5 space-y-2.5 border-t border-slate-200/70 pt-4 text-sm">
           <div className="flex items-center justify-between">
-            <dt className="text-slate-500">Plan price</dt>
+            <dt className="text-slate-500">Course fee</dt>
             <dd className="font-medium text-slate-900">
-              {plan ? <Price value={plan.price} /> : <span className="text-slate-400">—</span>}
+              {plan ? (
+                <Price value={quote?.coursePrice ?? plan.price} />
+              ) : (
+                <span className="text-slate-400">—</span>
+              )}
             </dd>
           </div>
+
+          {quote && quote.conventionalFee > 0 && (
+            <div className="flex items-center justify-between">
+              <dt className="text-slate-500">
+                Convenience fee
+                <span className="ml-1 text-xs text-slate-400">(outside India)</span>
+              </dt>
+              <dd className="font-medium text-slate-900">
+                <Price value={quote.conventionalFee} />
+              </dd>
+            </div>
+          )}
+
           <div className="flex items-center justify-between">
             <dt className="text-slate-500">Tax</dt>
             <dd className="text-slate-500">Included</dd>
@@ -1145,7 +1181,7 @@ function OrderSummary({
             <dt className="font-semibold text-slate-900">Total</dt>
             <dd className="text-xl font-bold text-slate-900">
               {plan ? (
-                <Price value={plan.price} className="text-xl" />
+                <Price value={quote?.total ?? plan.price} className="text-xl" />
               ) : (
                 <span className="text-base font-medium text-slate-400">Select a plan</span>
               )}

@@ -4,6 +4,7 @@ import { CustomersService } from './customers.service';
 import { PrismaService } from '../../prisma/prisma.service';
 import { NotificationsService } from '../notifications/notifications.service';
 import { AuditLogService } from '../audit-log/audit-log.service';
+import { ContactDetailsService } from '../../common/services/contact-details.service';
 
 const mockPrismaService = {
   customer: {
@@ -60,6 +61,9 @@ describe('CustomersService', () => {
         { provide: PrismaService, useValue: mockPrismaService },
         { provide: NotificationsService, useValue: mockNotificationsService },
         { provide: AuditLogService, useValue: mockAuditLogService },
+        // The real validator — a profile update writes a phone number, and a
+        // stub would let an invalid one through.
+        { provide: ContactDetailsService, useClass: ContactDetailsService },
       ],
     }).compile();
 

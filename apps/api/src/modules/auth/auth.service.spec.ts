@@ -14,6 +14,7 @@ import { NotificationsService } from '../notifications/notifications.service';
 import { AuditLogService } from '../audit-log/audit-log.service';
 import { AuthAbuseService } from '../security/auth-abuse.service';
 import { OtpPurpose } from './dto/otp.dto';
+import { ContactDetailsService } from '../../common/services/contact-details.service';
 
 jest.mock('bcrypt', () => ({
   hash: jest.fn(),
@@ -114,6 +115,9 @@ describe('AuthService', () => {
         { provide: NotificationsService, useValue: mockNotificationsService },
         { provide: AuditLogService, useValue: mockAuditLogService },
         { provide: AuthAbuseService, useValue: mockAuthAbuseService },
+        // The real validator: registration writes a phone number, and stubbing
+        // the rule would let an invalid number pass these tests.
+        { provide: ContactDetailsService, useClass: ContactDetailsService },
       ],
     }).compile();
 

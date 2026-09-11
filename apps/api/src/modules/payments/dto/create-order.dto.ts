@@ -4,6 +4,7 @@ import {
   IsNotEmpty,
   IsOptional,
   IsString,
+  Length,
   IsUUID,
   ValidateIf,
   ValidateNested,
@@ -34,6 +35,17 @@ export class CustomerDataDto {
   @IsOptional()
   @IsString()
   state?: string;
+
+  /**
+   * ISO country for a buyer who has no account yet. Ignored for an existing
+   * customer, whose registered country always wins — this cannot be used to
+   * talk the server out of a convenience fee.
+   */
+  @ApiPropertyOptional({ example: 'IN', description: 'ISO 3166-1 alpha-2 country' })
+  @IsOptional()
+  @IsString()
+  @Length(2, 2)
+  country?: string;
 }
 
 export class CreateOrderDto {

@@ -7,6 +7,8 @@ import { Icon, type IconName } from '@/components/ui/Icon';
 import { useToast } from '@/components/ui/Toast';
 import { ProgressRing } from '@/components/portal/ProgressRing';
 import { CourseQASection } from '@/components/portal/CourseQASection';
+import { DeviceLockedNotice } from '@/components/portal/DeviceLockedNotice';
+import { readDeviceLock } from '@/hooks/use-device-access';
 import { Reveal } from '@/components/motion/Reveal';
 import { useReducedMotion } from '@/hooks/use-reduced-motion';
 import {
@@ -25,6 +27,9 @@ type Tab = 'videos' | 'sessions' | 'materials';
 
 /** How much playback may elapse between persisted checkpoints. */
 const SAVE_INTERVAL_SECONDS = 10;
+
+/** Speeds offered in the player. */
+const PLAYBACK_SPEEDS = [1, 1.25, 1.5] as const;
 
 const TABS: { value: Tab; label: string; icon: IconName }[] = [
   { value: 'videos', label: 'Recorded videos', icon: 'video' },
@@ -130,6 +135,7 @@ export default function CourseContent() {
   const lastBlockedSeekToastRef = useRef(0);
   const [isFullscreen, setIsFullscreen] = useState(false);
   const [isPlaying, setIsPlaying] = useState(false);
+  const [playbackRate, setPlaybackRate] = useState<number>(1);
   const [isBuffering, setIsBuffering] = useState(false);
   const [currentTime, setCurrentTime] = useState(0);
   const [duration, setDuration] = useState(0);
@@ -506,6 +512,28 @@ export default function CourseContent() {
     );
   }
 
+  // A completed course opened from a device it was not completed on. Every tab
+  // is gated by the same backend rule, so the whole page is replaced with the
+  // explanation and the request button rather than showing broken sections.
+  const deviceLock = readDeviceLock(videos.error);
+  if (deviceLock) {
+    return (
+      <div className="space-y-6">
+        <Link
+          to="/portal/my-courses"
+          className="inline-flex items-center gap-1.5 text-sm font-medium text-slate-500 transition-colors hover:text-brand-700"
+        >
+          <Icon name="arrow-right" size={15} className="rotate-180" />
+          My Courses
+        </Link>
+        <DeviceLockedNotice
+          enrollmentId={deviceLock.enrollmentId ?? id}
+          courseTitle={enrollment?.course.title}
+        />
+      </div>
+    );
+  }
+
   return (
     <div className="space-y-6">
       <Link
@@ -668,6 +696,9 @@ export default function CourseContent() {
                           const dur = Number.isFinite(el.duration) ? el.duration : 0;
                           setDuration(dur);
                           applyResume(el);
+                          // Browsers reset the rate whenever the source changes,
+                          // so the student's choice is reapplied per lesson.
+                          el.playbackRate = playbackRate;
                           setIsBuffering(false);
                         }}
                         onLoadedData={(event) => {
@@ -901,11 +932,38 @@ export default function CourseContent() {
                           >
                             Restart
                           </button>
+                          {/* Playback speed. Only the rate the browser plays at
+                              changes — the file on R2 is untouched, and the
+                              anti-skip guard keeps working because it compares
+                              positions in the video's own timeline, which speed
+                              does not alter. */}
+                          <label className="ml-auto flex items-center gap-1.5 text-[11px] text-white/70">
+                            <span className="sr-only">Playback speed</span>
+                            <select
+                              value={playbackRate}
+                              disabled={isLoadingUrl || playbackError}
+                              onChange={(event) => {
+                                const rate = Number(event.target.value);
+                                setPlaybackRate(rate);
+                                if (videoRef.current) {
+                                  videoRef.current.playbackRate = rate;
+                                }
+                              }}
+                              className="video-control-btn cursor-pointer bg-transparent px-2 py-1 text-[11px] font-medium text-white/90 [&>option]:bg-slate-900"
+                              aria-label="Playback speed"
+                            >
+                              {PLAYBACK_SPEEDS.map((speed) => (
+                                <option key={speed} value={speed}>
+                                  {speed}x
+                                </option>
+                              ))}
+                            </select>
+                          </label>
                           <button
                             type="button"
                             onClick={toggleFullscreen}
                             aria-label={isFullscreen ? 'Exit fullscreen' : 'Enter fullscreen'}
-                            className="video-control-btn ml-auto"
+                            className="video-control-btn"
                           >
                             <Icon name={isFullscreen ? 'minimize' : 'expand'} size={15} />
                           </button>

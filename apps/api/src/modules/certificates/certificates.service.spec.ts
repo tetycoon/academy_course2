@@ -8,6 +8,7 @@ import { ConfigService } from '@nestjs/config';
 import { CertificateStatus } from '@prisma/client';
 import { CertificatesService } from './certificates.service';
 import { CertificateRenderService } from './certificate-render.service';
+import { AuditLogService } from '../audit-log/audit-log.service';
 import { PrismaService } from '../../prisma/prisma.service';
 import { NotificationsService } from '../notifications/notifications.service';
 
@@ -49,6 +50,10 @@ const mockConfigService = {
   }),
 };
 
+const mockAuditLogService = {
+  record: jest.fn(() => Promise.resolve()),
+};
+
 const mockCustomer = { id: 'customer-1', name: 'John', email: 'john@x.com', mobile: null };
 const mockCourse = { id: 'course-1', title: 'Web Dev' };
 
@@ -68,6 +73,7 @@ const mockCertificate = {
   issuedAt: new Date('2026-01-15T00:00:00.000Z'),
   status: CertificateStatus.SENT,
   customer: { id: 'customer-1', name: 'John', email: 'john@x.com' },
+  studentName: 'John',
   course: { id: 'course-1', title: 'Web Dev', slug: 'web-dev' },
   enrollment: null,
 };
@@ -88,6 +94,7 @@ describe('CertificatesService', () => {
         { provide: NotificationsService, useValue: mockNotificationsService },
         { provide: CertificateRenderService, useValue: mockRenderService },
         { provide: ConfigService, useValue: mockConfigService },
+        { provide: AuditLogService, useValue: mockAuditLogService },
       ],
     }).compile();
 
@@ -235,6 +242,7 @@ describe('CertificatesService', () => {
         status: CertificateStatus.SENT,
         issuedAt: new Date('2026-01-01T00:00:00.000Z'),
         customer: { name: 'John Doe' },
+        studentName: 'John Doe',
         course: { title: 'Web Dev' },
       });
 
@@ -265,6 +273,7 @@ describe('CertificatesService', () => {
         status: CertificateStatus.REVOKED,
         issuedAt: new Date('2026-01-01T00:00:00.000Z'),
         customer: { name: 'John Doe' },
+        studentName: 'John Doe',
         course: { title: 'Web Dev' },
       });
 
@@ -315,6 +324,7 @@ describe('CertificatesService', () => {
         certificateUrl: 'https://files.example.com/cert.pdf',
         course: { title: 'Web Dev' },
         customer: { name: 'John' },
+        studentName: 'John',
       });
 
       const result = await service.getDownload('cert-1');
@@ -334,6 +344,7 @@ describe('CertificatesService', () => {
         certificateUrl: null,
         course: { title: 'Web Dev' },
         customer: { name: 'John' },
+        studentName: 'John',
       });
 
       await expect(service.getDownload('cert-1')).rejects.toThrow(

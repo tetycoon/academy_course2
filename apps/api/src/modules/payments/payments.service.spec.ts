@@ -8,6 +8,8 @@ import {
 } from '@nestjs/common';
 import { EnrollmentStatus, PaymentStatus } from '@prisma/client';
 import { PaymentsService } from './payments.service';
+import { PricingService } from './pricing.service';
+import { ContactDetailsService } from '../../common/services/contact-details.service';
 import { PrismaService } from '../../prisma/prisma.service';
 import { RazorpayService } from './razorpay.service';
 import { NotificationsService } from '../notifications/notifications.service';
@@ -47,6 +49,17 @@ const mockPrismaService = {
   },
   enrollment: {
     findUnique: jest.fn(),
+  },
+  // Pricing looks the buyer up to decide whether a convenience fee applies.
+  // Defaults to "no existing account", i.e. a first-time buyer.
+  customer: {
+    findFirst: jest.fn().mockResolvedValue(null),
+  },
+  courseBundle: {
+    findFirst: jest.fn(),
+  },
+  courseBundleItem: {
+    count: jest.fn().mockResolvedValue(0),
   },
   $transaction: jest.fn((cb: (tx: typeof mockTx) => unknown) => cb(mockTx)),
 };
@@ -136,6 +149,17 @@ describe('PaymentsService', () => {
         { provide: RazorpayService, useValue: mockRazorpayService },
         { provide: ConfigService, useValue: mockConfigService },
         { provide: NotificationsService, useValue: mockNotificationsService },
+        // The real pricing service, backed by the same mocked Prisma. Order
+        // totals are a money path: stubbing them would make these tests agree
+        // with themselves rather than with what customers are charged.
+        {
+          provide: PricingService,
+          useFactory: () =>
+            new PricingService(
+              mockPrismaService as unknown as PrismaService,
+              new ContactDetailsService(),
+            ),
+        },
       ],
     }).compile();
 
@@ -176,7 +200,6 @@ describe('PaymentsService', () => {
       expect(prisma.payment.create).toHaveBeenCalledWith({
         data: expect.objectContaining({
           razorpayOrderId: 'order_123',
-          amount: 4999,
           status: PaymentStatus.CREATED,
           courseId: 'course-1',
           planId: 'plan-1',
@@ -184,6 +207,10 @@ describe('PaymentsService', () => {
           customerCity: 'Mumbai',
         }),
       });
+      // Money is persisted as a Prisma.Decimal for exactness, so compare the
+      // value rather than the representation.
+      const persisted = prisma.payment.create.mock.calls[0][0].data;
+      expect(Number(persisted.amount)).toBe(4999);
       expect(result).toEqual(
         expect.objectContaining({
           orderId: 'order_123',
