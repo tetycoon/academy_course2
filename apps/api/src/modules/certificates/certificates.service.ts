@@ -6,10 +6,11 @@ import {
   Logger,
 } from '@nestjs/common';
 import { ConfigService } from '@nestjs/config';
-import { CertificateStatus, EnrollmentStatus, Prisma } from '@prisma/client';
+import { CertificateStatus, EnrollmentStatus, Prisma, Role } from '@prisma/client';
 import { randomBytes } from 'crypto';
 import { PrismaService } from '../../prisma/prisma.service';
 import { NotificationsService } from '../notifications/notifications.service';
+import { AuditLogService } from '../audit-log/audit-log.service';
 import { GenerateCertificateDto } from './dto/generate-certificate.dto';
 import {
   CertificatePdfVariables,
@@ -28,7 +29,9 @@ export type CertificateListQuery = {
 };
 
 interface CertificateRenderInput {
-  customer: { name: string };
+  // The printed name comes from the certificate's own frozen snapshot, never
+  // from the live customer record.
+  studentName: string;
   course: { title: string; videos: Array<{ duration: string | null }> };
   certificateId: string;
   issuedAt: Date;
@@ -45,6 +48,7 @@ export class CertificatesService {
     private notificationsService: NotificationsService,
     private renderService: CertificateRenderService,
     private configService: ConfigService,
+    private auditLogService: AuditLogService,
   ) {}
 
   async generate(dto: GenerateCertificateDto) {
@@ -102,6 +106,11 @@ export class CertificatesService {
         courseId: dto.courseId,
         enrollmentId: dto.enrollmentId ?? null,
         certificateId: this.generateCertificateId(),
+        // Frozen at issue. Read live from the customer record this would let a
+        // student rename their profile and re-download the same certificate in
+        // someone else's name — and would silently rewrite every certificate
+        // already issued to them.
+        studentName: customer.name,
         certificateUrl: dto.certificateUrl,
       },
       include: {
@@ -192,7 +201,7 @@ export class CertificatesService {
       certificateId: certificate.certificateId,
       status: certificate.status,
       issuedAt: certificate.issuedAt,
-      customerName: certificate.customer.name,
+      customerName: certificate.studentName,
       courseTitle: certificate.course.title,
     };
   }
@@ -242,7 +251,7 @@ export class CertificatesService {
       fileUrl: certificate.certificateUrl,
       certificateId: certificate.certificateId,
       courseTitle: certificate.course.title,
-      customerName: certificate.customer.name,
+      customerName: certificate.studentName,
     };
   }
 
@@ -289,7 +298,7 @@ export class CertificatesService {
     const hasDateRange = Boolean(certificate.enrollment);
 
     return {
-      studentName: certificate.customer.name,
+      studentName: certificate.studentName,
       courseTitle: certificate.course.title,
       certificateId: certificate.certificateId,
       issuedAt: formatDate(certificate.issuedAt),
@@ -376,7 +385,7 @@ export class CertificatesService {
         customerId: updated.customer.id,
         email: updated.customer.email,
         mobile: updated.customer.mobile,
-        customerName: updated.customer.name,
+        customerName: updated.studentName,
         courseTitle: updated.course.title,
         certificateId: updated.certificateId,
         certificateUrl: updated.certificateUrl,
@@ -425,6 +434,59 @@ export class CertificatesService {
         `Failed to queue certificate notification: ${(error as Error).message}`,
       );
     });
+  }
+
+  /**
+   * Correct the name printed on an issued certificate. Admin-only by design.
+   *
+   * The student cannot do this themselves — that is the whole point of freezing
+   * the name at issue. A genuine typo therefore has to come through support,
+   * who can verify identity first, and every correction is recorded with the
+   * previous value so the change is reviewable afterwards.
+   */
+  async correctStudentName(
+    id: string,
+    studentName: string,
+    actor: { id: string; email: string; name: string; role: Role },
+    context: { ipAddress?: string; userAgent?: string; reason?: string } = {},
+  ) {
+    const certificate = await this.ensureExists(id);
+    const nextName = studentName.trim().replace(/\s+/g, ' ');
+    const previousName = certificate.studentName;
+
+    if (nextName === previousName) {
+      return certificate;
+    }
+
+    const updated = await this.prismaService.certificate.update({
+      where: { id },
+      data: { studentName: nextName },
+    });
+
+    this.logger.log(
+      `Certificate ${certificate.certificateId} name corrected by ${actor.email}`,
+    );
+
+    void this.auditLogService.record({
+      actorId: actor.id,
+      actorRole: actor.role,
+      actorEmail: actor.email,
+      actorName: actor.name,
+      action: 'CERTIFICATE_NAME_CORRECTED',
+      resourceType: 'certificate',
+      resourceId: certificate.id,
+      success: true,
+      ipAddress: context.ipAddress,
+      userAgent: context.userAgent,
+      metadata: {
+        certificateId: certificate.certificateId,
+        previousName,
+        newName: nextName,
+        reason: context.reason ?? null,
+      },
+    });
+
+    return updated;
   }
 
   async revoke(id: string) {

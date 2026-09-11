@@ -1,4 +1,4 @@
-import { IsString, IsOptional, MaxLength } from 'class-validator';
+import { IsString, IsOptional, Length, MaxLength } from 'class-validator';
 import { ApiPropertyOptional } from '@nestjs/swagger';
 
 export class UpdateCustomerDto {
@@ -8,11 +8,22 @@ export class UpdateCustomerDto {
   @MaxLength(200)
   name?: string;
 
-  @ApiPropertyOptional({ example: '+91 98765 43210' })
+  /**
+   * WhatsApp number. Only the length is checked here — whether it is a real
+   * number for the chosen country is decided by ContactDetailsService, which is
+   * the single authority on that and cannot be expressed as one regex.
+   */
+  @ApiPropertyOptional({ example: '9876543210', description: 'WhatsApp number' })
   @IsOptional()
   @IsString()
-  @MaxLength(20)
+  @Length(4, 20)
   mobile?: string;
+
+  @ApiPropertyOptional({ example: 'IN', description: 'ISO 3166-1 alpha-2 country' })
+  @IsOptional()
+  @IsString()
+  @Length(2, 2)
+  country?: string;
 
   @ApiPropertyOptional({ example: 'Chennai' })
   @IsOptional()

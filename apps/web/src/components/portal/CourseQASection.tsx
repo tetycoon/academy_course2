@@ -15,7 +15,12 @@ interface CourseQASectionProps {
   activeVideo?: { id: string; title: string } | null;
 }
 
-type FilterTab = 'all' | 'answered' | 'unanswered' | 'my';
+/**
+ * Q&A is a private thread between the student and the trainer team, so there is
+ * no "mine vs everyone" choice to make — the API only ever returns the signed-in
+ * student's own questions. These tabs filter that personal list by status.
+ */
+type FilterTab = 'all' | 'answered' | 'unanswered';
 
 export function CourseQASection({ courseId, activeVideo }: CourseQASectionProps) {
   const toast = useToast();
@@ -36,7 +41,6 @@ export function CourseQASection({ courseId, activeVideo }: CourseQASectionProps)
         : filterTab === 'unanswered'
           ? ('OPEN' as QuestionStatusType)
           : undefined,
-    myQuestions: filterTab === 'my' ? true : undefined,
   };
 
   const { data, isLoading } = useCourseQuestions(courseId, queryParams);
@@ -106,7 +110,8 @@ export function CourseQASection({ courseId, activeVideo }: CourseQASectionProps)
             Questions & Answers
           </h2>
           <p className="text-xs text-slate-500 mt-1">
-            Have questions about this course? Ask instructors and fellow students.
+            Ask your trainer directly. Your questions and answers are private to
+            you — no other student can see them.
           </p>
         </div>
         <button
@@ -199,7 +204,7 @@ export function CourseQASection({ courseId, activeVideo }: CourseQASectionProps)
                 : 'text-slate-600 hover:text-slate-900'
             }`}
           >
-            All Questions
+            All
           </button>
           <button
             type="button"
@@ -222,17 +227,6 @@ export function CourseQASection({ courseId, activeVideo }: CourseQASectionProps)
             }`}
           >
             Unanswered
-          </button>
-          <button
-            type="button"
-            onClick={() => setFilterTab('my')}
-            className={`px-3 py-1.5 rounded font-medium transition-colors ${
-              filterTab === 'my'
-                ? 'bg-white text-slate-900 shadow-xs'
-                : 'text-slate-600 hover:text-slate-900'
-            }`}
-          >
-            My Questions
           </button>
         </div>
 
@@ -273,7 +267,6 @@ export function CourseQASection({ courseId, activeVideo }: CourseQASectionProps)
           {questions.map((q) => {
             const isExpanded = expandedQuestionId === q.id;
             const answersCount = q.answers?.length ?? q._count?.answers ?? 0;
-            const hasBestAnswer = q.answers?.some((a) => a.isBestAnswer);
 
             return (
               <div

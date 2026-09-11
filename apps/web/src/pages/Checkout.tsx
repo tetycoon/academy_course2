@@ -1,4 +1,4 @@
-import { useMemo, useState, type ReactNode } from 'react';
+import { useEffect, useMemo, useState, type ReactNode } from 'react';
 import { Link, useLocation, useNavigate, useParams } from 'react-router-dom';
 import { AnimatePresence, motion } from 'framer-motion';
 import { useCourseBySlug } from '@/hooks/use-courses';
@@ -8,6 +8,7 @@ import {
   useCheckoutOtpVerify,
   useCompleteTestPayment,
   useCreateOrder,
+  useOrderQuote,
   useVerifyPayment,
 } from '@/hooks/use-checkout';
 import { useCustomerStore } from '@/store/customer-store';
@@ -21,7 +22,7 @@ import { Icon } from '@/components/ui/Icon';
 import { useReducedMotion } from '@/hooks/use-reduced-motion';
 import { loadRazorpayScript, openRazorpay } from '@/lib/razorpay';
 import { getApiError } from '@/lib/api-error';
-import type { CourseBundle, CourseDetail, CreateOrderResult } from '@/types';
+import type { CourseBundle, CourseDetail, CreateOrderResult, PriceQuote } from '@/types';
 
 type Step = 'email' | 'otp' | 'details' | 'payment';
 
@@ -87,6 +88,42 @@ export default function Checkout({ purchaseKind, purchaseSlug, embedded = false,
     () => course?.plans.find((plan) => plan.id === selectedPlanId) ?? null,
     [course, selectedPlanId],
   );
+
+  // The breakdown the customer sees, calculated by the server from the plan and
+  // their registered country. The page never works out a total itself.
+  const orderQuote = useOrderQuote({
+    courseId: isBundlePath ? undefined : course?.id,
+    planId: isBundlePath ? undefined : selectedPlanId || undefined,
+    bundleId: isBundlePath ? bundle?.id : undefined,
+    email: (profile?.email ?? email) || undefined,
+  });
+
+  /*
+   * Pre-select the plan when there is nothing to choose between.
+   *
+   * Most courses ship a single plan, and leaving it unselected made the order
+   * summary sit at "Plan price ₹0 / Total ₹0" — which reads as "this course is
+   * free" — until the buyer scrolled to the plan step and clicked the only
+   * option available. With one plan there is no decision to present, so it is
+   * selected up front and the real price shows immediately.
+   *
+   * With several plans the choice is genuine and is left to the buyer; the
+   * summary shows a placeholder rather than a fabricated zero until they pick.
+   */
+  useEffect(() => {
+    const plans = course?.plans;
+    if (!plans || plans.length === 0) return;
+
+    // Drop a stale selection if the course's plans changed underneath us.
+    if (selectedPlanId && !plans.some((plan) => plan.id === selectedPlanId)) {
+      setSelectedPlanId(plans.length === 1 ? plans[0].id : '');
+      return;
+    }
+
+    if (!selectedPlanId && plans.length === 1) {
+      setSelectedPlanId(plans[0].id);
+    }
+  }, [course, selectedPlanId]);
 
   if (isLoading) {
     return (
@@ -179,7 +216,8 @@ export default function Checkout({ purchaseKind, purchaseSlug, embedded = false,
   const handleSendOtp = (event: React.FormEvent) => {
     event.preventDefault();
     sendOtp.mutate(
-      { email },
+      // Checkout intentionally onboards addresses that have no account yet.
+      { email, purpose: 'REGISTRATION' },
       {
         onSuccess: () => {
           setOtp('');
@@ -697,6 +735,7 @@ export default function Checkout({ purchaseKind, purchaseSlug, embedded = false,
               <OrderSummary
                 course={purchase.course}
                 plan={selectedPlan}
+                quote={orderQuote.data}
                 isProcessing={isProcessing}
               />
             ) : (
@@ -1076,10 +1115,13 @@ function BundleOrderSummary({
 function OrderSummary({
   course,
   plan,
+  quote,
   isProcessing,
 }: {
   course: CourseDetail;
   plan: { id: string; planName: string; price: number | string } | null;
+  /** Server-calculated breakdown; absent until a plan is chosen or while loading. */
+  quote: PriceQuote | undefined;
   isProcessing: boolean;
 }) {
   return (
@@ -1099,13 +1141,38 @@ function OrderSummary({
           {plan ? plan.planName : 'Select a plan to see the total'}
         </p>
 
+        {/* With no plan chosen there is no price to state. Showing ₹0 here read
+            as "this course is free" next to "Instant access after payment", so
+            an explicit placeholder is used until a plan is selected.
+
+            Once a plan is chosen the figures come from the server's quote, so
+            the breakdown shown is exactly what will be charged. The convenience
+            fee is always displayed when it applies — never folded into the
+            total silently. */}
         <dl className="mt-5 space-y-2.5 border-t border-slate-200/70 pt-4 text-sm">
           <div className="flex items-center justify-between">
-            <dt className="text-slate-500">Plan price</dt>
+            <dt className="text-slate-500">Course fee</dt>
             <dd className="font-medium text-slate-900">
-              <Price value={plan?.price ?? 0} />
+              {plan ? (
+                <Price value={quote?.coursePrice ?? plan.price} />
+              ) : (
+                <span className="text-slate-400">—</span>
+              )}
             </dd>
           </div>
+
+          {quote && quote.conventionalFee > 0 && (
+            <div className="flex items-center justify-between">
+              <dt className="text-slate-500">
+                Convenience fee
+                <span className="ml-1 text-xs text-slate-400">(outside India)</span>
+              </dt>
+              <dd className="font-medium text-slate-900">
+                <Price value={quote.conventionalFee} />
+              </dd>
+            </div>
+          )}
+
           <div className="flex items-center justify-between">
             <dt className="text-slate-500">Tax</dt>
             <dd className="text-slate-500">Included</dd>
@@ -1113,7 +1180,11 @@ function OrderSummary({
           <div className="mt-2 flex items-center justify-between border-t border-slate-200/70 pt-3">
             <dt className="font-semibold text-slate-900">Total</dt>
             <dd className="text-xl font-bold text-slate-900">
-              <Price value={plan?.price ?? 0} className="text-xl" />
+              {plan ? (
+                <Price value={quote?.total ?? plan.price} className="text-xl" />
+              ) : (
+                <span className="text-base font-medium text-slate-400">Select a plan</span>
+              )}
             </dd>
           </div>
         </dl>

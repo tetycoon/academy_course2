@@ -43,6 +43,7 @@ export class CoursePlansService {
         courseId: dto.courseId,
         planName: dto.planName,
         price: dto.price,
+        conventionalFee: dto.conventionalFee ?? 0,
         duration: dto.duration,
         features: dto.features as Prisma.InputJsonValue | undefined,
         validity: dto.validity,
@@ -79,6 +80,7 @@ export class CoursePlansService {
       data: {
         planName: dto.planName,
         price: dto.price,
+        conventionalFee: dto.conventionalFee ?? undefined,
         duration: dto.duration,
         features: dto.features as Prisma.InputJsonValue | undefined,
         validity: dto.validity,

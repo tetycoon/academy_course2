@@ -9,6 +9,7 @@ import { PrismaService } from '../../prisma/prisma.service';
 import { NotificationsService } from '../notifications/notifications.service';
 import { CertificatesService } from '../certificates/certificates.service';
 import { AuditLogService } from '../audit-log/audit-log.service';
+import { RequestContextService } from '../../common/context/request-context';
 
 export type EnrollmentListQuery = {
   page?: number;
@@ -29,6 +30,7 @@ export class EnrollmentsService {
     private notificationsService: NotificationsService,
     private certificatesService: CertificatesService,
     private auditLogService: AuditLogService,
+    private requestContextService: RequestContextService,
   ) {}
 
   async findAll(query: EnrollmentListQuery = {}) {
@@ -383,6 +385,12 @@ export class EnrollmentsService {
         status: EnrollmentStatus.COMPLETED,
         progress: 100,
         completedAt: new Date(),
+        // The device the course was finished on. Replaying the completed course
+        // is restricted to it from here on. Null when an admin completes the
+        // enrollment on the student's behalf — that is treated as "not yet
+        // bound" and settles on the student's next device rather than locking
+        // them to the admin's browser.
+        completionDeviceId: this.requestContextService.deviceId() ?? null,
       },
       include: {
         customer: { select: { id: true, name: true, email: true, mobile: true } },

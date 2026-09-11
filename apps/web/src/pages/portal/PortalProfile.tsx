@@ -1,6 +1,8 @@
 import { useEffect, useState } from 'react';
 import { Skeleton } from '@/components/ui/Skeleton';
-import { useToast } from '@/components/ui/Toast';
+import { useToast } from '@/components/ui/Toast';
+import { WhatsAppField } from '@/components/ui/WhatsAppField';
+import { getApiError } from '@/lib/api-error';
 import { Icon } from '@/components/ui/Icon';
 import { PortalPageHeader } from '@/components/portal/PortalPageHeader';
 import { Reveal } from '@/components/motion/Reveal';
@@ -14,6 +16,7 @@ export default function PortalProfile() {
 
   const [name, setName] = useState('');
   const [mobile, setMobile] = useState('');
+  const [country, setCountry] = useState('IN');
   const [city, setCity] = useState('');
   const [state, setState] = useState('');
 
@@ -21,6 +24,7 @@ export default function PortalProfile() {
     if (profile.data) {
       setName(profile.data.name ?? '');
       setMobile(profile.data.mobile ?? '');
+      setCountry(profile.data.country ?? 'IN');
       setCity(profile.data.city ?? '');
       setState(profile.data.state ?? '');
     }
@@ -32,12 +36,15 @@ export default function PortalProfile() {
       {
         name: name || undefined,
         mobile: mobile || undefined,
+        country,
         city: city || undefined,
         state: state || undefined,
       },
       {
         onSuccess: () => toast.success('Profile updated successfully'),
-        onError: () => toast.error('Failed to update profile'),
+        // Surface the server's own message — it explains exactly why a number
+        // was rejected for the chosen country.
+        onError: (error) => toast.error(getApiError(error) ?? 'Failed to update profile'),
       },
     );
   };
@@ -110,17 +117,12 @@ export default function PortalProfile() {
                 />
                 <p className="input-hint">Your email is used to sign in and cannot be changed.</p>
               </div>
-              <div>
-                <label htmlFor="profile-mobile" className="input-label">
-                  Mobile
-                </label>
-                <input
-                  id="profile-mobile"
-                  type="tel"
-                  value={mobile}
-                  onChange={(event) => setMobile(event.target.value)}
-                  placeholder="+91 00000 00000"
-                  className="input-base py-3"
+              <div className="sm:col-span-2">
+                <WhatsAppField
+                  country={country}
+                  whatsappNumber={mobile}
+                  onCountryChange={setCountry}
+                  onNumberChange={setMobile}
                 />
               </div>
               <div>

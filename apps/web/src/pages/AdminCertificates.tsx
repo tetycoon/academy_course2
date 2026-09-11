@@ -16,7 +16,8 @@ import {
 import { useAdminCustomers } from '@/hooks/use-admin-customers';
 import { useAdminCourses } from '@/hooks/use-admin-courses';
 import { formatDate } from '@/lib/format';
-import type { CertificateStatusType } from '@/types';
+import { getApiError } from '@/lib/api-error';
+import type { CertificateListItem, CertificateStatusType } from '@/types';
 
 const PAGE_SIZE = 10;
 
@@ -91,6 +92,7 @@ export default function AdminCertificates() {
   const mutations = useAdminCertificateMutations();
 
   const [generateOpen, setGenerateOpen] = useState(false);
+  const [correctingCertificate, setCorrectingCertificate] = useState<CertificateListItem | null>(null);
 
   useEffect(() => {
     setPage(1);
@@ -192,11 +194,18 @@ export default function AdminCertificates() {
                     </td>
                     <td className="px-5 py-4">
                       <p className="font-medium text-slate-900">
-                        {certificate.customer.name}
+                        {certificate.studentName || certificate.customer.name}
                       </p>
                       <p className="truncate text-xs text-slate-500">
                         {certificate.customer.email}
                       </p>
+                      {certificate.studentName &&
+                        certificate.customer?.name &&
+                        certificate.studentName !== certificate.customer.name && (
+                          <p className="text-[11px] text-slate-400">
+                            Account: {certificate.customer.name}
+                          </p>
+                        )}
                     </td>
                     <td className="px-5 py-4 text-slate-600">
                       {certificate.course.title}
@@ -209,6 +218,15 @@ export default function AdminCertificates() {
                     </td>
                     <td className="px-5 py-4">
                       <div className="flex items-center justify-end gap-3">
+                        {certificate.status !== 'REVOKED' && (
+                          <button
+                            type="button"
+                            onClick={() => setCorrectingCertificate(certificate)}
+                            className="text-xs font-medium text-brand-600 hover:underline disabled:opacity-50"
+                          >
+                            Correct Name
+                          </button>
+                        )}
                         {certificate.status === 'GENERATED' && (
                           <button
                             type="button"
@@ -250,6 +268,12 @@ export default function AdminCertificates() {
       </div>
 
       {generateOpen && <GenerateModal onClose={() => setGenerateOpen(false)} />}
+      {correctingCertificate && (
+        <CorrectNameModal
+          certificate={correctingCertificate}
+          onClose={() => setCorrectingCertificate(null)}
+        />
+      )}
     </div>
   );
 }
@@ -358,6 +382,125 @@ function GenerateModal({ onClose }: { onClose: () => void }) {
             className="btn-primary px-4 py-2"
           >
             {mutations.generateCertificate.isPending ? 'Generating…' : 'Generate'}
+          </button>
+        </div>
+      </form>
+    </Modal>
+  );
+}
+
+function CorrectNameModal({
+  certificate,
+  onClose,
+}: {
+  certificate: CertificateListItem;
+  onClose: () => void;
+}) {
+  const toast = useToast();
+  const mutations = useAdminCertificateMutations();
+  const currentName = certificate.studentName || certificate.customer?.name || '';
+  const [studentName, setStudentName] = useState(currentName);
+  const [reason, setReason] = useState('');
+
+  const handleSubmit = (event: React.FormEvent) => {
+    event.preventDefault();
+    const trimmedName = studentName.trim();
+    if (!trimmedName) {
+      toast.error('Student name is required');
+      return;
+    }
+    if (trimmedName === currentName) {
+      toast.error('New name is identical to the current certificate name');
+      return;
+    }
+
+    mutations.correctStudentName.mutate(
+      {
+        id: certificate.id,
+        studentName: trimmedName,
+        reason: reason.trim() || undefined,
+      },
+      {
+        onSuccess: () => {
+          toast.success('Certificate name corrected successfully');
+          onClose();
+        },
+        onError: (error) => {
+          toast.error(getApiError(error) ?? 'Failed to correct certificate name');
+        },
+      },
+    );
+  };
+
+  return (
+    <Modal
+      open
+      onClose={onClose}
+      title="Correct Certificate Name"
+      maxWidth="max-w-md"
+    >
+      <form onSubmit={handleSubmit} className="space-y-4">
+        <div>
+          <label className="input-label">Current Certificate Name</label>
+          <div className="rounded-panel border border-slate-200 bg-slate-50 px-3.5 py-2.5 text-sm font-medium text-slate-800">
+            {currentName || '—'}
+          </div>
+          <p className="mt-1 text-xs text-slate-500">
+            Certificate ID: <span className="font-mono">{certificate.certificateId}</span>
+          </p>
+        </div>
+
+        <div>
+          <label htmlFor="new-student-name" className="input-label">
+            New Certificate Name <span className="text-red-500">*</span>
+          </label>
+          <input
+            id="new-student-name"
+            type="text"
+            required
+            value={studentName}
+            onChange={(event) => setStudentName(event.target.value)}
+            placeholder="e.g. Arun Kumar"
+            className="input-base"
+            autoFocus
+          />
+          <p className="mt-1 text-xs text-slate-500">
+            Letters, spaces, hyphens, dots, and apostrophes allowed.
+          </p>
+        </div>
+
+        <div>
+          <label htmlFor="correction-reason" className="input-label">
+            Reason for Correction <span className="text-slate-400">(optional)</span>
+          </label>
+          <textarea
+            id="correction-reason"
+            rows={3}
+            value={reason}
+            onChange={(event) => setReason(event.target.value)}
+            placeholder="e.g. Student provided passport; spelling corrected from Arun Kumr."
+            className="input-base"
+          />
+          <p className="mt-1 text-xs text-slate-500">
+            This reason will be recorded in the security audit log.
+          </p>
+        </div>
+
+        <div className="flex justify-end gap-3 border-t border-slate-100 pt-4">
+          <button
+            type="button"
+            onClick={onClose}
+            disabled={mutations.correctStudentName.isPending}
+            className="btn-secondary px-4 py-2"
+          >
+            Cancel
+          </button>
+          <button
+            type="submit"
+            disabled={mutations.correctStudentName.isPending}
+            className="btn-primary px-4 py-2"
+          >
+            {mutations.correctStudentName.isPending ? 'Saving…' : 'Update Name'}
           </button>
         </div>
       </form>

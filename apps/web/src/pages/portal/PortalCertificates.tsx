@@ -167,6 +167,14 @@ export default function PortalCertificates() {
         description="Certificates earned on completed courses — download or share the public verification link."
       />
 
+      {/* The printed name is fixed at the moment the certificate is issued, so
+          editing the profile name later changes nothing here. A genuine typo has
+          to go through support, who can verify identity first. */}
+      <p className="rounded-panel border border-slate-200 bg-slate-50 px-4 py-3 text-sm leading-6 text-slate-600">
+        Your certificate is issued in your registered name and cannot be edited from your
+        profile. Need to change the name on a certificate? Please contact our support team.
+      </p>
+
       {certificates.isLoading ? (
         <div className="space-y-6">
           <Skeleton className="h-80 w-full rounded-surface" variant="rectangular" />

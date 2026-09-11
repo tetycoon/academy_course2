@@ -228,11 +228,12 @@ export function useCourseQuestions(
     search?: string;
     status?: QuestionStatusType;
     videoId?: string;
-    myQuestions?: boolean;
     page?: number;
     pageSize?: number;
   },
 ) {
+  // Results are always scoped to the authenticated student by the API; there is
+  // deliberately no parameter that can widen them to the whole course.
   return useQuery({
     queryKey: ['portal', 'questions', courseId, params],
     queryFn: () =>

@@ -20,7 +20,9 @@ import {
 import { Request } from 'express';
 import { PaymentStatus } from '@prisma/client';
 import { PaymentsService } from './payments.service';
+import { PricingService } from './pricing.service';
 import { CreateOrderDto } from './dto/create-order.dto';
+import { QuoteOrderDto } from './dto/quote-order.dto';
 import { VerifyPaymentDto } from './dto/verify-payment.dto';
 import { CompleteTestPaymentDto } from './dto/complete-test-payment.dto';
 import { Roles } from '../../common/decorators/roles.decorator';
@@ -31,7 +33,34 @@ import { Role } from '@prisma/client';
 @ApiTags('Payments')
 @Controller('payments')
 export class PaymentsController {
-  constructor(private readonly paymentsService: PaymentsService) {}
+  constructor(
+    private readonly paymentsService: PaymentsService,
+    private readonly pricingService: PricingService,
+  ) {}
+
+  /**
+   * The price breakdown shown before payment: course fee, convenience fee and
+   * total. Computed by the same service that prices the real order, so what the
+   * customer is shown is exactly what they will be charged — the fee is never
+   * hidden and never differs at the last step.
+   */
+  @Public()
+  @Post('quote')
+  @HttpCode(HttpStatus.OK)
+  @ApiOperation({ summary: 'Price breakdown for a course plan or bundle' })
+  @ApiResponse({ status: 200, description: 'Quote returned' })
+  @ApiResponse({ status: 404, description: 'Course/Bundle not found or not published' })
+  async quote(@Body() dto: QuoteOrderDto) {
+    const country = await this.pricingService.resolveCountry(dto.email, dto.country);
+
+    return dto.bundleId
+      ? this.pricingService.quoteBundle(dto.bundleId, country)
+      : this.pricingService.quoteCoursePlan(
+          dto.courseId as string,
+          dto.planId as string,
+          country,
+        );
+  }
 
   @Public()
   @Post('create-order')

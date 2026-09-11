@@ -4,6 +4,7 @@ import { AnimatePresence, motion } from 'framer-motion';
 import { OtpInput, OTP_SUCCESS_HOLD_MS } from '@/components/ui/OtpInput';
 import { Seo } from '@/components/ui/Seo';
 import { useToast } from '@/components/ui/Toast';
+import { useOtpCooldown } from '@/hooks/use-otp-cooldown';
 import { useSendOtp } from '@/hooks/use-auth';
 import { useCustomerLogin } from '@/hooks/use-portal';
 import { useCustomerStore } from '@/store/customer-store';
@@ -31,7 +32,10 @@ export default function PortalLogin() {
   const [email, setEmail] = useState(emailParam || '');
   const [otp, setOtp] = useState('');
   const [otpStep, setOtpStep] = useState(false);
-  const [countdown, setCountdown] = useState(0);
+  // Anchored to a stored deadline and to the server's own `retryAfterSeconds`,
+  // so refreshing the page or opening a second tab cannot restart it.
+  const cooldown = useOtpCooldown(email);
+  const countdown = cooldown.secondsLeft;
 
   const from = redirectParam || (location.state as { from?: { pathname?: string } } | null)?.from?.pathname;
 
@@ -48,36 +52,28 @@ export default function PortalLogin() {
     }
   }, [isHydrated, customer, navigate]);
 
-  useEffect(() => {
-    if (countdown <= 0) {
-      return;
-    }
-    const timer = window.setInterval(() => {
-      setCountdown((value) => {
-        if (value <= 1) {
-          window.clearInterval(timer);
-          return 0;
-        }
-        return value - 1;
-      });
-    }, 1000);
-    return () => window.clearInterval(timer);
-  }, [countdown]);
-
   const sendOtpForEmail = () => {
-    if (!email) {
+    if (!email || cooldown.isLocked) {
       return;
     }
     sendOtp.mutate(
-      { email },
+      { email, purpose: 'STUDENT_LOGIN' },
       {
         onSuccess: () => {
           setOtpStep(true);
-          setCountdown(RESEND_SECONDS);
+          cooldown.start(RESEND_SECONDS);
           toast.success(`OTP sent to ${email}`);
         },
         onError: (error) => {
-          toast.error(getApiError(error) ?? 'Failed to send OTP. Please try again.');
+          // A lockout answer re-arms the countdown from the server's own
+          // remaining time, so clearing local state gains nothing.
+          const locked = cooldown.adoptFromError(error);
+          toast.error(
+            getApiError(error) ??
+              (locked
+                ? 'Too many attempts. Please wait before trying again.'
+                : 'Failed to send OTP. Please try again.'),
+          );
         },
       },
     );
@@ -99,6 +95,9 @@ export default function PortalLogin() {
           window.setTimeout(() => navigate(from ?? '/portal', { replace: true }), OTP_SUCCESS_HOLD_MS);
         },
         onError: (error) => {
+          // Too many wrong codes locks the address server-side; mirror that
+          // lock in the UI so the send button stays disabled through a refresh.
+          cooldown.adoptFromError(error);
           toast.error(getApiError(error) ?? 'Invalid or expired OTP. Please try again.');
         },
       },
@@ -196,12 +195,22 @@ export default function PortalLogin() {
 
               <button
                 type="submit"
-                disabled={sendOtp.isPending}
+                disabled={sendOtp.isPending || cooldown.isLocked}
                 className="btn-primary w-full py-3"
               >
-                {sendOtp.isPending ? 'Sending…' : 'Send OTP'}
-                {!sendOtp.isPending && <Icon name="arrow-right" size={16} />}
+                {sendOtp.isPending
+                  ? 'Sending…'
+                  : cooldown.isLocked
+                    ? `Try again in ${countdown}s`
+                    : 'Send OTP'}
+                {!sendOtp.isPending && !cooldown.isLocked && <Icon name="arrow-right" size={16} />}
               </button>
+
+              {cooldown.isLocked && (
+                <p className="text-center text-sm text-slate-500">
+                  Too many attempts. Please wait {countdown}s before requesting another code.
+                </p>
+              )}
             </motion.form>
           ) : (
             <motion.form
@@ -235,7 +244,8 @@ export default function PortalLogin() {
                   onClick={() => {
                     setOtp('');
                     setOtpStep(false);
-                    setCountdown(0);
+                    // The cooldown belongs to the address, not to the step —
+                    // it is re-read for whatever email is entered next.
                   }}
                   className="font-medium text-brand-600 hover:underline"
                 >

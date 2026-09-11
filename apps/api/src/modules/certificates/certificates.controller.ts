@@ -9,21 +9,28 @@ import {
   HttpCode,
   HttpStatus,
   Res,
+  Req,
 } from '@nestjs/common';
 import { ApiTags, ApiOperation, ApiResponse, ApiQuery, ApiBearerAuth } from '@nestjs/swagger';
 import { CertificateStatus } from '@prisma/client';
-import { Response } from 'express';
+import { Request, Response } from 'express';
 import { CertificatesService } from './certificates.service';
 import { GenerateCertificateDto } from './dto/generate-certificate.dto';
+import { CorrectCertificateNameDto } from './dto/correct-certificate-name.dto';
 import { Roles } from '../../common/decorators/roles.decorator';
 import { CurrentUser } from '../../common/decorators/current-user.decorator';
+import { SkipAudit } from '../../common/decorators/skip-audit.decorator';
+import { RequestClientInfoService } from '../../common/services/request-client-info.service';
 import { Role } from '@prisma/client';
 
 @ApiTags('Certificates')
 @Roles(Role.ADMIN)
 @Controller('certificates')
 export class CertificatesController {
-  constructor(private readonly certificatesService: CertificatesService) {}
+  constructor(
+    private readonly certificatesService: CertificatesService,
+    private readonly requestClientInfoService: RequestClientInfoService,
+  ) {}
 
   @Post()
   @HttpCode(HttpStatus.CREATED)
@@ -134,6 +141,28 @@ export class CertificatesController {
   @ApiResponse({ status: 404, description: 'Certificate not found' })
   send(@Param('id') id: string) {
     return this.certificatesService.send(id);
+  }
+
+  @Patch(':id/name')
+  @SkipAudit()
+  @HttpCode(HttpStatus.OK)
+  @ApiOperation({
+    summary: '[Admin] Correct the name printed on an issued certificate',
+  })
+  @ApiResponse({ status: 200, description: 'Certificate name corrected' })
+  @ApiResponse({ status: 404, description: 'Certificate not found' })
+  correctName(
+    @Param('id') id: string,
+    @Body() dto: CorrectCertificateNameDto,
+    @CurrentUser() admin: { id: string; email: string; name: string; role: Role },
+    @Req() request: Request,
+  ) {
+    // Skipping the generic audit interceptor: the service writes a richer
+    // CERTIFICATE_NAME_CORRECTED entry carrying the previous and new name.
+    return this.certificatesService.correctStudentName(id, dto.studentName, admin, {
+      ...this.requestClientInfoService.info(request),
+      reason: dto.reason,
+    });
   }
 
   @Patch(':id/revoke')

@@ -18,13 +18,15 @@ import { PrismaService } from '../../prisma/prisma.service';
 import { NotificationsService } from '../notifications/notifications.service';
 import { AuditLogService } from '../audit-log/audit-log.service';
 import { AuthAbuseService } from '../security/auth-abuse.service';
-import { SendOtpDto, VerifyOtpDto } from './dto/otp.dto';
+import { ContactDetailsService } from '../../common/services/contact-details.service';
+import { OtpPurpose, SendOtpDto, VerifyOtpDto } from './dto/otp.dto';
 import { CompleteRegistrationDto } from './dto/complete-registration.dto';
 import { JwtPayload } from './strategies/jwt.strategy';
 
 export const OTP_TTL_MS = 5 * 60 * 1000;
 export const OTP_MAX_VERIFY_ATTEMPTS = 3;
 export const OTP_LOCK_MS = 5 * 60 * 1000;
+export const OTP_RESEND_COOLDOWN_MS = 60 * 1000;
 
 export interface RequestContext {
   ipAddress?: string;
@@ -49,6 +51,7 @@ export class AuthService {
     private notificationsService: NotificationsService,
     private auditLogService: AuditLogService,
     private authAbuseService: AuthAbuseService,
+    private contactDetailsService: ContactDetailsService,
   ) {}
 
   async sendOtp(dto: SendOtpDto, context: RequestContext = {}) {
@@ -59,15 +62,21 @@ export class AuthService {
     // vector against the recipient.
     await this.authAbuseService.assertAllowed(this.ip(context), email);
 
+    // Sign-in codes are only ever generated for an address that can actually
+    // sign in. Checking here rather than at verification means an unregistered
+    // address never receives mail at all, instead of being told "invalid user"
+    // after a code was already sent to it.
+    await this.assertEligibleForOtp(email, dto.purpose, context);
+
     const previous = await this.prismaService.oTPSession.findFirst({
       where: { email },
       orderBy: { createdAt: 'desc' },
     });
     if (previous?.lockedUntil && previous.lockedUntil > new Date()) {
-      throw new HttpException('Please wait before requesting another OTP', HttpStatus.TOO_MANY_REQUESTS);
+      throw this.otpCooldown(previous.lockedUntil);
     }
-    if (previous && Date.now() - previous.createdAt.getTime() < 60_000) {
-      throw new HttpException('Please wait before requesting another OTP', HttpStatus.TOO_MANY_REQUESTS);
+    if (previous && Date.now() - previous.createdAt.getTime() < OTP_RESEND_COOLDOWN_MS) {
+      throw this.otpCooldown(new Date(previous.createdAt.getTime() + OTP_RESEND_COOLDOWN_MS));
     }
     const otp = this.generateOtp();
     const otpHash = await bcrypt.hash(otp, 10);
@@ -198,7 +207,9 @@ export class AuthService {
     await this.authAbuseService.assertAllowed(this.ip(context), email);
 
     try {
-      const mobile = dto.mobile.replace(/[\s-]/g, '');
+      // Validated against the rules of the selected country, not a single
+      // hard-coded Indian pattern, and stored in a canonical shape.
+      const contact = this.contactDetailsService.normalise(dto.mobile, dto.country);
       const session = await this.findValidSession(email);
       await this.markAttemptOrLock(session, dto.otp);
 
@@ -215,8 +226,27 @@ export class AuthService {
       const customer = await this.prismaService.$transaction(async (tx) => {
         const current = await tx.customer.findUnique({ where: { email } });
         const saved = current
-          ? await tx.customer.update({ where: { id: current.id }, data: { name: dto.name.trim(), mobile, lastLoginAt: new Date(), deletedAt: null } })
-          : await tx.customer.create({ data: { name: dto.name.trim(), email, mobile, lastLoginAt: new Date() } });
+          ? await tx.customer.update({
+              where: { id: current.id },
+              data: {
+                name: dto.name.trim(),
+                mobile: contact.nationalNumber,
+                countryCode: contact.countryCode,
+                country: contact.country,
+                lastLoginAt: new Date(),
+                deletedAt: null,
+              },
+            })
+          : await tx.customer.create({
+              data: {
+                name: dto.name.trim(),
+                email,
+                mobile: contact.nationalNumber,
+                countryCode: contact.countryCode,
+                country: contact.country,
+                lastLoginAt: new Date(),
+              },
+            });
         await tx.customerRegistrationInterest.upsert({
           where: { customerId: saved.id },
           create: { customerId: saved.id, productType: dto.productType, selectedCourseId: dto.productType === ProductInterestType.COURSE ? dto.selectedCourseId : null, selectedBundleId: dto.productType === ProductInterestType.BUNDLE ? dto.selectedBundleId : null },
@@ -278,8 +308,13 @@ export class AuthService {
         where: { email },
       });
 
-      if (!admin) {
-        throw new UnauthorizedException('This email is not registered as an admin');
+      // Checked again at sign-in, not only when the code was requested: the
+      // allowlist could have changed in between, and this is the point where
+      // access is actually granted.
+      if (!admin || !this.isAdminEmailAllowed(email)) {
+        throw new UnauthorizedException(
+          'This Email Not Authorize for admin-panel',
+        );
       }
 
       const tokens = await this.generateTokens(
@@ -549,6 +584,120 @@ export class AuthService {
     return { message: 'Session revoked successfully' };
   }
 
+  /**
+   * Whether an address is permitted to reach the admin panel.
+   *
+   * The `Admin` table stays the source of truth for *who* an admin is, so
+   * adding or removing one never needs a deployment. `ADMIN_ALLOWLIST` is an
+   * optional second gate on top: when set, only the addresses it names may sign
+   * in as admin, regardless of what rows exist. That guards against a stale or
+   * mistakenly re-added admin row granting access.
+   *
+   * Unset means "trust the table", which is the behaviour that existed before
+   * and keeps a misconfigured deployment from locking every admin out.
+   */
+  private isAdminEmailAllowed(email: string): boolean {
+    const configured = this.configService.get<string>('ADMIN_ALLOWLIST');
+
+    if (!configured?.trim()) {
+      return true;
+    }
+
+    return configured
+      .split(',')
+      .map((entry) => entry.trim().toLowerCase())
+      .filter(Boolean)
+      .includes(email.toLowerCase());
+  }
+
+  /**
+   * Rejects a sign-in OTP request for an address that has no account able to
+   * use it. Registration and checkout deliberately skip this — onboarding a
+   * brand-new address is the entire point of those flows.
+   */
+  private async assertEligibleForOtp(
+    email: string,
+    purpose: OtpPurpose,
+    context: RequestContext,
+  ): Promise<void> {
+    if (purpose === OtpPurpose.REGISTRATION) {
+      return;
+    }
+
+    const exists =
+      purpose === OtpPurpose.ADMIN_LOGIN
+        ? this.isAdminEmailAllowed(email) &&
+          Boolean(await this.prismaService.admin.findUnique({ where: { email }, select: { id: true } }))
+        : Boolean(
+            // A soft-deleted customer is not eligible to sign in, so it is
+            // treated exactly like an address that was never registered.
+            await this.prismaService.customer.findFirst({
+              where: { email, deletedAt: null },
+              select: { id: true },
+            }),
+          );
+
+    if (exists) {
+      return;
+    }
+
+    // Recorded so repeated probing of unknown addresses is visible in the audit
+    // trail and counts toward the layered abuse thresholds — the response below
+    // confirms whether an address is registered, so enumeration attempts need to
+    // be both rate-limited and reviewable.
+    void this.auditLogService.record({
+      actorEmail: email,
+      actorRole: purpose === OtpPurpose.ADMIN_LOGIN ? Role.ADMIN : Role.CUSTOMER,
+      action: 'OTP_REQUEST_UNKNOWN_ACCOUNT',
+      success: false,
+      ipAddress: context.ipAddress,
+      userAgent: context.userAgent,
+      metadata: { purpose },
+    });
+
+    await this.authAbuseService.recordFailure(this.ip(context), email, {
+      userAgent: context.userAgent,
+      reason: 'OTP requested for an address with no eligible account',
+    });
+
+    if (purpose === OtpPurpose.ADMIN_LOGIN) {
+      throw new UnauthorizedException('This Email Not Authorize for admin-panel');
+    }
+
+    throw new NotFoundException('No account found with this email address.');
+  }
+
+  /**
+   * A cooldown response the sign-in screen can render truthfully: the client
+   * cannot be trusted to remember a countdown across a refresh, so the server
+   * states how long is left. Only elapsed time is disclosed — never the limit,
+   * the attempt count, or which protection fired.
+   */
+  private otpCooldown(until: Date): HttpException {
+    return this.retryAfter(until, 'Please wait before requesting another OTP');
+  }
+
+  private otpLockout(until: Date): HttpException {
+    return this.retryAfter(
+      until,
+      'Too many invalid attempts. Please wait before trying again.',
+    );
+  }
+
+  private retryAfter(until: Date, message: string): HttpException {
+    const retryAfterSeconds = Math.max(1, Math.ceil((until.getTime() - Date.now()) / 1000));
+
+    return new HttpException(
+      {
+        statusCode: HttpStatus.TOO_MANY_REQUESTS,
+        message,
+        error: 'Too Many Requests',
+        retryAfterSeconds,
+      },
+      HttpStatus.TOO_MANY_REQUESTS,
+    );
+  }
+
   private async findValidSession(email: string) {
     const session = await this.prismaService.oTPSession.findFirst({
       where: { email },
@@ -560,10 +709,7 @@ export class AuthService {
     }
 
     if (session.lockedUntil && session.lockedUntil > new Date()) {
-      throw new HttpException(
-        'Too many invalid attempts. Please request a new OTP and try again later.',
-        HttpStatus.TOO_MANY_REQUESTS,
-      );
+      throw this.otpLockout(session.lockedUntil);
     }
 
     if (session.verifiedAt) {

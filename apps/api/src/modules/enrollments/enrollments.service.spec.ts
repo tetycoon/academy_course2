@@ -6,6 +6,7 @@ import { PrismaService } from '../../prisma/prisma.service';
 import { NotificationsService } from '../notifications/notifications.service';
 import { CertificatesService } from '../certificates/certificates.service';
 import { AuditLogService } from '../audit-log/audit-log.service';
+import { RequestContextService } from '../../common/context/request-context';
 
 const mockPrismaService = {
   enrollment: {
@@ -78,6 +79,9 @@ describe('EnrollmentsService', () => {
         { provide: NotificationsService, useValue: mockNotificationsService },
         { provide: CertificatesService, useValue: mockCertificatesService },
         { provide: AuditLogService, useValue: mockAuditLogService },
+        // No HTTP request in a unit test, so no device context — which is
+        // exactly how a queue worker or scheduled job sees it too.
+        { provide: RequestContextService, useValue: { deviceId: () => undefined, get: () => undefined } },
       ],
     }).compile();
 

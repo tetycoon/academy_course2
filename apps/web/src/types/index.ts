@@ -46,6 +46,8 @@ export interface CoursePlan {
   id: string;
   planName: string;
   price: number | string;
+  /** Surcharge for customers outside India; 0 means none. */
+  conventionalFee?: number | string;
   duration: string | null;
   features: string[] | null;
   validity: number | null;
@@ -144,6 +146,54 @@ export interface AdminOtpLoginInput {
   otp: string;
 }
 
+/**
+ * Why an OTP is being requested. Login purposes require an existing, eligible
+ * account before any code is generated; REGISTRATION is for checkout/sign-up,
+ * where the address is expected to be new.
+ */
+export type OtpPurpose = 'STUDENT_LOGIN' | 'ADMIN_LOGIN' | 'REGISTRATION';
+
+/** A country the platform accepts, with its dialling code. */
+export interface SupportedCountry {
+  country: string;
+  countryCode: string;
+}
+
+/**
+ * Price breakdown from the server. The frontend only ever displays these
+ * figures — it never computes a total, so what is shown is always what will be
+ * charged.
+ */
+export interface PriceQuote {
+  currency: 'INR';
+  coursePrice: number;
+  conventionalFee: number;
+  total: number;
+  country: string;
+  isInternational: boolean;
+}
+
+export type DeviceAccessRequestStatus = 'PENDING' | 'APPROVED' | 'REJECTED';
+
+export interface DeviceAccessRequest {
+  id: string;
+  enrollmentId: string;
+  status: DeviceAccessRequestStatus;
+  requestedAgent: string | null;
+  requestedDeviceLabel?: string;
+  currentDevice: string | null;
+  decidedByEmail: string | null;
+  decidedAt: string | null;
+  decisionNote: string | null;
+  createdAt: string;
+  customer?: { id: string; name: string; email: string };
+  enrollment?: {
+    id: string;
+    completedAt: string | null;
+    course: { id: string; title: string };
+  };
+}
+
 export interface CourseListParams {
   page?: number;
   pageSize?: number;
@@ -210,6 +260,8 @@ export interface CreateCoursePlanInput {
   courseId: string;
   planName: string;
   price: number;
+  /** Surcharge applied only to customers outside India; 0 means none. */
+  conventionalFee?: number;
   duration?: string;
   features?: string[];
   validity?: number;
@@ -250,7 +302,10 @@ export interface CustomerDetail extends CustomerListItem {
 
 export interface UpdateCustomerInput {
   name?: string;
+  /** WhatsApp number, national part only — validated per country server-side. */
   mobile?: string;
+  /** ISO 3166-1 alpha-2. */
+  country?: string;
   city?: string;
   state?: string;
 }
@@ -481,8 +536,15 @@ export interface CertificateListItem {
   certificateUrl: string | null;
   status: CertificateStatusType;
   issuedAt: string;
+  studentName?: string;
   customer: CustomerRef;
   course: CourseRef;
+}
+
+export interface CorrectCertificateNameInput {
+  id: string;
+  studentName: string;
+  reason?: string;
 }
 
 export interface GenerateCertificateInput {
@@ -651,7 +713,12 @@ export interface CustomerProfile {
   id: string;
   name: string;
   email: string;
+  /** WhatsApp number, national part only. */
   mobile: string | null;
+  /** Dialling code including the "+". */
+  countryCode?: string | null;
+  /** ISO 3166-1 alpha-2. */
+  country?: string | null;
   city: string | null;
   state: string | null;
   lastLoginAt: string | null;
@@ -668,7 +735,10 @@ export interface CustomerLoginResult {
 
 export interface UpdateCustomerProfileInput {
   name?: string;
+  /** WhatsApp number — validated against the country server-side. */
   mobile?: string;
+  /** ISO 3166-1 alpha-2. */
+  country?: string;
   city?: string;
   state?: string;
 }

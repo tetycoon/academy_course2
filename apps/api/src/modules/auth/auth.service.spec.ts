@@ -13,6 +13,8 @@ import { PrismaService } from '../../prisma/prisma.service';
 import { NotificationsService } from '../notifications/notifications.service';
 import { AuditLogService } from '../audit-log/audit-log.service';
 import { AuthAbuseService } from '../security/auth-abuse.service';
+import { OtpPurpose } from './dto/otp.dto';
+import { ContactDetailsService } from '../../common/services/contact-details.service';
 
 jest.mock('bcrypt', () => ({
   hash: jest.fn(),
@@ -113,6 +115,9 @@ describe('AuthService', () => {
         { provide: NotificationsService, useValue: mockNotificationsService },
         { provide: AuditLogService, useValue: mockAuditLogService },
         { provide: AuthAbuseService, useValue: mockAuthAbuseService },
+        // The real validator: registration writes a phone number, and stubbing
+        // the rule would let an invalid number pass these tests.
+        { provide: ContactDetailsService, useClass: ContactDetailsService },
       ],
     }).compile();
 
@@ -137,7 +142,7 @@ describe('AuthService', () => {
       bcryptMock.hash.mockResolvedValue('hashed-otp' as never);
       mockPrismaService.oTPSession.create.mockResolvedValue({ id: 'otp-1' });
 
-      const result = await service.sendOtp({ email: ' Student@Example.COM ' });
+      const result = await service.sendOtp({ email: ' Student@Example.COM ', purpose: OtpPurpose.REGISTRATION });
 
       expect(mockPrismaService.oTPSession.deleteMany).toHaveBeenCalledWith({
         where: { email: 'student@example.com' },
@@ -161,6 +166,95 @@ describe('AuthService', () => {
       });
 
       jest.useRealTimers();
+    });
+
+    describe('account existence gate', () => {
+      // A code must never be mailed to an address that cannot sign in. Checking
+      // at send time replaces the old behaviour of sending first and only
+      // saying "invalid user" after the student typed the code in.
+      it('refuses a student sign-in code for an unknown address', async () => {
+        mockPrismaService.customer.findFirst.mockResolvedValue(null);
+
+        await expect(
+          service.sendOtp({ email: 'ghost@example.com', purpose: OtpPurpose.STUDENT_LOGIN }),
+        ).rejects.toThrow('No account found with this email address.');
+
+        expect(notifications.sendOtpEmail).not.toHaveBeenCalled();
+        expect(mockPrismaService.oTPSession.create).not.toHaveBeenCalled();
+      });
+
+      it('treats a soft-deleted student as having no account', async () => {
+        mockPrismaService.customer.findFirst.mockResolvedValue(null);
+
+        await expect(
+          service.sendOtp({ email: 'removed@example.com', purpose: OtpPurpose.STUDENT_LOGIN }),
+        ).rejects.toThrow('No account found with this email address.');
+
+        // The lookup itself must exclude soft-deleted rows.
+        expect(mockPrismaService.customer.findFirst).toHaveBeenCalledWith({
+          where: { email: 'removed@example.com', deletedAt: null },
+          select: { id: true },
+        });
+        expect(notifications.sendOtpEmail).not.toHaveBeenCalled();
+      });
+
+      it('refuses an admin sign-in code for an address that is not an admin', async () => {
+        mockPrismaService.admin.findUnique.mockResolvedValue(null);
+
+        await expect(
+          service.sendOtp({ email: 'student@example.com', purpose: OtpPurpose.ADMIN_LOGIN }),
+        ).rejects.toThrow('This Email Not Authorize for admin-panel');
+
+        expect(notifications.sendOtpEmail).not.toHaveBeenCalled();
+      });
+
+      it('sends a student sign-in code when the account exists', async () => {
+        bcryptMock.hash.mockResolvedValue('hashed-otp' as never);
+        mockPrismaService.customer.findFirst.mockResolvedValue({ id: 'customer-1' });
+        mockPrismaService.oTPSession.findFirst.mockResolvedValue(null);
+        mockPrismaService.oTPSession.create.mockResolvedValue({ id: 'otp-1' });
+
+        await expect(
+          service.sendOtp({ email: 'student@example.com', purpose: OtpPurpose.STUDENT_LOGIN }),
+        ).resolves.toMatchObject({ message: 'OTP sent successfully' });
+
+        expect(notifications.sendOtpEmail).toHaveBeenCalled();
+      });
+
+      it('still onboards a brand-new address through registration', async () => {
+        bcryptMock.hash.mockResolvedValue('hashed-otp' as never);
+        mockPrismaService.customer.findFirst.mockResolvedValue(null);
+        mockPrismaService.oTPSession.findFirst.mockResolvedValue(null);
+        mockPrismaService.oTPSession.create.mockResolvedValue({ id: 'otp-1' });
+
+        await expect(
+          service.sendOtp({ email: 'brand-new@example.com', purpose: OtpPurpose.REGISTRATION }),
+        ).resolves.toMatchObject({ message: 'OTP sent successfully' });
+
+        expect(notifications.sendOtpEmail).toHaveBeenCalled();
+      });
+    });
+
+    describe('resend cooldown', () => {
+      it('reports how long is left so the UI can survive a refresh', async () => {
+        jest.useFakeTimers();
+        jest.setSystemTime(new Date('2026-08-01T10:00:30Z'));
+        mockPrismaService.customer.findFirst.mockResolvedValue({ id: 'customer-1' });
+        mockPrismaService.oTPSession.findFirst.mockResolvedValue({
+          ...mockOtpSession,
+          createdAt: new Date('2026-08-01T10:00:00Z'),
+        });
+
+        const error = await service
+          .sendOtp({ email: 'student@example.com', purpose: OtpPurpose.STUDENT_LOGIN })
+          .catch((caught) => caught);
+
+        expect(error.getStatus()).toBe(HttpStatus.TOO_MANY_REQUESTS);
+        expect(error.getResponse()).toMatchObject({ retryAfterSeconds: 30 });
+        expect(notifications.sendOtpEmail).not.toHaveBeenCalled();
+
+        jest.useRealTimers();
+      });
     });
   });
 
@@ -297,7 +391,7 @@ describe('AuthService', () => {
         service.verifyOtp({ email: 'student@example.com', otp: '123456' }),
       ).rejects.toMatchObject({
         status: HttpStatus.TOO_MANY_REQUESTS,
-        message: 'Too many invalid attempts. Please request a new OTP and try again later.',
+        message: 'Too many invalid attempts. Please wait before trying again.',
       });
 
       jest.useRealTimers();

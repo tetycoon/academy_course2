@@ -10,7 +10,7 @@ import {
   HttpCode,
   HttpStatus,
 } from '@nestjs/common';
-import { ApiTags, ApiOperation, ApiResponse, ApiBearerAuth, ApiQuery } from '@nestjs/swagger';
+import { ApiTags, ApiOperation, ApiBearerAuth, ApiQuery } from '@nestjs/swagger';
 import { QuestionsService } from './questions.service';
 import { CreateQuestionDto } from './dto/create-question.dto';
 import { CreateAnswerDto } from './dto/create-answer.dto';
@@ -36,7 +36,6 @@ export class QuestionsController {
   @ApiQuery({ name: 'search', required: false, type: String })
   @ApiQuery({ name: 'status', required: false, enum: QuestionStatus })
   @ApiQuery({ name: 'videoId', required: false, type: String })
-  @ApiQuery({ name: 'myQuestions', required: false, type: Boolean })
   @ApiQuery({ name: 'page', required: false, type: Number })
   @ApiQuery({ name: 'pageSize', required: false, type: Number })
   findByCourse(
@@ -45,15 +44,16 @@ export class QuestionsController {
     @Query('search') search?: string,
     @Query('status') status?: QuestionStatus,
     @Query('videoId') videoId?: string,
-    @Query('myQuestions') myQuestions?: string,
     @Query('page') page?: string,
     @Query('pageSize') pageSize?: string,
   ) {
+    // `customerId` comes from the verified JWT, never from the request body or
+    // query string. The old `myQuestions` toggle is deliberately gone: results
+    // are always scoped to the authenticated student.
     return this.questionsService.findByCourse(courseId, customerId, {
       search,
       status,
       videoId,
-      myQuestions: myQuestions === 'true' || myQuestions === '1',
       page: page ? parseInt(page, 10) : undefined,
       pageSize: pageSize ? parseInt(pageSize, 10) : undefined,
     });

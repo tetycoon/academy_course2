@@ -133,7 +133,7 @@ model Admin {
   createdAt   DateTime  @default(now())
   updatedAt   DateTime  @updatedAt
 
-  answers         CourseAnswer[]
+  answers CourseAnswer[]
 
   @@index([email])
 }
@@ -159,7 +159,17 @@ model Customer {
   id          String    @id @default(uuid())
   name        String
   email       String    @unique
+  // Stored as the national number without the dialling code, alongside the
+  // ISO country it belongs to. Keeping the two apart is what lets the number be
+  // validated per country instead of against a single hard-coded Indian rule.
+  // The column keeps its original name so existing rows and queries are undisturbed.
   mobile      String?
+  countryCode String?
+  // ISO 3166-1 alpha-2. Existing rows are backfilled to "IN": every account
+  // predates international sign-up and passed an India-only phone rule, and the
+  // value decides whether a convenience fee applies — defaulting anything else
+  // would silently overcharge established customers.
+  country     String?   @default("IN")
   city        String?
   state       String?
   lastLoginAt DateTime?
@@ -177,6 +187,8 @@ model Customer {
   invitations              CourseAccessInvitation[]
   questions                CourseQuestion[]
   answers                  CourseAnswer[]
+  trustedDevices           TrustedDevice[]
+  deviceAccessRequests     DeviceAccessRequest[]
 
   @@index([email])
   @@index([mobile])
@@ -254,6 +266,65 @@ model AuditLog {
   @@index([createdAt])
 }
 
+enum DeviceAccessRequestStatus {
+  PENDING
+  APPROVED
+  REJECTED
+}
+
+// A browser/device a student has verified with an emailed code.
+//
+// Identity comes from a random id issued to the browser and stored in an
+// httpOnly cookie, hardened with a user-agent hash — deliberately NOT the IP
+// address, which changes as a student moves between mobile data, home and
+// office without them having changed device at all.
+model TrustedDevice {
+  id         String   @id @default(uuid())
+  customerId String
+  deviceId   String
+  label      String?
+  userAgent  String?
+  lastSeenIp String?
+  verifiedAt DateTime @default(now())
+  lastSeenAt DateTime @default(now())
+  createdAt  DateTime @default(now())
+  updatedAt  DateTime @updatedAt
+
+  customer Customer @relation(fields: [customerId], references: [id], onDelete: Cascade)
+
+  @@unique([customerId, deviceId])
+  @@index([customerId])
+  @@index([lastSeenAt])
+}
+
+// A student asking for a completed course to be released to a new device.
+// Resolved by an admin; approval rebinds the course and never alters the
+// completion, the progress or the certificate.
+model DeviceAccessRequest {
+  id              String                    @id @default(uuid())
+  customerId      String
+  enrollmentId    String
+  requestedDevice String
+  requestedAgent  String?
+  currentDevice   String?
+  status          DeviceAccessRequestStatus @default(PENDING)
+  decidedByEmail  String?
+  decidedAt       DateTime?
+  decisionNote    String?
+  createdAt       DateTime                  @default(now())
+  updatedAt       DateTime                  @updatedAt
+
+  customer   Customer   @relation(fields: [customerId], references: [id], onDelete: Cascade)
+  enrollment Enrollment @relation(fields: [enrollmentId], references: [id], onDelete: Cascade)
+
+  // One open request per enrollment+device: re-asking must not queue duplicates
+  // for the support team to work through.
+  @@unique([enrollmentId, requestedDevice, status])
+  @@index([status])
+  @@index([customerId])
+  @@index([createdAt])
+}
+
 model CustomerRegistrationInterest {
   id               String              @id @default(uuid())
   customerId       String              @unique
@@ -309,8 +380,8 @@ model Course {
   createdAt     DateTime     @default(now())
   updatedAt     DateTime     @updatedAt
 
-  category                 Category?                 @relation(fields: [categoryId], references: [id], onDelete: SetNull)
-  trainer                  Trainer?                  @relation(fields: [trainerId], references: [id], onDelete: SetNull)
+  category                 Category?                      @relation(fields: [categoryId], references: [id], onDelete: SetNull)
+  trainer                  Trainer?                       @relation(fields: [trainerId], references: [id], onDelete: SetNull)
   plans                    CoursePlan[]
   registrationInterests    CustomerRegistrationInterest[] @relation("RegistrationInterestCourse")
   bundleItems              CourseBundleItem[]
@@ -334,16 +405,20 @@ model Course {
 }
 
 model CoursePlan {
-  id            String   @id @default(uuid())
-  courseId      String
-  planName      String
-  price         Decimal  @db.Decimal(10, 2)
-  duration      String?
-  features      Json?
-  validity      Int?
-  certAvailable Boolean  @default(true)
-  createdAt     DateTime @default(now())
-  updatedAt     DateTime @updatedAt
+  id              String   @id @default(uuid())
+  courseId        String
+  planName        String
+  price           Decimal  @db.Decimal(10, 2)
+  // Flat surcharge added for customers outside India. The course price itself is
+  // identical worldwide; this is the only difference, and zero means no
+  // surcharge at all. Never applied to an Indian customer.
+  conventionalFee Decimal  @default(0) @db.Decimal(10, 2)
+  duration        String?
+  features        Json?
+  validity        Int?
+  certAvailable   Boolean  @default(true)
+  createdAt       DateTime @default(now())
+  updatedAt       DateTime @updatedAt
 
   course      Course             @relation(fields: [courseId], references: [id], onDelete: Cascade)
   enrollments Enrollment[]
@@ -447,22 +522,22 @@ model Trainer {
 }
 
 model RecordedVideo {
-  id         String   @id @default(uuid())
-  courseId   String
-  moduleName String?
-  title      String
-  videoUrl   String
-  r2ObjectKey String? @unique
-  uploadStatus String @default("READY")
+  id             String   @id @default(uuid())
+  courseId       String
+  moduleName     String?
+  title          String
+  videoUrl       String
+  r2ObjectKey    String?  @unique
+  uploadStatus   String   @default("READY")
   uploadMimeType String?
-  fileSize   Int?
-  duration   String?
-  order      Int      @default(0)
-  isFree     Boolean  @default(false)
-  createdAt  DateTime @default(now())
-  updatedAt  DateTime @updatedAt
+  fileSize       Int?
+  duration       String?
+  order          Int      @default(0)
+  isFree         Boolean  @default(false)
+  createdAt      DateTime @default(now())
+  updatedAt      DateTime @updatedAt
 
-  course        Course          @relation(fields: [courseId], references: [id], onDelete: Cascade)
+  course        Course           @relation(fields: [courseId], references: [id], onDelete: Cascade)
   watchProgress WatchProgress[]
   questions     CourseQuestion[]
 
@@ -471,19 +546,19 @@ model RecordedVideo {
 }
 
 model Material {
-  id          String        @id @default(uuid())
-  courseId    String
-  moduleName  String?
-  title       String
-  fileUrl     String
-  r2ObjectKey String? @unique
-  uploadStatus String @default("READY")
+  id             String        @id @default(uuid())
+  courseId       String
+  moduleName     String?
+  title          String
+  fileUrl        String
+  r2ObjectKey    String?       @unique
+  uploadStatus   String        @default("READY")
   uploadMimeType String?
-  type        MaterialType?
-  fileSize    Int?
-  order       Int           @default(0)
-  createdAt   DateTime      @default(now())
-  updatedAt   DateTime      @updatedAt
+  type           MaterialType?
+  fileSize       Int?
+  order          Int           @default(0)
+  createdAt      DateTime      @default(now())
+  updatedAt      DateTime      @updatedAt
 
   course Course @relation(fields: [courseId], references: [id], onDelete: Cascade)
 
@@ -542,18 +617,26 @@ model Session {
 }
 
 model Enrollment {
-  id          String           @id @default(uuid())
-  customerId  String
-  courseId    String
-  planId      String?
-  trainerId   String?
-  batchId     String?
-  status      EnrollmentStatus @default(ACTIVE)
-  progress    Int              @default(0)
-  enrolledAt  DateTime         @default(now())
-  completedAt DateTime?
-  createdAt   DateTime         @default(now())
-  updatedAt   DateTime         @updatedAt
+  id                 String           @id @default(uuid())
+  customerId         String
+  courseId           String
+  planId             String?
+  trainerId          String?
+  batchId            String?
+  status             EnrollmentStatus @default(ACTIVE)
+  progress           Int              @default(0)
+  enrolledAt         DateTime         @default(now())
+  completedAt        DateTime?
+  // Device the course was completed on. Once set, replaying the completed course
+  // is restricted to this device until an admin approves a transfer.
+  //
+  // NULL means "not yet bound" and is deliberately treated as allowed: every
+  // enrollment completed before this feature existed has NULL here, and those
+  // students already paid for lifetime access. They are bound to whichever
+  // device they next use rather than being locked out retroactively.
+  completionDeviceId String?
+  createdAt          DateTime         @default(now())
+  updatedAt          DateTime         @updatedAt
 
   customer                 Customer                  @relation(fields: [customerId], references: [id], onDelete: Cascade)
   course                   Course                    @relation(fields: [courseId], references: [id], onDelete: Restrict)
@@ -563,6 +646,7 @@ model Enrollment {
   payment                  Payment?
   certificate              Certificate?
   bundlePaymentEnrollments BundlePaymentEnrollment[]
+  deviceAccessRequests     DeviceAccessRequest[]
 
   @@unique([customerId, courseId])
   @@index([customerId])
@@ -649,13 +733,19 @@ model CourseAccessInvitation {
   @@index([status])
 }
 
-
 model Certificate {
   id             String            @id @default(uuid())
   customerId     String
   courseId       String
   enrollmentId   String?           @unique
   certificateId  String            @unique
+  // The name printed on the certificate, captured at the moment of issue.
+  //
+  // This used to be read live from Customer.name, which meant a student could
+  // rename their profile and re-download the same certificate under a different
+  // name — and every certificate already issued changed with it. The name is now
+  // frozen here and can only be corrected by an admin.
+  studentName    String
   certificateUrl String?
   issuedAt       DateTime          @default(now())
   status         CertificateStatus @default(GENERATED)
@@ -765,4 +855,3 @@ model CourseAnswer {
   @@index([isBestAnswer])
   @@index([createdAt])
 }
-

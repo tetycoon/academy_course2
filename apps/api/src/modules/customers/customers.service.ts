@@ -13,10 +13,19 @@ import {
   Role,
 } from '@prisma/client';
 import { PrismaService } from '../../prisma/prisma.service';
+import { ContactDetailsService } from '../../common/services/contact-details.service';
 import { NotificationsService } from '../notifications/notifications.service';
 import { AuditLogService } from '../audit-log/audit-log.service';
 import { CreateInviteCustomerDto } from './dto/create-invite-customer.dto';
 import { ImportCustomersDto, ImportCustomerRowDto } from './dto/import-customers.dto';
+
+export type UpdateCustomerInput = {
+  name?: string;
+  mobile?: string;
+  country?: string;
+  city?: string;
+  state?: string;
+};
 
 export type CustomerListQuery = {
   page?: number;
@@ -32,6 +41,7 @@ export class CustomersService {
     private prismaService: PrismaService,
     private notificationsService: NotificationsService,
     private auditLogService: AuditLogService,
+    private contactDetailsService: ContactDetailsService,
   ) {}
 
   async findAll(query: CustomerListQuery = {}) {
@@ -127,7 +137,7 @@ export class CustomersService {
     return { message: 'Customer deleted successfully' };
   }
 
-  async update(id: string, dto: { name?: string; mobile?: string; city?: string; state?: string }) {
+  async update(id: string, dto: UpdateCustomerInput) {
     const customer = await this.prismaService.customer.findUnique({
       where: { id },
     });
@@ -136,13 +146,30 @@ export class CustomersService {
       throw new NotFoundException('Customer not found');
     }
 
+    // A number is only meaningful alongside the country whose rules it must
+    // satisfy, so the two are resolved together — falling back to what is
+    // already stored when only one of them is being changed.
+    const contact =
+      dto.mobile !== undefined || dto.country !== undefined
+        ? this.contactDetailsService.normalise(
+            dto.mobile ?? customer.mobile ?? '',
+            dto.country ?? customer.country,
+          )
+        : null;
+
     const updated = await this.prismaService.customer.update({
       where: { id },
       data: {
         name: dto.name,
-        mobile: dto.mobile,
         city: dto.city,
         state: dto.state,
+        ...(contact
+          ? {
+              mobile: contact.nationalNumber,
+              countryCode: contact.countryCode,
+              country: contact.country,
+            }
+          : {}),
       },
     });
 
@@ -158,6 +185,8 @@ export class CustomersService {
         name: true,
         email: true,
         mobile: true,
+        countryCode: true,
+        country: true,
         city: true,
         state: true,
         lastLoginAt: true,
@@ -172,10 +201,14 @@ export class CustomersService {
     return customer;
   }
 
-  async updateMe(
-    id: string,
-    dto: { name?: string; mobile?: string; city?: string; state?: string },
-  ) {
+  /**
+   * A student editing their own profile.
+   *
+   * Same rules as the admin path — including that renaming the profile has no
+   * effect on any certificate already issued, whose printed name was frozen at
+   * the moment it was awarded.
+   */
+  async updateMe(id: string, dto: UpdateCustomerInput) {
     return this.update(id, dto);
   }
 

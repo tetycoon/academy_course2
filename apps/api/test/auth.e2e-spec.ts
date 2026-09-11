@@ -1,9 +1,13 @@
 import { INestApplication } from '@nestjs/common';
+import request from 'supertest';
 import {
   createE2eApp,
   authHeader,
   customerToken,
   createPaidCustomer,
+  loginAdmin,
+  seedAdminOtp,
+  E2E_ADMIN,
 } from './e2e-utils';
 
 describe('Auth (e2e)', () => {
@@ -20,17 +24,24 @@ describe('Auth (e2e)', () => {
   });
 
   describe('OTP — functional checklist 7.2.1', () => {
+    // Fresh addresses per run. Requesting a code starts a resend cooldown and a
+    // failed-attempt lock that both outlive the process, so a fixed address makes
+    // the suite pass once and then 429 on every re-run inside the window.
+    const runId = Date.now();
+    const visitorEmail = `e2e-visitor-${runId}@example.com`;
+    const bruteEmail = `brute-${runId}@example.com`;
+
     it('returns 400 for invalid email on send', async () => {
       await http
         .post('/api/auth/otp/send')
-        .send({ email: 'not-an-email' })
+        .send({ email: 'not-an-email', purpose: 'REGISTRATION' })
         .expect(400);
     });
 
     it('returns 200 and sends OTP for a valid email', async () => {
       const res = await http
         .post('/api/auth/otp/send')
-        .send({ email: 'e2e-visitor@example.com' })
+        .send({ email: visitorEmail, purpose: 'REGISTRATION' })
         .expect(200);
 
       expect(res.body.success).toBe(true);
@@ -47,19 +58,19 @@ describe('Auth (e2e)', () => {
     it('returns 429 after too many failed attempts (brute-force lock)', async () => {
       await http
         .post('/api/auth/otp/send')
-        .send({ email: 'brute@example.com' })
+        .send({ email: bruteEmail, purpose: 'REGISTRATION' })
         .expect(200);
 
       for (let i = 0; i < 3; i++) {
         await http
           .post('/api/auth/otp/verify')
-          .send({ email: 'brute@example.com', otp: '000000' })
+          .send({ email: bruteEmail, otp: '000000' })
           .expect(401);
       }
 
       const res = await http
         .post('/api/auth/otp/verify')
-        .send({ email: 'brute@example.com', otp: '000000' })
+        .send({ email: bruteEmail, otp: '000000' })
         .expect(429);
 
       expect(res.body.statusCode).toBe(429);
@@ -67,21 +78,33 @@ describe('Auth (e2e)', () => {
   });
 
   describe('Admin auth — functional checklist 7.2.1', () => {
-    it('logs in with seeded admin credentials', async () => {
-      const res = await http
-        .post('/api/auth/login')
-        .send({ email: 'admin@antonycourses.com', password: 'admin123' })
-        .expect(200);
+    // Admin sign-in is passwordless, like the student flow. The old
+    // `/api/auth/login` password endpoint no longer exists, so these now
+    // exercise the OTP route that replaced it.
+    it('signs an admin in with an emailed OTP', async () => {
+      const token = await loginAdmin(http, prisma);
 
-      expect(res.body.data.accessToken).toBeTruthy();
-      expect(res.body.data.admin.email).toBe('admin@antonycourses.com');
+      expect(token).toBeTruthy();
     });
 
-    it('rejects invalid admin credentials with 401', async () => {
+    it('rejects an incorrect OTP with 401', async () => {
+      // A fresh code is required: the sign-in above consumed the previous one,
+      // and a used code is rejected as a bad request, not as a bad credential.
+      await seedAdminOtp(prisma);
+
       await http
-        .post('/api/auth/login')
-        .send({ email: 'admin@antonycourses.com', password: 'wrong-password' })
+        .post('/api/auth/admin/verify-otp')
+        .send({ email: E2E_ADMIN.email, otp: '000000' })
         .expect(401);
+    });
+
+    it('refuses to issue an admin code to an address that is not an admin', async () => {
+      const res = await http
+        .post('/api/auth/otp/send')
+        .send({ email: 'definitely-not-an-admin@example.com', purpose: 'ADMIN_LOGIN' })
+        .expect(401);
+
+      expect(res.body.message).toBe('This Email Not Authorize for admin-panel');
     });
 
     it('returns 401 on protected route without token', async () => {
@@ -93,7 +116,7 @@ describe('Auth (e2e)', () => {
         prisma,
         `customer-403-${Date.now()}@example.com`,
       );
-      const token = customerToken(app, customer.id);
+      const token = await customerToken(app, prisma, customer.id);
 
       await http
         .get('/api/courses/admin')
@@ -103,20 +126,23 @@ describe('Auth (e2e)', () => {
   });
 
   describe('Refresh token — functional checklist 7.2.1', () => {
-    it('issues a new access token with a valid refresh token', async () => {
-      const login = await http
-        .post('/api/auth/login')
-        .send({ email: 'admin@antonycourses.com', password: 'admin123' })
+    it('issues a new access token from the refresh cookie', async () => {
+      // The refresh token is never returned in a response body — it is set as
+      // an httpOnly cookie so page scripts cannot read it. The agent below
+      // keeps that cookie between requests, exactly as a browser would.
+      const agent = request.agent(app.getHttpServer());
+      const otp = await seedAdminOtp(prisma);
+
+      await agent
+        .post('/api/auth/admin/verify-otp')
+        .send({ email: E2E_ADMIN.email, otp })
         .expect(200);
 
-      const refreshToken = login.body.data.refreshToken;
-
-      const res = await http
-        .post('/api/auth/refresh')
-        .send({ refreshToken })
-        .expect(200);
+      const res = await agent.post('/api/auth/refresh').expect(200);
 
       expect(res.body.data.accessToken).toBeTruthy();
+      // Still absent from the body after rotation.
+      expect(res.body.data.refreshToken).toBeUndefined();
     });
 
     it('returns 401 with an invalid refresh token', async () => {

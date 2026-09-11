@@ -52,6 +52,8 @@ const EMPTY_FORM: FormState = {
 interface PlanFormState {
   planName: string;
   price: string;
+  /** Surcharge for customers outside India; blank or 0 means none. */
+  conventionalFee: string;
   duration: string;
   validity: string;
   certAvailable: boolean;
@@ -61,6 +63,7 @@ interface PlanFormState {
 const EMPTY_PLAN_FORM: PlanFormState = {
   planName: '',
   price: '',
+  conventionalFee: '',
   duration: '',
   validity: '',
   certAvailable: true,
@@ -74,6 +77,10 @@ function toPlanForm(plan: CoursePlan | null): PlanFormState {
   return {
     planName: plan.planName,
     price: String(plan.price),
+    conventionalFee:
+      plan.conventionalFee != null && Number(plan.conventionalFee) > 0
+        ? String(plan.conventionalFee)
+        : '',
     duration: plan.duration ?? '',
     validity: plan.validity != null ? String(plan.validity) : '',
     certAvailable: plan.certAvailable,
@@ -199,6 +206,10 @@ export function CourseFormModal({
       courseId: course.id,
       planName: planForm.planName.trim(),
       price: Number(planForm.price),
+      // Blank means no surcharge at all — Indian customers are never charged it.
+      conventionalFee: planForm.conventionalFee.trim()
+        ? Number(planForm.conventionalFee)
+        : 0,
       duration: planForm.duration.trim() || undefined,
       validity: planForm.validity.trim() ? Number(planForm.validity.trim()) : undefined,
       certAvailable: planForm.certAvailable,
@@ -469,7 +480,17 @@ export function CourseFormModal({
                   min={0}
                   value={planForm.price}
                   onChange={(event) => updatePlanField('price', event.target.value)}
-                  placeholder="Price (₹)"
+                  placeholder="Course price (₹)"
+                  className="input-base"
+                />
+                {/* Added only for customers outside India; the course price
+                    itself stays the same everywhere. */}
+                <input
+                  type="number"
+                  min={0}
+                  value={planForm.conventionalFee}
+                  onChange={(event) => updatePlanField('conventionalFee', event.target.value)}
+                  placeholder="Convenience fee (₹) — outside India, optional"
                   className="input-base"
                 />
                 <input

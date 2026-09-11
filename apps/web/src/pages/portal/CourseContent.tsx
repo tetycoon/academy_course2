@@ -7,6 +7,8 @@ import { Icon, type IconName } from '@/components/ui/Icon';
 import { useToast } from '@/components/ui/Toast';
 import { ProgressRing } from '@/components/portal/ProgressRing';
 import { CourseQASection } from '@/components/portal/CourseQASection';
+import { DeviceLockedNotice } from '@/components/portal/DeviceLockedNotice';
+import { readDeviceLock } from '@/hooks/use-device-access';
 import { Reveal } from '@/components/motion/Reveal';
 import { useReducedMotion } from '@/hooks/use-reduced-motion';
 import {
@@ -22,6 +24,12 @@ import { customerHttpGet } from '@/lib/customer-axios';
 import type { PortalMaterial } from '@/types';
 
 type Tab = 'videos' | 'sessions' | 'materials';
+
+/** How much playback may elapse between persisted checkpoints. */
+const SAVE_INTERVAL_SECONDS = 10;
+
+/** Speeds offered in the player. */
+const PLAYBACK_SPEEDS = [1, 1.25, 1.5] as const;
 
 const TABS: { value: Tab; label: string; icon: IconName }[] = [
   { value: 'videos', label: 'Recorded videos', icon: 'video' },
@@ -119,9 +127,15 @@ export default function CourseContent() {
   // allowed up to this mark; only jumping into never-watched territory blocks.
   const furthestWatchedRef = useRef(0);
   const lastSavedTimeRef = useRef(0);
+  // Last whole second pushed into React state, so `timeupdate` re-renders at
+  // most once per second instead of on every frame.
+  const displayedSecondRef = useRef(-1);
+  // Guards the one-shot resume seek per loaded source.
+  const resumeAppliedRef = useRef(false);
   const lastBlockedSeekToastRef = useRef(0);
   const [isFullscreen, setIsFullscreen] = useState(false);
   const [isPlaying, setIsPlaying] = useState(false);
+  const [playbackRate, setPlaybackRate] = useState<number>(1);
   const [isBuffering, setIsBuffering] = useState(false);
   const [currentTime, setCurrentTime] = useState(0);
   const [duration, setDuration] = useState(0);
@@ -176,6 +190,9 @@ export default function CourseContent() {
     const saved = selectedVideo?.watchProgress?.secondsWatched ?? 0;
     furthestWatchedRef.current = saved;
     lastSavedTimeRef.current = saved;
+    // A different source is loading: allow exactly one resume seek for it.
+    resumeAppliedRef.current = false;
+    displayedSecondRef.current = -1;
 
     customerHttpGet<{ url: string; expiresIn?: number }>(`/recorded-videos/${activeVideoId}/playback`)
       .then((result) => {
@@ -258,23 +275,82 @@ export default function CourseContent() {
     );
   }, [courseId, saveProgress, selectedVideoId]);
 
-  useEffect(() => {
-    const video = videoRef.current;
-    if (!video || !selectedVideoId) return;
+  /**
+   * Seek a freshly loaded element to the student's saved position, once.
+   *
+   * Resume previously required a finite, non-zero `duration` at the moment
+   * `loadedmetadata` fired; when the browser had not resolved it yet (`NaN`),
+   * the saved position was discarded and playback restarted from zero. The
+   * saved position alone is enough — duration is only used to clamp it when it
+   * happens to be known.
+   */
+  const applyResume = useCallback(
+    (el: HTMLVideoElement) => {
+      if (resumeAppliedRef.current) return;
 
-    const saveCheckpoint = () => {
-      if (
-        !video.paused &&
-        video.currentTime - lastSavedTimeRef.current >= 10
-      ) {
-        lastSavedTimeRef.current = video.currentTime;
-        const isNearEnd = video.duration > 0 && video.currentTime >= Math.floor(video.duration * 0.90);
-        handleSaveProgress(video.currentTime, isNearEnd);
+      const saved = selectedVideo?.watchProgress?.secondsWatched ?? 0;
+      if (saved <= 0) {
+        resumeAppliedRef.current = true;
+        return;
       }
+
+      const duration = Number.isFinite(el.duration) && el.duration > 0 ? el.duration : null;
+      // Leave a little room before the very end so resuming never lands on a
+      // position that immediately fires `ended`.
+      const target = duration ? Math.min(saved, Math.max(0, duration - 1)) : saved;
+      if (target <= 0) {
+        resumeAppliedRef.current = true;
+        return;
+      }
+
+      try {
+        el.currentTime = target;
+      } catch {
+        // Not seekable yet — leave the flag unset so the next media event retries.
+        return;
+      }
+
+      resumeAppliedRef.current = true;
+      furthestWatchedRef.current = Math.max(furthestWatchedRef.current, target);
+      lastSavedTimeRef.current = target;
+      displayedSecondRef.current = Math.floor(target);
+      setCurrentTime(target);
+    },
+    [selectedVideo],
+  );
+
+  /*
+   * Flush the furthest position reached before this player goes away.
+   *
+   * The periodic checkpoint only runs while the tab is visible and playing, so
+   * a student who signs out (or navigates away) between checkpoints would lose
+   * up to `SAVE_INTERVAL_SECONDS` of progress — and, before the checkpoint moved
+   * onto the always-attached `onTimeUpdate` handler, could lose the entire
+   * session and come back to 00:00. Persisting on hide and on unmount closes
+   * that window.
+   */
+  useEffect(() => {
+    if (!selectedVideoId) return;
+
+    const flush = () => {
+      const position = furthestWatchedRef.current;
+      if (position <= 0 || position <= lastSavedTimeRef.current) return;
+      lastSavedTimeRef.current = position;
+      handleSaveProgress(position, false);
     };
 
-    video.addEventListener('timeupdate', saveCheckpoint);
-    return () => video.removeEventListener('timeupdate', saveCheckpoint);
+    const onVisibilityChange = () => {
+      if (document.visibilityState === 'hidden') flush();
+    };
+
+    window.addEventListener('pagehide', flush);
+    document.addEventListener('visibilitychange', onVisibilityChange);
+
+    return () => {
+      window.removeEventListener('pagehide', flush);
+      document.removeEventListener('visibilitychange', onVisibilityChange);
+      flush();
+    };
   }, [handleSaveProgress, selectedVideoId]);
 
   const { moduleGroups, generalMaterials } = useMemo(() => {
@@ -487,6 +563,28 @@ export default function CourseContent() {
     );
   }
 
+  // A completed course opened from a device it was not completed on. Every tab
+  // is gated by the same backend rule, so the whole page is replaced with the
+  // explanation and the request button rather than showing broken sections.
+  const deviceLock = readDeviceLock(videos.error);
+  if (deviceLock) {
+    return (
+      <div className="space-y-6">
+        <Link
+          to="/portal/my-courses"
+          className="inline-flex items-center gap-1.5 text-sm font-medium text-slate-500 transition-colors hover:text-brand-700"
+        >
+          <Icon name="arrow-right" size={15} className="rotate-180" />
+          My Courses
+        </Link>
+        <DeviceLockedNotice
+          enrollmentId={deviceLock.enrollmentId ?? id}
+          courseTitle={enrollment?.course.title}
+        />
+      </div>
+    );
+  }
+
   return (
     <div className="space-y-6">
       <Link
@@ -646,23 +744,20 @@ export default function CourseContent() {
                         }}
                         onLoadedMetadata={(event) => {
                           const el = event.currentTarget;
-                          const dur = el.duration || 0;
+                          const dur = Number.isFinite(el.duration) ? el.duration : 0;
                           setDuration(dur);
-                          const saved = selectedVideo?.watchProgress?.secondsWatched ?? 0;
-                          const initialTime = saved > 0 && dur > 0 && saved < dur ? saved : 0;
-                          if (initialTime > 0) {
-                            try {
-                              el.currentTime = initialTime;
-                            } catch {
-                              // ignore if not seekable yet
-                            }
-                          }
-                          setCurrentTime(initialTime);
-                          furthestWatchedRef.current = Math.max(furthestWatchedRef.current, initialTime);
-                          lastSavedTimeRef.current = initialTime;
+                          applyResume(el);
+                          // Browsers reset the rate whenever the source changes,
+                          // so the student's choice is reapplied per lesson.
+                          el.playbackRate = playbackRate;
                           setIsBuffering(false);
                         }}
-                        onLoadedData={() => {
+                        onLoadedData={(event) => {
+                          // Some sources (and R2 range responses) report a usable
+                          // duration only after the first data arrives. Retry the
+                          // resume here so a not-yet-seekable element at metadata
+                          // time doesn't silently strand the student at 00:00.
+                          applyResume(event.currentTarget);
                           setIsBuffering(false);
                         }}
                         onCanPlay={() => {
@@ -729,7 +824,28 @@ export default function CourseContent() {
                           if (el.readyState >= 3) {
                             setIsBuffering(false);
                           }
-                          setCurrentTime(t);
+
+                          // `timeupdate` fires several times a second. Re-rendering
+                          // this whole page that often is what made playback feel
+                          // laggy, so the clock only advances on a whole-second
+                          // boundary — the visible readout is identical.
+                          const whole = Math.floor(t);
+                          if (whole !== displayedSecondRef.current) {
+                            displayedSecondRef.current = whole;
+                            setCurrentTime(t);
+                          }
+
+                          // Periodic persistence lives here, on a handler that is
+                          // always attached, rather than in an effect that could
+                          // run before the <video> element exists.
+                          if (!el.paused && t - lastSavedTimeRef.current >= SAVE_INTERVAL_SECONDS) {
+                            lastSavedTimeRef.current = t;
+                            const isNearEnd =
+                              Number.isFinite(el.duration) &&
+                              el.duration > 0 &&
+                              t >= Math.floor(el.duration * 0.9);
+                            handleSaveProgress(t, isNearEnd);
+                          }
                         }}
                         onSeeking={(event) => {
                           setIsVideoEnded(false);
@@ -870,11 +986,38 @@ export default function CourseContent() {
                           >
                             Restart
                           </button>
+                          {/* Playback speed. Only the rate the browser plays at
+                              changes — the file on R2 is untouched, and the
+                              anti-skip guard keeps working because it compares
+                              positions in the video's own timeline, which speed
+                              does not alter. */}
+                          <label className="ml-auto flex items-center gap-1.5 text-[11px] text-white/70">
+                            <span className="sr-only">Playback speed</span>
+                            <select
+                              value={playbackRate}
+                              disabled={isLoadingUrl || playbackError}
+                              onChange={(event) => {
+                                const rate = Number(event.target.value);
+                                setPlaybackRate(rate);
+                                if (videoRef.current) {
+                                  videoRef.current.playbackRate = rate;
+                                }
+                              }}
+                              className="video-control-btn cursor-pointer bg-transparent px-2 py-1 text-[11px] font-medium text-white/90 [&>option]:bg-slate-900"
+                              aria-label="Playback speed"
+                            >
+                              {PLAYBACK_SPEEDS.map((speed) => (
+                                <option key={speed} value={speed}>
+                                  {speed}x
+                                </option>
+                              ))}
+                            </select>
+                          </label>
                           <button
                             type="button"
                             onClick={toggleFullscreen}
                             aria-label={isFullscreen ? 'Exit fullscreen' : 'Enter fullscreen'}
-                            className="video-control-btn ml-auto"
+                            className="video-control-btn"
                           >
                             <Icon name={isFullscreen ? 'minimize' : 'expand'} size={15} />
                           </button>

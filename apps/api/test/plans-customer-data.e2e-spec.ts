@@ -9,7 +9,7 @@ describe('Course Plans & Customer Data Rule (e2e)', () => {
 
   beforeAll(async () => {
     ({ app, http, prisma } = await createE2eApp());
-    adminToken = await loginAdmin(http);
+    adminToken = await loginAdmin(http, prisma);
   });
 
   afterAll(async () => {
@@ -135,7 +135,10 @@ describe('Course Plans & Customer Data Rule (e2e)', () => {
     it('does not create a Customer when a visitor requests an OTP', async () => {
       const email = `visitor-${Date.now()}@example.com`;
 
-      await http.post('/api/auth/otp/send').send({ email }).expect(200);
+      await http
+        .post('/api/auth/otp/send')
+        .send({ email, purpose: 'REGISTRATION' })
+        .expect(200);
 
       const customer = await prisma.customer.findUnique({ where: { email } });
       expect(customer).toBeNull();
@@ -144,7 +147,10 @@ describe('Course Plans & Customer Data Rule (e2e)', () => {
     it('does not create a Customer when OTP is verified but no payment happens', async () => {
       const email = `otponly-${Date.now()}@example.com`;
 
-      await http.post('/api/auth/otp/send').send({ email }).expect(200);
+      await http
+        .post('/api/auth/otp/send')
+        .send({ email, purpose: 'REGISTRATION' })
+        .expect(200);
       await http
         .post('/api/auth/otp/verify')
         .send({ email, otp: '000000' })
