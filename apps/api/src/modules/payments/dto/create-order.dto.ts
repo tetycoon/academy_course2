@@ -21,10 +21,21 @@ export class CustomerDataDto {
   @IsEmail()
   email: string;
 
-  @ApiPropertyOptional({ example: '+919876543210' })
-  @IsOptional()
+  @ApiProperty({ example: '9876543210', description: 'WhatsApp number' })
   @IsString()
-  mobile?: string;
+  @IsNotEmpty()
+  @Length(4, 20)
+  mobile: string;
+
+  /**
+   * ISO country code. Mandatory at checkout to determine pricing and
+   * validate the WhatsApp phone number.
+   */
+  @ApiProperty({ example: 'IN', description: 'ISO 3166-1 alpha-2 country' })
+  @IsString()
+  @IsNotEmpty()
+  @Length(2, 2)
+  country: string;
 
   @ApiPropertyOptional({ example: 'Mumbai' })
   @IsOptional()
@@ -35,17 +46,6 @@ export class CustomerDataDto {
   @IsOptional()
   @IsString()
   state?: string;
-
-  /**
-   * ISO country for a buyer who has no account yet. Ignored for an existing
-   * customer, whose registered country always wins — this cannot be used to
-   * talk the server out of a convenience fee.
-   */
-  @ApiPropertyOptional({ example: 'IN', description: 'ISO 3166-1 alpha-2 country' })
-  @IsOptional()
-  @IsString()
-  @Length(2, 2)
-  country?: string;
 }
 
 export class CreateOrderDto {

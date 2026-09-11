@@ -1,3 +1,4 @@
+import { useMemo } from 'react';
 import { useSupportedCountries, dialCodeFor } from '@/hooks/use-countries';
 
 interface WhatsAppFieldProps {
@@ -12,15 +13,27 @@ interface WhatsAppFieldProps {
   error?: string | null;
 }
 
+const regionNames =
+  typeof Intl !== 'undefined' && 'DisplayNames' in Intl
+    ? new Intl.DisplayNames(['en'], { type: 'region' })
+    : null;
+
+function getCountryName(countryCode: string): string {
+  try {
+    return regionNames?.of(countryCode) ?? countryCode;
+  } catch {
+    return countryCode;
+  }
+}
+
 /**
  * Country selector plus WhatsApp number, used everywhere a number is collected
  * — registration, checkout and the student profile — so the three stay
  * consistent and only need changing in one place.
  *
- * The number is deliberately NOT validated here beyond stripping obvious
- * rubbish. Whether it is a real number for the chosen country is decided by the
- * server, which is the single authority on that rule; this component just
- * surfaces the answer.
+ * Displays full country name and dialling code (e.g. "India (+91)").
+ * The number is validated server-side by ContactDetailsService, which is
+ * the single authority on mobile number rules across all countries.
  */
 export function WhatsAppField({
   country,
@@ -34,6 +47,18 @@ export function WhatsAppField({
 }: WhatsAppFieldProps) {
   const { data: countries, isLoading } = useSupportedCountries();
   const dialCode = dialCodeFor(countries, country);
+
+  const sortedCountries = useMemo(() => {
+    if (!countries) return [];
+    return [...countries].sort((a, b) => {
+      // Keep India at the top for domestic learners, sort others alphabetically by name
+      if (a.country === 'IN') return -1;
+      if (b.country === 'IN') return 1;
+      const nameA = getCountryName(a.country);
+      const nameB = getCountryName(b.country);
+      return nameA.localeCompare(nameB);
+    });
+  }, [countries]);
 
   const inputClass = compact
     ? 'w-full rounded-soft border border-slate-200 bg-white px-3 py-2 text-sm text-slate-900 placeholder:text-slate-400 focus:border-brand-500 focus:outline-none focus:ring-1 focus:ring-brand-500'
@@ -53,11 +78,14 @@ export function WhatsAppField({
           className={inputClass}
         >
           {isLoading && <option value={country}>Loading…</option>}
-          {countries?.map((entry) => (
-            <option key={entry.country} value={entry.country}>
-              {entry.country} ({entry.countryCode})
-            </option>
-          ))}
+          {sortedCountries.map((entry) => {
+            const countryName = getCountryName(entry.country);
+            return (
+              <option key={entry.country} value={entry.country}>
+                {countryName} ({entry.countryCode})
+              </option>
+            );
+          })}
         </select>
       </div>
 

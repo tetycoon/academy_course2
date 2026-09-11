@@ -18,6 +18,7 @@ import { PrismaService } from '../../prisma/prisma.service';
 import { PricingService } from './pricing.service';
 import { RazorpayService, TEST_KEY_SECRET } from './razorpay.service';
 import { NotificationsService } from '../notifications/notifications.service';
+import { ContactDetailsService } from '../../common/services/contact-details.service';
 import { CreateOrderDto } from './dto/create-order.dto';
 import { VerifyPaymentDto } from './dto/verify-payment.dto';
 
@@ -43,9 +44,24 @@ export class PaymentsService {
     private configService: ConfigService,
     private notificationsService: NotificationsService,
     private pricingService: PricingService,
+    private contactDetailsService: ContactDetailsService,
   ) {}
 
   async createOrder(dto: CreateOrderDto) {
+    const rawCountry = dto.customerData?.country?.trim();
+    if (!rawCountry) {
+      throw new BadRequestException('Select a valid country');
+    }
+    const rawMobile = dto.customerData?.mobile?.trim();
+    if (!rawMobile) {
+      throw new BadRequestException('WhatsApp number is required');
+    }
+
+    const contact = this.contactDetailsService.normalise(
+      rawMobile,
+      rawCountry,
+    );
+
     let courseId: string | null = null;
     let planId: string | null = null;
     let bundleId: string | null = null;
@@ -54,7 +70,7 @@ export class PaymentsService {
     // record where one exists, never from anything the page can set.
     const country = await this.pricingService.resolveCountry(
       dto.customerData?.email,
-      dto.customerData?.country,
+      contact.country,
     );
 
     // The total is always recomputed here. Whatever the browser believes the
@@ -100,11 +116,11 @@ export class PaymentsService {
         courseId,
         planId,
         bundleId,
-        customerName: dto.customerData.name,
+        customerName: dto.customerData.name.trim(),
         customerEmail: dto.customerData.email.toLowerCase().trim(),
-        customerMobile: dto.customerData.mobile,
-        customerCity: dto.customerData.city,
-        customerState: dto.customerData.state,
+        customerMobile: contact.nationalNumber,
+        customerCity: dto.customerData.city?.trim() || null,
+        customerState: dto.customerData.state?.trim() || null,
       },
     });
 

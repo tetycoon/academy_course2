@@ -881,7 +881,8 @@ export interface PortalNotification {
 export interface CheckoutCustomerData {
   name: string;
   email: string;
-  mobile?: string;
+  mobile: string;
+  country: string;
   city?: string;
   state?: string;
 }
