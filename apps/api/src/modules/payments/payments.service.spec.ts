@@ -105,6 +105,7 @@ const mockOrderDto = {
     name: 'John Doe',
     email: 'John@Example.com',
     mobile: '9876543210',
+    country: 'IN',
     city: 'Mumbai',
     state: 'MH',
   },
@@ -149,6 +150,7 @@ describe('PaymentsService', () => {
         { provide: RazorpayService, useValue: mockRazorpayService },
         { provide: ConfigService, useValue: mockConfigService },
         { provide: NotificationsService, useValue: mockNotificationsService },
+        ContactDetailsService,
         // The real pricing service, backed by the same mocked Prisma. Order
         // totals are a money path: stubbing them would make these tests agree
         // with themselves rather than with what customers are charged.
@@ -241,6 +243,106 @@ describe('PaymentsService', () => {
       await expect(service.createOrder(mockOrderDto)).rejects.toThrow(
         BadRequestException,
       );
+    });
+
+    it('should throw BadRequestException when country is missing', async () => {
+      const invalidDto = {
+        ...mockOrderDto,
+        customerData: { ...mockOrderDto.customerData, country: '' },
+      };
+
+      await expect(service.createOrder(invalidDto)).rejects.toThrow(
+        BadRequestException,
+      );
+      expect(prisma.payment.create).not.toHaveBeenCalled();
+    });
+
+    it('should throw BadRequestException when WhatsApp number is missing', async () => {
+      const invalidDto = {
+        ...mockOrderDto,
+        customerData: { ...mockOrderDto.customerData, mobile: '' },
+      };
+
+      await expect(service.createOrder(invalidDto)).rejects.toThrow(
+        BadRequestException,
+      );
+      expect(prisma.payment.create).not.toHaveBeenCalled();
+    });
+
+    it('should throw BadRequestException when WhatsApp number is invalid for India', async () => {
+      const invalidDto = {
+        ...mockOrderDto,
+        customerData: { ...mockOrderDto.customerData, mobile: '1234567890' }, // Invalid leading digit in India
+      };
+
+      await expect(service.createOrder(invalidDto)).rejects.toThrow(
+        BadRequestException,
+      );
+      expect(prisma.payment.create).not.toHaveBeenCalled();
+    });
+
+    it('should charge Indian customer course price with zero conventional fee', async () => {
+      prisma.course.findFirst.mockResolvedValue(mockCourse);
+      prisma.coursePlan.findUnique.mockResolvedValue({
+        ...mockPlan,
+        price: 4999,
+        conventionalFee: 400,
+      });
+      razorpay.createOrder.mockResolvedValue({ id: 'order_in_1' });
+      razorpay.getKeyId.mockReturnValue('key_123');
+      prisma.payment.create.mockResolvedValue({
+        ...mockCreatedPayment,
+        amount: 4999,
+      });
+
+      const result = await service.createOrder({
+        ...mockOrderDto,
+        customerData: {
+          ...mockOrderDto.customerData,
+          country: 'IN',
+          mobile: '9876543210',
+        },
+      });
+
+      // For Indian customer, conventionalFee is NOT applied: 4999 * 100 = 499900 paise
+      expect(razorpay.createOrder).toHaveBeenCalledWith({
+        amount: 499900,
+        currency: 'INR',
+        receipt: expect.any(String),
+      });
+      expect(result.amount).toBe(499900);
+    });
+
+    it('should charge foreign customer course price plus conventional fee', async () => {
+      prisma.course.findFirst.mockResolvedValue(mockCourse);
+      prisma.coursePlan.findUnique.mockResolvedValue({
+        ...mockPlan,
+        price: 4999,
+        conventionalFee: 400,
+      });
+      razorpay.createOrder.mockResolvedValue({ id: 'order_us_1' });
+      razorpay.getKeyId.mockReturnValue('key_123');
+      prisma.payment.create.mockResolvedValue({
+        ...mockCreatedPayment,
+        amount: 5399,
+      });
+
+      const result = await service.createOrder({
+        ...mockOrderDto,
+        customerData: {
+          ...mockOrderDto.customerData,
+          country: 'US',
+          mobile: '+1 415 555 2671', // Valid US mobile
+        },
+      });
+
+      // For US customer, conventionalFee (400) is added: (4999 + 400) * 100 = 539900 paise
+      expect(razorpay.createOrder).toHaveBeenCalledWith({
+        amount: 539900,
+        currency: 'INR',
+        receipt: expect.any(String),
+      });
+      expect(result.amount).toBe(539900);
     });
   });
 

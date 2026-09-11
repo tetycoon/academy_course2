@@ -22,7 +22,9 @@ import { Icon } from '@/components/ui/Icon';
 import { useReducedMotion } from '@/hooks/use-reduced-motion';
 import { loadRazorpayScript, openRazorpay } from '@/lib/razorpay';
 import { getApiError } from '@/lib/api-error';
-import type { CourseBundle, CourseDetail, CreateOrderResult, PriceQuote } from '@/types';
+import { httpPost } from '@/lib/axios';
+import { WhatsAppField } from '@/components/ui/WhatsAppField';
+import type { CheckoutCustomerData, CourseBundle, CourseDetail, CreateOrderResult, PriceQuote } from '@/types';
 
 type Step = 'email' | 'otp' | 'details' | 'payment';
 
@@ -70,13 +72,28 @@ export default function Checkout({ purchaseKind, purchaseSlug, embedded = false,
   const [details, setDetails] = useState({
     name: profile?.name ?? '',
     mobile: profile?.mobile ?? '',
+    country: profile?.country ?? 'IN',
     city: profile?.city ?? '',
     state: profile?.state ?? '',
   });
+  const [whatsappError, setWhatsappError] = useState<string | null>(null);
+  const [isValidatingContact, setIsValidatingContact] = useState(false);
   const [selectedPlanId, setSelectedPlanId] = useState('');
   const [orderError, setOrderError] = useState<string | null>(null);
   const [isProcessing, setIsProcessing] = useState(false);
   const [testOrder, setTestOrder] = useState<CreateOrderResult | null>(null);
+
+  useEffect(() => {
+    if (profile) {
+      setDetails((prev) => ({
+        name: prev.name || profile.name || '',
+        mobile: prev.mobile || profile.mobile || '',
+        country: prev.country || profile.country || 'IN',
+        city: prev.city || profile.city || '',
+        state: prev.state || profile.state || '',
+      }));
+    }
+  }, [profile]);
 
   const sendOtp = useSendOtp();
   const verifyOtp = useCheckoutOtpVerify();
@@ -96,6 +113,7 @@ export default function Checkout({ purchaseKind, purchaseSlug, embedded = false,
     planId: isBundlePath ? undefined : selectedPlanId || undefined,
     bundleId: isBundlePath ? bundle?.id : undefined,
     email: (profile?.email ?? email) || undefined,
+    country: details.country || undefined,
   });
 
   /*
@@ -205,12 +223,13 @@ export default function Checkout({ purchaseKind, purchaseSlug, embedded = false,
     );
   }
 
-  const customerData = {
-    name: details.name,
-    email: email || profile?.email || '',
-    ...(details.mobile ? { mobile: details.mobile } : {}),
-    ...(details.city ? { city: details.city } : {}),
-    ...(details.state ? { state: details.state } : {}),
+  const customerData: CheckoutCustomerData = {
+    name: details.name.trim(),
+    email: (email || profile?.email || '').toLowerCase().trim(),
+    mobile: details.mobile.trim(),
+    country: details.country,
+    ...(details.city?.trim() ? { city: details.city.trim() } : {}),
+    ...(details.state?.trim() ? { state: details.state.trim() } : {}),
   };
 
   const handleSendOtp = (event: React.FormEvent) => {
@@ -245,14 +264,45 @@ export default function Checkout({ purchaseKind, purchaseSlug, embedded = false,
     );
   };
 
-  const handleDetailsSubmit = (event: React.FormEvent) => {
+  const handleDetailsSubmit = async (event: React.FormEvent) => {
     event.preventDefault();
-    if (!details.name.trim()) {
-      setOrderError('Please enter your name.');
+    setOrderError(null);
+    setWhatsappError(null);
+
+    const name = details.name.trim();
+    if (!name || name.length < 2) {
+      setOrderError('Please enter your full name.');
       return;
     }
-    setOrderError(null);
-    setStep('payment');
+
+    if (!details.country.trim()) {
+      setOrderError('Please select your country.');
+      return;
+    }
+
+    const mobile = details.mobile.trim();
+    if (!mobile) {
+      setWhatsappError('WhatsApp number is required.');
+      setOrderError('Please enter your WhatsApp number.');
+      return;
+    }
+
+    setIsValidatingContact(true);
+    try {
+      await httpPost('/customers/validate-contact', {
+        country: details.country,
+        mobile,
+      });
+      setWhatsappError(null);
+      setOrderError(null);
+      setStep('payment');
+    } catch (err) {
+      const msg = getApiError(err) ?? 'Enter a valid WhatsApp number for the selected country.';
+      setWhatsappError(msg);
+      setOrderError(msg);
+    } finally {
+      setIsValidatingContact(false);
+    }
   };
 
   const handlePayNow = () => {
@@ -617,7 +667,7 @@ export default function Checkout({ purchaseKind, purchaseSlug, embedded = false,
                     <form onSubmit={handleDetailsSubmit} className="space-y-5">
                       <div>
                         <label htmlFor="checkout-name" className="input-label">
-                          Full name
+                          Full Name <span className="text-red-500">*</span>
                         </label>
                         <input
                           id="checkout-name"
@@ -641,22 +691,23 @@ export default function Checkout({ purchaseKind, purchaseSlug, embedded = false,
                           className="input-base bg-slate-50 py-3 text-slate-500"
                         />
                       </div>
+
+                      <WhatsAppField
+                        country={details.country}
+                        whatsappNumber={details.mobile}
+                        onCountryChange={(country) => {
+                          setDetails((prev) => ({ ...prev, country }));
+                          setWhatsappError(null);
+                        }}
+                        onNumberChange={(mobile) => {
+                          setDetails((prev) => ({ ...prev, mobile }));
+                          setWhatsappError(null);
+                        }}
+                        required
+                        error={whatsappError}
+                      />
+
                       <div className="grid gap-5 sm:grid-cols-2">
-                        <div>
-                          <label htmlFor="checkout-mobile" className="input-label">
-                            Mobile <span className="text-slate-400">(optional)</span>
-                          </label>
-                          <input
-                            id="checkout-mobile"
-                            type="tel"
-                            value={details.mobile}
-                            onChange={(event) =>
-                              setDetails({ ...details, mobile: event.target.value })
-                            }
-                            placeholder="+91 98765 43210"
-                            className="input-base py-3"
-                          />
-                        </div>
                         <div>
                           <label htmlFor="checkout-city" className="input-label">
                             City <span className="text-slate-400">(optional)</span>
@@ -672,22 +723,26 @@ export default function Checkout({ purchaseKind, purchaseSlug, embedded = false,
                             className="input-base py-3"
                           />
                         </div>
+                        <div>
+                          <label htmlFor="checkout-state" className="input-label">
+                            State <span className="text-slate-400">(optional)</span>
+                          </label>
+                          <input
+                            id="checkout-state"
+                            type="text"
+                            value={details.state}
+                            onChange={(event) => setDetails({ ...details, state: event.target.value })}
+                            placeholder="Maharashtra"
+                            className="input-base py-3"
+                          />
+                        </div>
                       </div>
-                      <div>
-                        <label htmlFor="checkout-state" className="input-label">
-                          State <span className="text-slate-400">(optional)</span>
-                        </label>
-                        <input
-                          id="checkout-state"
-                          type="text"
-                          value={details.state}
-                          onChange={(event) => setDetails({ ...details, state: event.target.value })}
-                          placeholder="Maharashtra"
-                          className="input-base py-3"
-                        />
-                      </div>
-                      <button type="submit" className="btn-primary w-full py-3">
-                        Continue to Payment
+                      <button
+                        type="submit"
+                        disabled={isValidatingContact}
+                        className="btn-primary w-full py-3"
+                      >
+                        {isValidatingContact ? 'Validating details…' : 'Continue to Payment'}
                         <Icon name="arrow-right" size={16} />
                       </button>
                     </form>

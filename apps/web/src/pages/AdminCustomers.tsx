@@ -258,7 +258,7 @@ function EditCustomerModal({
           <div className="grid gap-4 sm:grid-cols-2">
             <div>
               <label htmlFor="customer-mobile" className="input-label">
-                Mobile
+                WhatsApp Number
               </label>
               <input
                 id="customer-mobile"
