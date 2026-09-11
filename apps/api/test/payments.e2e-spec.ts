@@ -12,7 +12,7 @@ describe('Payments (e2e) — functional checklist 7.2.4', () => {
 
   beforeAll(async () => {
     ({ app, http, prisma } = await createE2eApp());
-    adminToken = await loginAdmin(http);
+    adminToken = await loginAdmin(http, prisma);
 
     const course = await prisma.course.findFirstOrThrow({
       where: { status: 'PUBLISHED', plans: { some: {} } },

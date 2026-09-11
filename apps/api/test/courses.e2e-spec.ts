@@ -11,7 +11,7 @@ describe('Courses (e2e) — functional checklist 7.2.2', () => {
 
   beforeAll(async () => {
     ({ app, http, prisma } = await createE2eApp());
-    adminToken = await loginAdmin(http);
+    adminToken = await loginAdmin(http, prisma);
   });
 
   afterAll(async () => {
