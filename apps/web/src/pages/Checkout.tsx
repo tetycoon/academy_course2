@@ -1,4 +1,4 @@
-import { useMemo, useState, type ReactNode } from 'react';
+import { useEffect, useMemo, useState, type ReactNode } from 'react';
 import { Link, useLocation, useNavigate, useParams } from 'react-router-dom';
 import { AnimatePresence, motion } from 'framer-motion';
 import { useCourseBySlug } from '@/hooks/use-courses';
@@ -87,6 +87,33 @@ export default function Checkout({ purchaseKind, purchaseSlug, embedded = false,
     () => course?.plans.find((plan) => plan.id === selectedPlanId) ?? null,
     [course, selectedPlanId],
   );
+
+  /*
+   * Pre-select the plan when there is nothing to choose between.
+   *
+   * Most courses ship a single plan, and leaving it unselected made the order
+   * summary sit at "Plan price ₹0 / Total ₹0" — which reads as "this course is
+   * free" — until the buyer scrolled to the plan step and clicked the only
+   * option available. With one plan there is no decision to present, so it is
+   * selected up front and the real price shows immediately.
+   *
+   * With several plans the choice is genuine and is left to the buyer; the
+   * summary shows a placeholder rather than a fabricated zero until they pick.
+   */
+  useEffect(() => {
+    const plans = course?.plans;
+    if (!plans || plans.length === 0) return;
+
+    // Drop a stale selection if the course's plans changed underneath us.
+    if (selectedPlanId && !plans.some((plan) => plan.id === selectedPlanId)) {
+      setSelectedPlanId(plans.length === 1 ? plans[0].id : '');
+      return;
+    }
+
+    if (!selectedPlanId && plans.length === 1) {
+      setSelectedPlanId(plans[0].id);
+    }
+  }, [course, selectedPlanId]);
 
   if (isLoading) {
     return (
@@ -1100,11 +1127,14 @@ function OrderSummary({
           {plan ? plan.planName : 'Select a plan to see the total'}
         </p>
 
+        {/* With no plan chosen there is no price to state. Showing ₹0 here read
+            as "this course is free" next to "Instant access after payment", so
+            an explicit placeholder is used until a plan is selected. */}
         <dl className="mt-5 space-y-2.5 border-t border-slate-200/70 pt-4 text-sm">
           <div className="flex items-center justify-between">
             <dt className="text-slate-500">Plan price</dt>
             <dd className="font-medium text-slate-900">
-              <Price value={plan?.price ?? 0} />
+              {plan ? <Price value={plan.price} /> : <span className="text-slate-400">—</span>}
             </dd>
           </div>
           <div className="flex items-center justify-between">
@@ -1114,7 +1144,11 @@ function OrderSummary({
           <div className="mt-2 flex items-center justify-between border-t border-slate-200/70 pt-3">
             <dt className="font-semibold text-slate-900">Total</dt>
             <dd className="text-xl font-bold text-slate-900">
-              <Price value={plan?.price ?? 0} className="text-xl" />
+              {plan ? (
+                <Price value={plan.price} className="text-xl" />
+              ) : (
+                <span className="text-base font-medium text-slate-400">Select a plan</span>
+              )}
             </dd>
           </div>
         </dl>
