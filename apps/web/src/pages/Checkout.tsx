@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useState, type ReactNode } from 'react';
+import { useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
 import { Link, useLocation, useNavigate, useParams } from 'react-router-dom';
 import { AnimatePresence, motion } from 'framer-motion';
 import { useCourseBySlug } from '@/hooks/use-courses';
@@ -83,6 +83,7 @@ export default function Checkout({ purchaseKind, purchaseSlug, embedded = false,
   const [orderError, setOrderError] = useState<string | null>(null);
   const [isProcessing, setIsProcessing] = useState(false);
   const [testOrder, setTestOrder] = useState<CreateOrderResult | null>(null);
+  const paymentHandledRef = useRef(false);
 
   useEffect(() => {
     if (profile) {
@@ -307,6 +308,9 @@ export default function Checkout({ purchaseKind, purchaseSlug, embedded = false,
   };
 
   const handlePayNow = () => {
+    if (isProcessing || createOrder.isPending) {
+      return;
+    }
     setOrderError(null);
 
     if (purchase.kind === 'course') {
@@ -335,6 +339,9 @@ export default function Checkout({ purchaseKind, purchaseSlug, embedded = false,
               return;
             }
 
+            // Reset flag when opening a new Razorpay checkout modal
+            paymentHandledRef.current = false;
+
             const instance = openRazorpay({
               key: order.keyId,
               amount: order.amount,
@@ -349,16 +356,32 @@ export default function Checkout({ purchaseKind, purchaseSlug, embedded = false,
               },
               theme: { color: '#2563eb' },
               modal: {
-                ondismiss: () => navigate('/payment/cancelled'),
+                ondismiss: () => {
+                  // Only treat ondismiss as cancellation if payment processing has not started
+                  if (!paymentHandledRef.current) {
+                    onClose?.();
+                    navigate('/payment/cancelled');
+                  }
+                },
               },
               handler: async (response) => {
+                // Prevent duplicate verification submissions
+                if (paymentHandledRef.current) {
+                  return;
+                }
+                paymentHandledRef.current = true;
                 setIsProcessing(true);
+                setOrderError(null);
+
                 try {
                   const result = await verifyPayment.mutateAsync({
                     razorpayOrderId: response.razorpay_order_id,
                     razorpayPaymentId: response.razorpay_payment_id,
                     razorpaySignature: response.razorpay_signature,
                   });
+
+                  onClose?.();
+
                   navigate(
                     `/payment/success?enrollmentId=${result.enrollmentId ?? ''}${
                       result.bundleId ? `&bundleId=${result.bundleId}` : ''
@@ -368,11 +391,30 @@ export default function Checkout({ purchaseKind, purchaseSlug, embedded = false,
                         courseTitle: purchase.course.title,
                         amount: order.amount,
                         orderId: order.orderId,
+                        customerEmail: customerData.email,
                       },
                     },
                   );
-                } catch {
-                  navigate('/payment/failed');
+                } catch (error) {
+                  const apiError = getApiError(error);
+
+                  onClose?.();
+
+                  navigate('/payment/failed', {
+                    state: {
+                      error:
+                        apiError ??
+                        'Payment verification could not be completed. If money was debited from your account, please contact support with your order details.',
+                      orderId: order.orderId,
+                      paymentId: response.razorpay_payment_id,
+                      customerEmail: customerData.email,
+                      courseTitle: purchase.course.title,
+                      amount: order.amount,
+                      paymentCompleted: true,
+                    },
+                  });
+                } finally {
+                  setIsProcessing(false);
                 }
               },
             });
@@ -409,6 +451,9 @@ export default function Checkout({ purchaseKind, purchaseSlug, embedded = false,
             return;
           }
 
+          // Reset flag when opening a new Razorpay checkout modal
+          paymentHandledRef.current = false;
+
           const instance = openRazorpay({
             key: order.keyId,
             amount: order.amount,
@@ -423,16 +468,32 @@ export default function Checkout({ purchaseKind, purchaseSlug, embedded = false,
             },
             theme: { color: '#2563eb' },
             modal: {
-              ondismiss: () => navigate('/payment/cancelled'),
+              ondismiss: () => {
+                // Only treat ondismiss as cancellation if payment processing has not started
+                if (!paymentHandledRef.current) {
+                  onClose?.();
+                  navigate('/payment/cancelled');
+                }
+              },
             },
             handler: async (response) => {
+              // Prevent duplicate verification submissions
+              if (paymentHandledRef.current) {
+                return;
+              }
+              paymentHandledRef.current = true;
               setIsProcessing(true);
+              setOrderError(null);
+
               try {
                 const result = await verifyPayment.mutateAsync({
                   razorpayOrderId: response.razorpay_order_id,
                   razorpayPaymentId: response.razorpay_payment_id,
                   razorpaySignature: response.razorpay_signature,
                 });
+
+                onClose?.();
+
                 navigate(
                   `/payment/success?enrollmentId=${result.enrollmentId ?? ''}&bundleId=${
                     result.bundleId ?? ''
@@ -442,11 +503,30 @@ export default function Checkout({ purchaseKind, purchaseSlug, embedded = false,
                       courseTitle: purchase.bundle.name,
                       amount: order.amount,
                       orderId: order.orderId,
+                      customerEmail: customerData.email,
                     },
                   },
                 );
-              } catch {
-                navigate('/payment/failed');
+              } catch (error) {
+                const apiError = getApiError(error);
+
+                onClose?.();
+
+                navigate('/payment/failed', {
+                  state: {
+                    error:
+                      apiError ??
+                      'Payment verification could not be completed. If money was debited from your account, please contact support with your order details.',
+                    orderId: order.orderId,
+                    paymentId: response.razorpay_payment_id,
+                    customerEmail: customerData.email,
+                    courseTitle: purchase.bundle.name,
+                    amount: order.amount,
+                    paymentCompleted: true,
+                  },
+                });
+              } finally {
+                setIsProcessing(false);
               }
             },
           });
@@ -473,6 +553,7 @@ export default function Checkout({ purchaseKind, purchaseSlug, embedded = false,
       { razorpayOrderId: testOrder.orderId },
       {
         onSuccess: (result) => {
+          onClose?.();
           navigate(
             `/payment/success?enrollmentId=${result.enrollmentId ?? ''}&bundleId=${
               result.bundleId ?? ''
@@ -482,20 +563,31 @@ export default function Checkout({ purchaseKind, purchaseSlug, embedded = false,
                 courseTitle: purchaseTitle,
                 amount: testOrder.amount,
                 orderId: testOrder.orderId,
+                customerEmail: customerData.email,
               },
             },
           );
         },
-        onError: () => {
+        onError: (err) => {
           setIsProcessing(false);
-          setOrderError('Simulated payment failed. Please try again.');
+          setOrderError(getApiError(err) ?? 'Simulated payment failed. Please try again.');
         },
       },
     );
   };
 
   const handleTestFailure = () => {
-    navigate('/payment/failed');
+    onClose?.();
+    navigate('/payment/failed', {
+      state: {
+        error: 'Simulated payment was marked as failed.',
+        orderId: testOrder?.orderId,
+        customerEmail: customerData.email,
+        courseTitle: purchaseTitle,
+        amount: testOrder?.amount,
+        paymentCompleted: false,
+      },
+    });
   };
 
   const stepMotion = {
