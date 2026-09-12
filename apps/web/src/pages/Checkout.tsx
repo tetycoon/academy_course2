@@ -24,6 +24,7 @@ import { loadRazorpayScript, openRazorpay } from '@/lib/razorpay';
 import { getApiError } from '@/lib/api-error';
 import { httpPost } from '@/lib/axios';
 import { WhatsAppField } from '@/components/ui/WhatsAppField';
+import { FormErrorSummary } from '@/components/ui/FormErrorSummary';
 import type { CheckoutCustomerData, CourseBundle, CourseDetail, CreateOrderResult, PriceQuote } from '@/types';
 
 type Step = 'email' | 'otp' | 'details' | 'payment';
@@ -559,13 +560,11 @@ export default function Checkout({ purchaseKind, purchaseSlug, embedded = false,
             )}
 
             {orderError && (
-              <div
-                role="alert"
-                className="mb-6 flex items-start gap-3 rounded-panel border border-red-200 bg-red-50 px-5 py-4 text-sm text-red-700"
-              >
-                <Icon name="x" size={16} className="mt-0.5 shrink-0" />
-                {orderError}
-              </div>
+              <FormErrorSummary
+                error={orderError}
+                onDismiss={() => setOrderError(null)}
+                className="mb-6"
+              />
             )}
 
             <AnimatePresence mode="wait" initial={false}>

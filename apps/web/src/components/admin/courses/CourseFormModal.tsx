@@ -8,6 +8,7 @@ import { useCategories } from '@/hooks/use-categories';
 import { useAdminPlans, useAdminPlanMutations } from '@/hooks/use-admin-plans';
 import { Price } from '@/components/ui/Price';
 import { getApiError } from '@/lib/api-error';
+import { FormErrorSummary } from '@/components/ui/FormErrorSummary';
 import type {
   AdminCourseListItem,
   CoursePlan,
@@ -122,12 +123,16 @@ export function CourseFormModal({
   const [editingPlan, setEditingPlan] = useState<CoursePlan | null>(null);
   const [planForm, setPlanForm] = useState<PlanFormState>(EMPTY_PLAN_FORM);
   const [deletePlanTarget, setDeletePlanTarget] = useState<CoursePlan | null>(null);
+  const [courseError, setCourseError] = useState<unknown>(null);
+  const [planError, setPlanError] = useState<unknown>(null);
 
   useEffect(() => {
     if (open) {
       setForm(toForm(course));
       setEditingPlan(null);
       setPlanForm(EMPTY_PLAN_FORM);
+      setCourseError(null);
+      setPlanError(null);
     }
   }, [open, course]);
 
@@ -135,11 +140,13 @@ export function CourseFormModal({
   const isPlanPending = planMutations.createPlan.isPending || planMutations.updatePlan.isPending;
 
   const update = <K extends keyof FormState>(key: K, value: FormState[K]) => {
+    setCourseError(null);
     setForm((prev) => ({ ...prev, [key]: value }));
   };
 
   const handleSubmit = (event: React.FormEvent) => {
     event.preventDefault();
+    setCourseError(null);
 
     const trimmedTitle = form.title.trim();
     const input: CreateCourseInput = {
@@ -168,6 +175,7 @@ export function CourseFormModal({
       onClose();
     };
     const onError = (err: unknown) => {
+      setCourseError(err);
       toast.error(getApiError(err) || 'Something went wrong. Please try again.');
     };
 
@@ -182,23 +190,30 @@ export function CourseFormModal({
   };
 
   const updatePlanField = <K extends keyof PlanFormState>(key: K, value: PlanFormState[K]) => {
+    setPlanError(null);
     setPlanForm((prev) => ({ ...prev, [key]: value }));
   };
 
   const startEditPlan = (plan: CoursePlan) => {
+    setPlanError(null);
     setEditingPlan(plan);
     setPlanForm(toPlanForm(plan));
   };
 
   const cancelEditPlan = () => {
+    setPlanError(null);
     setEditingPlan(null);
     setPlanForm(EMPTY_PLAN_FORM);
   };
 
   const submitPlan = () => {
     if (!course) return;
+    setPlanError(null);
+
     if (!planForm.planName.trim() || !planForm.price.trim()) {
-      toast.error('Enter a plan name and price.');
+      const msg = 'Enter a plan name and price.';
+      setPlanError(msg);
+      toast.error(msg);
       return;
     }
 
@@ -225,7 +240,10 @@ export function CourseFormModal({
       toast.success(editingPlan ? 'Plan updated' : 'Plan added');
       cancelEditPlan();
     };
-    const onError = (err: unknown) => toast.error(getApiError(err) || 'Something went wrong. Please try again.');
+    const onError = (err: unknown) => {
+      setPlanError(err);
+      toast.error(getApiError(err) || 'Something went wrong. Please try again.');
+    };
 
     if (editingPlan) {
       planMutations.updatePlan.mutate({ id: editingPlan.id, input }, { onSuccess, onError });
@@ -251,6 +269,8 @@ export function CourseFormModal({
       onClose={onClose}
       title={course ? 'Edit Course' : 'Add Course'}
       maxWidth="max-w-2xl"
+      error={courseError}
+      onClearError={() => setCourseError(null)}
     >
       <form onSubmit={handleSubmit} className="space-y-4">
         <div>
@@ -424,6 +444,7 @@ export function CourseFormModal({
               The plans customers choose from at checkout for this course.
             </p>
           </div>
+          <FormErrorSummary error={planError} onDismiss={() => setPlanError(null)} className="mb-3" />
           {course ? (
             <div className="space-y-4">
               {plans.data && plans.data.length > 0 && (

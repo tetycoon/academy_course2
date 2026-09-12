@@ -5,6 +5,7 @@ import { useAdminBundleMutations } from '@/hooks/use-admin-bundles';
 import { useAdminCourses } from '@/hooks/use-admin-courses';
 import { useAdminPlans } from '@/hooks/use-admin-plans';
 import { Icon } from '@/components/ui/Icon';
+import { getApiError } from '@/lib/api-error';
 import type {
   AdminBundleListItem,
   CourseStatus,
@@ -75,10 +76,12 @@ export function BundleFormModal({
   const mutations = useAdminBundleMutations();
   const coursesQuery = useAdminCourses({ page: 1, pageSize: 100, search: '' });
   const [form, setForm] = useState<FormState>(() => toForm(bundle));
+  const [error, setError] = useState<unknown>(null);
 
   useEffect(() => {
     if (open) {
       setForm(toForm(bundle));
+      setError(null);
     }
   }, [open, bundle]);
 
@@ -98,12 +101,14 @@ export function BundleFormModal({
   );
 
   const update = <K extends keyof FormState>(key: K, value: FormState[K]) => {
+    setError(null);
     setForm((prev) => ({ ...prev, [key]: value }));
   };
 
   const addCourse = (courseId: string) => {
     if (!courseId) return;
     if (form.items.some((item) => item.courseId === courseId)) return;
+    setError(null);
     setForm((prev) => ({
       ...prev,
       items: [...prev.items, { courseId, planId: '' }],
@@ -111,6 +116,7 @@ export function BundleFormModal({
   };
 
   const updateItem = (index: number, patch: Partial<ItemState>) => {
+    setError(null);
     setForm((prev) => ({
       ...prev,
       items: prev.items.map((item, itemIndex) =>
@@ -120,6 +126,7 @@ export function BundleFormModal({
   };
 
   const removeItem = (index: number) => {
+    setError(null);
     setForm((prev) => ({
       ...prev,
       items: prev.items.filter((_, itemIndex) => itemIndex !== index),
@@ -128,17 +135,24 @@ export function BundleFormModal({
 
   const handleSubmit = (event: React.FormEvent) => {
     event.preventDefault();
+    setError(null);
 
     if (form.items.length === 0) {
-      toast.error('Add at least one course to the bundle.');
+      const msg = 'Add at least one course to the bundle.';
+      setError(msg);
+      toast.error(msg);
       return;
     }
     if (form.items.some((item) => !item.planId)) {
-      toast.error('Pick a plan for every course in the bundle.');
+      const msg = 'Pick a plan for every course in the bundle.';
+      setError(msg);
+      toast.error(msg);
       return;
     }
     if (!form.offerPrice.trim() || Number(form.offerPrice) <= 0) {
-      toast.error('Enter a valid offer price.');
+      const msg = 'Enter a valid offer price.';
+      setError(msg);
+      toast.error(msg);
       return;
     }
 
@@ -167,8 +181,9 @@ export function BundleFormModal({
       toast.success(bundle ? 'Bundle updated' : 'Bundle created');
       onClose();
     };
-    const onError = () => {
-      toast.error('Something went wrong. Please try again.');
+    const onError = (err: unknown) => {
+      setError(err);
+      toast.error(getApiError(err) || 'Something went wrong. Please try again.');
     };
 
     if (bundle) {
@@ -184,6 +199,8 @@ export function BundleFormModal({
       onClose={onClose}
       title={bundle ? 'Edit Bundle' : 'Add Bundle'}
       maxWidth="max-w-2xl"
+      error={error}
+      onClearError={() => setError(null)}
     >
       <form onSubmit={handleSubmit} className="space-y-4">
         <div>

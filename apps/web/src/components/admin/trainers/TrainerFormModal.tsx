@@ -2,6 +2,7 @@ import { useEffect, useState } from 'react';
 import { Modal } from '@/components/ui/Modal';
 import { useToast } from '@/components/ui/Toast';
 import { useAdminTrainerMutations } from '@/hooks/use-admin-trainers';
+import { getApiError } from '@/lib/api-error';
 import type { CreateTrainerInput, Trainer } from '@/types';
 
 interface TrainerFormModalProps {
@@ -50,10 +51,12 @@ export function TrainerFormModal({
   const toast = useToast();
   const mutations = useAdminTrainerMutations();
   const [form, setForm] = useState<FormState>(() => toForm(trainer));
+  const [error, setError] = useState<unknown>(null);
 
   useEffect(() => {
     if (open) {
       setForm(toForm(trainer));
+      setError(null);
     }
   }, [open, trainer]);
 
@@ -61,11 +64,13 @@ export function TrainerFormModal({
     mutations.createTrainer.isPending || mutations.updateTrainer.isPending;
 
   const update = <K extends keyof FormState>(key: K, value: FormState[K]) => {
+    setError(null);
     setForm((prev) => ({ ...prev, [key]: value }));
   };
 
   const handleSubmit = (event: React.FormEvent) => {
     event.preventDefault();
+    setError(null);
 
     const input: CreateTrainerInput = {
       name: form.name,
@@ -80,8 +85,9 @@ export function TrainerFormModal({
       toast.success(trainer ? 'Trainer updated' : 'Trainer created');
       onClose();
     };
-    const onError = () => {
-      toast.error('Something went wrong. Please try again.');
+    const onError = (err: unknown) => {
+      setError(err);
+      toast.error(getApiError(err) || 'Something went wrong. Please try again.');
     };
 
     if (trainer) {
@@ -100,6 +106,8 @@ export function TrainerFormModal({
       onClose={onClose}
       title={trainer ? 'Edit Trainer' : 'Add Trainer'}
       maxWidth="max-w-2xl"
+      error={error}
+      onClearError={() => setError(null)}
     >
       <form onSubmit={handleSubmit} className="space-y-4">
         <div>

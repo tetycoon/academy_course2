@@ -13,6 +13,7 @@ import {
   useAdminCustomerMutations,
 } from '@/hooks/use-admin-customers';
 import { formatDate } from '@/lib/format';
+import { getApiError } from '@/lib/api-error';
 import { CreateImportCustomerModal } from '@/components/admin/customers/CreateImportCustomerModal';
 import type { CustomerListItem, UpdateCustomerInput } from '@/types';
 
@@ -204,6 +205,7 @@ function EditCustomerModal({
   const { data: customer, isLoading } = useAdminCustomer(customerId);
   const mutations = useAdminCustomerMutations();
   const [form, setForm] = useState<UpdateCustomerInput>({});
+  const [error, setError] = useState<unknown>(null);
 
   useEffect(() => {
     if (customer) {
@@ -213,15 +215,18 @@ function EditCustomerModal({
         city: customer.city ?? '',
         state: customer.state ?? '',
       });
+      setError(null);
     }
   }, [customer]);
 
   const update = (key: keyof UpdateCustomerInput, value: string) => {
+    setError(null);
     setForm((prev) => ({ ...prev, [key]: value }));
   };
 
   const handleSubmit = (event: React.FormEvent) => {
     event.preventDefault();
+    setError(null);
     mutations.updateCustomer.mutate(
       { id: customerId, input: form },
       {
@@ -229,13 +234,23 @@ function EditCustomerModal({
           toast.success('Customer updated');
           onClose();
         },
-        onError: () => toast.error('Failed to update customer'),
+        onError: (err: unknown) => {
+          setError(err);
+          toast.error(getApiError(err) || 'Failed to update customer');
+        },
       },
     );
   };
 
   return (
-    <Modal open onClose={onClose} title="Edit Customer" maxWidth="max-w-xl">
+    <Modal
+      open
+      onClose={onClose}
+      title="Edit Customer"
+      maxWidth="max-w-xl"
+      error={error}
+      onClearError={() => setError(null)}
+    >
       {isLoading || !customer ? (
         <div className="space-y-4">
           <Skeleton className="h-10 w-full" />

@@ -9,7 +9,9 @@ import {
   IsArray,
   IsUUID,
   Min,
+  ValidateIf,
 } from 'class-validator';
+import { Transform } from 'class-transformer';
 import { ApiProperty, ApiPropertyOptional } from '@nestjs/swagger';
 
 export class CreateCoursePlanDto {
@@ -23,10 +25,29 @@ export class CreateCoursePlanDto {
   @MaxLength(100)
   planName: string;
 
-  @ApiProperty({ example: 5999, description: 'Course price — the same worldwide' })
+  @ApiPropertyOptional({ example: 5999, description: 'Course price — the same worldwide' })
+  @IsOptional()
+  @ValidateIf((o) => o.coursePrice === undefined || o.price !== undefined)
+  @Transform(({ value }) => {
+    if (value === '' || value === null || value === undefined) return undefined;
+    const num = Number(value);
+    return isNaN(num) ? value : num;
+  })
   @IsNumber()
   @Min(0)
-  price: number;
+  price?: number;
+
+  @ApiPropertyOptional({ example: 5999, description: 'Course price alias' })
+  @IsOptional()
+  @ValidateIf((o) => o.price === undefined || o.coursePrice !== undefined)
+  @Transform(({ value }) => {
+    if (value === '' || value === null || value === undefined) return undefined;
+    const num = Number(value);
+    return isNaN(num) ? value : num;
+  })
+  @IsNumber()
+  @Min(0)
+  coursePrice?: number;
 
   /**
    * Flat surcharge added for customers outside India. Optional, and zero means
@@ -34,6 +55,12 @@ export class CreateCoursePlanDto {
    */
   @ApiPropertyOptional({ example: 1000, description: 'Convenience fee for customers outside India' })
   @IsOptional()
+  @ValidateIf((_, v) => v !== null && v !== undefined && v !== '')
+  @Transform(({ value }) => {
+    if (value === '' || value === null || value === undefined) return 0;
+    const num = Number(value);
+    return isNaN(num) ? value : num;
+  })
   @IsNumber()
   @Min(0)
   conventionalFee?: number;

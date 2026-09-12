@@ -9,6 +9,7 @@ import {
   useCategories,
   type CreateCategoryInput,
 } from '@/hooks/use-categories';
+import { getApiError } from '@/lib/api-error';
 import type { Category } from '@/types';
 
 const emptyForm: CreateCategoryInput = {
@@ -27,10 +28,12 @@ export default function AdminCategories() {
   const [editing, setEditing] = useState<Category | null>(null);
   const [form, setForm] = useState<CreateCategoryInput>(emptyForm);
   const [deleteTarget, setDeleteTarget] = useState<Category | null>(null);
+  const [error, setError] = useState<unknown>(null);
 
   const openCreate = () => {
     setEditing(null);
     setForm(emptyForm);
+    setError(null);
     setFormOpen(true);
   };
 
@@ -42,6 +45,7 @@ export default function AdminCategories() {
       description: category.description ?? '',
       icon: category.icon ?? '',
     });
+    setError(null);
     setFormOpen(true);
   };
 
@@ -49,6 +53,7 @@ export default function AdminCategories() {
     if (mutations.createCategory.isPending || mutations.updateCategory.isPending) {
       return;
     }
+    setError(null);
     setFormOpen(false);
   };
 
@@ -56,6 +61,7 @@ export default function AdminCategories() {
     field: keyof CreateCategoryInput,
     value: string,
   ) => {
+    setError(null);
     setForm((current) => ({
       ...current,
       [field]: value,
@@ -64,6 +70,7 @@ export default function AdminCategories() {
 
   const handleSubmit = (event: React.FormEvent<HTMLFormElement>) => {
     event.preventDefault();
+    setError(null);
 
     const input: CreateCategoryInput = {
       name: form.name.trim(),
@@ -73,7 +80,9 @@ export default function AdminCategories() {
     };
 
     if (!input.name) {
-      toast.error('Category name is required');
+      const msg = 'Category name is required';
+      setError(msg);
+      toast.error(msg);
       return;
     }
 
@@ -85,8 +94,9 @@ export default function AdminCategories() {
             toast.success(`Updated "${input.name}"`);
             setFormOpen(false);
           },
-          onError: () => {
-            toast.error('Failed to update category');
+          onError: (err: unknown) => {
+            setError(err);
+            toast.error(getApiError(err) || 'Failed to update category');
           },
         },
       );
@@ -96,8 +106,9 @@ export default function AdminCategories() {
           toast.success(`Created "${input.name}"`);
           setFormOpen(false);
         },
-        onError: () => {
-          toast.error('Failed to create category. The name or slug may already exist.');
+        onError: (err: unknown) => {
+          setError(err);
+          toast.error(getApiError(err) || 'Failed to create category. The name or slug may already exist.');
         },
       });
     }
@@ -259,6 +270,8 @@ export default function AdminCategories() {
         open={formOpen}
         onClose={closeForm}
         title={editing ? 'Edit Category' : 'Add Category'}
+        error={error}
+        onClearError={() => setError(null)}
       >
         <form onSubmit={handleSubmit}>
           <div className="space-y-4">

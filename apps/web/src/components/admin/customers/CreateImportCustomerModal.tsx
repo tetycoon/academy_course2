@@ -1,4 +1,4 @@
-import { useState, useRef } from 'react';
+import { useState, useRef, useEffect } from 'react';
 import { Modal } from '@/components/ui/Modal';
 import { Icon } from '@/components/ui/Icon';
 import { Select } from '@/components/admin/Select';
@@ -147,6 +147,14 @@ export function CreateImportCustomerModal({ open, onClose }: CreateImportCustome
   const courses = coursesQuery.data?.data.filter((c) => c.status !== 'ARCHIVED') ?? [];
 
   const mutations = useAdminCustomerMutations();
+  const [error, setError] = useState<unknown>(null);
+
+  // Reset errors when modal opens or tab changes
+  useEffect(() => {
+    if (open) {
+      setError(null);
+    }
+  }, [open, activeTab]);
 
   // Tab 1: Single Form State
   const [name, setName] = useState('');
@@ -239,19 +247,27 @@ export function CreateImportCustomerModal({ open, onClose }: CreateImportCustome
   // Submit Single Invite
   const handleSingleSubmit = (event: React.FormEvent) => {
     event.preventDefault();
+    setError(null);
+
     if (!courseId) {
-      toast.error('Please select a course');
+      const msg = 'Please select a course';
+      setError(msg);
+      toast.error(msg);
       return;
     }
 
     const numericPrice = accessType === 'FREE' ? 0 : parseFloat(customPrice) || 0;
     if (accessType === 'ADMIN_ACCESS') {
       if (numericPrice < 0) {
-        toast.error('Price cannot be negative');
+        const msg = 'Price cannot be negative';
+        setError(msg);
+        toast.error(msg);
         return;
       }
       if (selectedCoursePrice > 0 && numericPrice > selectedCoursePrice) {
-        toast.error(`Admin access price cannot exceed the standard course price of ₹${selectedCoursePrice}`);
+        const msg = `Admin access price cannot exceed the standard course price of ₹${selectedCoursePrice}`;
+        setError(msg);
+        toast.error(msg);
         return;
       }
     }
@@ -283,6 +299,7 @@ export function CreateImportCustomerModal({ open, onClose }: CreateImportCustome
           onClose();
         },
         onError: (err) => {
+          setError(err);
           toast.error(getApiError(err) || 'Failed to create customer and invitation');
         },
       },
@@ -292,25 +309,35 @@ export function CreateImportCustomerModal({ open, onClose }: CreateImportCustome
   // Submit Bulk Import
   const handleBulkSubmit = (event: React.FormEvent) => {
     event.preventDefault();
+    setError(null);
+
     if (!bulkCourseId) {
-      toast.error('Please select a course to enroll students in');
+      const msg = 'Please select a course to enroll students in';
+      setError(msg);
+      toast.error(msg);
       return;
     }
 
     const validRows = parsedRows.filter((r) => r.isValid);
     if (validRows.length === 0) {
-      toast.error('No valid rows to import.');
+      const msg = 'No valid rows to import.';
+      setError(msg);
+      toast.error(msg);
       return;
     }
 
     const numericBulkPrice = bulkAccessType === 'FREE' ? 0 : parseFloat(bulkPrice) || 0;
     if (bulkAccessType === 'ADMIN_ACCESS') {
       if (numericBulkPrice < 0) {
-        toast.error('Price cannot be negative');
+        const msg = 'Price cannot be negative';
+        setError(msg);
+        toast.error(msg);
         return;
       }
       if (selectedBulkCoursePrice > 0 && numericBulkPrice > selectedBulkCoursePrice) {
-        toast.error(`Price cannot exceed the course standard price of ₹${selectedBulkCoursePrice}`);
+        const msg = `Price cannot exceed the course standard price of ₹${selectedBulkCoursePrice}`;
+        setError(msg);
+        toast.error(msg);
         return;
       }
     }
@@ -337,6 +364,7 @@ export function CreateImportCustomerModal({ open, onClose }: CreateImportCustome
           );
         },
         onError: (err) => {
+          setError(err);
           toast.error(getApiError(err) || 'Failed to import customers');
         },
       },
@@ -347,7 +375,14 @@ export function CreateImportCustomerModal({ open, onClose }: CreateImportCustome
   const invalidRowsCount = parsedRows.length - validRowsCount;
 
   return (
-    <Modal open={open} onClose={onClose} title="Create / Import Customer" maxWidth="max-w-2xl">
+    <Modal
+      open={open}
+      onClose={onClose}
+      title="Create / Import Customer"
+      maxWidth="max-w-2xl"
+      error={error}
+      onClearError={() => setError(null)}
+    >
       {/* Tabs */}
       <div className="mb-6 flex gap-2 border-b border-slate-200" role="tablist">
         <button
@@ -716,7 +751,7 @@ export function CreateImportCustomerModal({ open, onClose }: CreateImportCustome
                     </span>
                   </div>
                   <span className="text-slate-500 block mt-1">
-                    Rows with a "Price" column in the CSV file will override this value.
+                    Rows with a &quot;Price&quot; column in the CSV file will override this value.
                   </span>
                 </div>
               )}

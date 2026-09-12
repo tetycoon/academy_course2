@@ -302,7 +302,7 @@ function GenerateModal({ onClose }: { onClose: () => void }) {
           toast.success(id ? `Generated ${id}` : 'Certificate generated');
           onClose();
         },
-        onError: () => toast.error('Failed to generate certificate'),
+        onError: (error) => toast.error(getApiError(error) ?? 'Failed to generate certificate'),
       },
     );
   };
@@ -313,6 +313,8 @@ function GenerateModal({ onClose }: { onClose: () => void }) {
       onClose={onClose}
       title="Generate Certificate"
       maxWidth="max-w-xl"
+      error={mutations.generateCertificate.error}
+      onClearError={mutations.generateCertificate.reset}
     >
       <form onSubmit={handleSubmit} className="space-y-4">
         <div className="grid gap-4 sm:grid-cols-2">
@@ -438,6 +440,8 @@ function CorrectNameModal({
       onClose={onClose}
       title="Correct Certificate Name"
       maxWidth="max-w-md"
+      error={mutations.correctStudentName.error}
+      onClearError={mutations.correctStudentName.reset}
     >
       <form onSubmit={handleSubmit} className="space-y-4">
         <div>

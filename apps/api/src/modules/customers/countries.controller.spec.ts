@@ -5,7 +5,6 @@ import { ContactDetailsService } from '../../common/services/contact-details.ser
 
 describe('CountriesController', () => {
   let controller: CountriesController;
-  let contactDetailsService: ContactDetailsService;
 
   beforeEach(async () => {
     const module: TestingModule = await Test.createTestingModule({
@@ -14,7 +13,6 @@ describe('CountriesController', () => {
     }).compile();
 
     controller = module.get<CountriesController>(CountriesController);
-    contactDetailsService = module.get<ContactDetailsService>(ContactDetailsService);
   });
 
   it('should return supported countries with codes', () => {

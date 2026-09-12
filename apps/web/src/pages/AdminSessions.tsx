@@ -307,10 +307,12 @@ function SessionFormModal({
   const toast = useToast();
   const mutations = useAdminSessionMutations();
   const [form, setForm] = useState<SessionFormState>(() => toForm(session));
+  const [error, setError] = useState<unknown>(null);
 
   useEffect(() => {
     if (open) {
       setForm(toForm(session));
+      setError(null);
     }
   }, [open, session]);
 
@@ -321,11 +323,13 @@ function SessionFormModal({
     key: K,
     value: SessionFormState[K],
   ) => {
+    setError(null);
     setForm((prev) => ({ ...prev, [key]: value }));
   };
 
   const handleSubmit = (event: React.FormEvent) => {
     event.preventDefault();
+    setError(null);
 
     const input: CreateSessionInput = {
       courseId: form.courseId,
@@ -342,8 +346,10 @@ function SessionFormModal({
       toast.success(session ? 'Session updated' : 'Session created');
       onClose();
     };
-    const onError = (error: unknown) =>
-      toast.error(getApiError(error) ?? 'Something went wrong. Please try again.');
+    const onError = (err: unknown) => {
+      setError(err);
+      toast.error(getApiError(err) || 'Something went wrong. Please try again.');
+    };
 
     if (session) {
       mutations.updateSession.mutate({ id: session.id, input }, { onSuccess, onError });
@@ -358,6 +364,8 @@ function SessionFormModal({
       onClose={onClose}
       title={session ? 'Edit Session' : 'Add Session'}
       maxWidth="max-w-2xl"
+      error={error}
+      onClearError={() => setError(null)}
     >
       <form onSubmit={handleSubmit} className="space-y-4">
         <div className="grid gap-4 sm:grid-cols-2">

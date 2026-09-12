@@ -213,7 +213,7 @@ describe('InvitationsService', () => {
 
       expect(result.success).toBe(true);
       expect(result.requiresPayment).toBe(false);
-      expect((result as any).enrollmentId).toBe('enrollment-1');
+      expect((result as Record<string, unknown>).enrollmentId).toBe('enrollment-1');
       expect(mockPrismaService.enrollment.create).toHaveBeenCalledWith({
         data: {
           customerId: 'cust-1',
@@ -258,7 +258,7 @@ describe('InvitationsService', () => {
 
       expect(result.success).toBe(true);
       expect(result.requiresPayment).toBe(true);
-      expect((result as any).orderId).toBe('order_123');
+      expect((result as Record<string, unknown>).orderId).toBe('order_123');
       expect(mockPaymentsService.createInvitationOrder).toHaveBeenCalledWith({
         id: 'inv-paid',
         courseId: 'course-1',

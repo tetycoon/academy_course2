@@ -8,6 +8,7 @@ import { Icon } from '@/components/ui/Icon';
 import { loadRazorpayScript, openRazorpay } from '@/lib/razorpay';
 import { httpPost } from '@/lib/axios';
 import { getApiError } from '@/lib/api-error';
+import { FormErrorSummary } from '@/components/ui/FormErrorSummary';
 import type { VerifyPaymentResult } from '@/types';
 
 export default function CourseInvitation() {
@@ -80,7 +81,7 @@ export default function CourseInvitation() {
     setPaymentError(null);
 
     acceptMutation.mutate(token, {
-      onSuccess: (res) => {
+      onSuccess: () => {
         toast.success('Congratulations! Your course access is activated.');
         navigate(`/portal/my-courses/${invitation.course.id}`);
       },
@@ -131,7 +132,7 @@ export default function CourseInvitation() {
           },
           handler: async (response) => {
             try {
-              const res = await httpPost<VerifyPaymentResult>('/payments/verify', {
+              await httpPost<VerifyPaymentResult>('/payments/verify', {
                 razorpayOrderId: response.razorpay_order_id,
                 razorpayPaymentId: response.razorpay_payment_id,
                 razorpaySignature: response.razorpay_signature,
@@ -239,9 +240,11 @@ export default function CourseInvitation() {
 
             {/* Errors */}
             {paymentError && (
-              <div className="mt-4 rounded-lg bg-red-50 p-3 text-sm text-red-700 border border-red-200">
-                {paymentError}
-              </div>
+              <FormErrorSummary
+                error={paymentError}
+                onDismiss={() => setPaymentError(null)}
+                className="mt-4"
+              />
             )}
 
             {/* State Handling */}

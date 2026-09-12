@@ -4,6 +4,7 @@ import type { ReactNode } from 'react';
 import { AnimatePresence, motion } from 'framer-motion';
 import { Icon } from '@/components/ui/Icon';
 import { useReducedMotion } from '@/hooks/use-reduced-motion';
+import { FormErrorSummary } from '@/components/ui/FormErrorSummary';
 
 interface ModalProps {
   open: boolean;
@@ -12,9 +13,20 @@ interface ModalProps {
   children: ReactNode;
   maxWidth?: string;
   bodyClassName?: string;
+  error?: unknown;
+  onClearError?: () => void;
 }
 
-export function Modal({ open, onClose, title, children, maxWidth = 'max-w-md', bodyClassName = '' }: ModalProps) {
+export function Modal({
+  open,
+  onClose,
+  title,
+  children,
+  maxWidth = 'max-w-md',
+  bodyClassName = '',
+  error,
+  onClearError,
+}: ModalProps) {
   const reducedMotion = useReducedMotion();
   const panelRef = useRef<HTMLDivElement>(null);
   const onCloseRef = useRef(onClose);
@@ -90,6 +102,11 @@ export function Modal({ open, onClose, title, children, maxWidth = 'max-w-md', b
                 >
                   <Icon name="x" size={18} />
                 </button>
+              </div>
+            )}
+            {Boolean(error) && (
+              <div className="border-b border-slate-100 px-6 py-3">
+                <FormErrorSummary error={error} onDismiss={onClearError} />
               </div>
             )}
             <div className={`overflow-y-auto px-6 py-5 ${bodyClassName}`}>{children}</div>

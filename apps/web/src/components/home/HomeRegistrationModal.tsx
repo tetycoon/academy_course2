@@ -84,7 +84,7 @@ export function HomeRegistrationModal({ open, onClose }: { open: boolean; onClos
     } finally { setIsCompleting(false); }
   };
 
-  return <Modal open={open} onClose={dismiss} title="Start Your Learning Journey" maxWidth="max-w-lg" bodyClassName="[scrollbar-width:none] [&::-webkit-scrollbar]:hidden">
+  return <Modal open={open} onClose={dismiss} title="Start Your Learning Journey" maxWidth="max-w-lg" bodyClassName="[scrollbar-width:none] [&::-webkit-scrollbar]:hidden" error={error} onClearError={() => setError(null)}>
     <div className="space-y-5">
       {step === 'form' && <>
         <p className="text-sm leading-6 text-slate-600">Register your details and choose what you&apos;re interested in. You can purchase now or come back later.</p>
@@ -101,12 +101,11 @@ export function HomeRegistrationModal({ open, onClose }: { open: boolean; onClos
           />
           <fieldset><legend className="input-label">Interested in</legend><div className="mb-3 flex gap-2"><button type="button" onClick={() => setProductType('COURSE')} className={productType === 'COURSE' ? 'btn-primary px-4 py-2 text-sm' : 'btn-secondary px-4 py-2 text-sm'}>Course</button><button type="button" onClick={() => setProductType('BUNDLE')} className={productType === 'BUNDLE' ? 'btn-primary px-4 py-2 text-sm' : 'btn-secondary px-4 py-2 text-sm'}>Bundle</button></div>
           {isLoadingProducts ? <p className="text-sm text-slate-500">Loading {productType.toLowerCase()}s…</p> : hasProductsError ? <p className="text-sm text-red-600">Unable to load {productType.toLowerCase()}s. Please try again later.</p> : products.length === 0 ? <p className="text-sm text-slate-500">No {productType.toLowerCase()}s are available right now.</p> : <select className="input-base" value={productId} onChange={(e) => setProductId(e.target.value)}><option value="">Select a {productType.toLowerCase()}</option>{products.map((product) => <option key={product.id} value={product.id}>{'title' in product ? product.title : product.name}</option>)}</select>}</fieldset>
-          {error && <p role="alert" className="text-sm text-red-600">{error}</p>}
           <div className="grid gap-3 sm:grid-cols-2"><button type="button" onClick={() => submitRegistration('REGISTER')} disabled={sendOtp.isPending || isLoadingProducts || hasProductsError || products.length === 0} className="btn-secondary py-3">{sendOtp.isPending ? 'Sending OTP…' : 'Register'}</button><button type="button" onClick={() => submitRegistration('PURCHASE')} disabled={sendOtp.isPending || isLoadingProducts || hasProductsError || products.length === 0} className="btn-primary py-3">Register &amp; Continue</button></div>
           <button type="button" onClick={dismiss} className="w-full text-sm font-medium text-slate-500 hover:text-slate-700">Maybe later</button>
         </div>
       </>}
-      {step === 'otp' && <form onSubmit={verify} className="space-y-4"><p className="text-sm text-slate-600">Enter the six-digit OTP sent to <strong>{email}</strong>.</p><OtpInput value={otp} onChange={setOtp} disabled={isCompleting} error={Boolean(error)} /><>{error && <p role="alert" className="text-sm text-red-600">{error}</p>}</><button className="btn-primary w-full py-3" disabled={isCompleting || otp.length !== 6}>{isCompleting ? 'Verifying…' : 'Verify & Complete Registration'}</button><button type="button" onClick={() => setStep('form')} className="w-full text-sm font-medium text-brand-600">Back</button></form>}
+      {step === 'otp' && <form onSubmit={verify} className="space-y-4"><p className="text-sm text-slate-600">Enter the six-digit OTP sent to <strong>{email}</strong>.</p><OtpInput value={otp} onChange={setOtp} disabled={isCompleting} error={Boolean(error)} /><button className="btn-primary w-full py-3" disabled={isCompleting || otp.length !== 6}>{isCompleting ? 'Verifying…' : 'Verify & Complete Registration'}</button><button type="button" onClick={() => setStep('form')} className="w-full text-sm font-medium text-brand-600">Back</button></form>}
       {step === 'success' && <div className="space-y-4 text-center"><p className="text-lg font-semibold text-slate-900">Registration successful</p><p className="text-sm leading-6 text-slate-600">Your interest has been saved. You can explore courses and purchase whenever you&apos;re ready.</p><button type="button" onClick={dismiss} className="btn-primary w-full py-3">Continue Browsing</button></div>}
     </div>
   </Modal>;

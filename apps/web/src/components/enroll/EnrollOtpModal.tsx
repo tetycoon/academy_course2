@@ -112,8 +112,21 @@ export function EnrollOtpModal({
     }
   };
 
+  const activeError = sendOtp.error || customerLogin.error || enrollFree.error;
+  const handleClearError = () => {
+    sendOtp.reset();
+    customerLogin.reset();
+    enrollFree.reset();
+  };
+
   return (
-    <Modal open={open} onClose={handleClose} title="Enroll in Course">
+    <Modal
+      open={open}
+      onClose={handleClose}
+      title="Enroll in Course"
+      error={activeError}
+      onClearError={handleClearError}
+    >
       <div className="space-y-5">
         <p className="text-sm text-slate-600">
           {step === 'email' &&

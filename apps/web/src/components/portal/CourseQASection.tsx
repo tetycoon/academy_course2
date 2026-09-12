@@ -3,6 +3,8 @@ import { Icon } from '@/components/ui/Icon';
 import { useToast } from '@/components/ui/Toast';
 import { Skeleton } from '@/components/ui/Skeleton';
 import { formatDateTime } from '@/lib/format';
+import { FormErrorSummary } from '@/components/ui/FormErrorSummary';
+import { getApiError } from '@/lib/api-error';
 import {
   useCourseQuestions,
   useCreateQuestion,
@@ -69,8 +71,8 @@ export function CourseQASection({ courseId, activeVideo }: CourseQASectionProps)
           setNewBody('');
           setShowAskForm(false);
         },
-        onError: () => {
-          toast.error('Failed to post question. Please try again.');
+        onError: (error) => {
+          toast.error(getApiError(error) ?? 'Failed to post question. Please try again.');
         },
       },
     );
@@ -93,8 +95,8 @@ export function CourseQASection({ courseId, activeVideo }: CourseQASectionProps)
           toast.success('Reply submitted!');
           setReplyBodyMap((prev) => ({ ...prev, [questionId]: '' }));
         },
-        onError: () => {
-          toast.error('Failed to post reply.');
+        onError: (error) => {
+          toast.error(getApiError(error) ?? 'Failed to post reply.');
         },
       },
     );
@@ -131,6 +133,12 @@ export function CourseQASection({ courseId, activeVideo }: CourseQASectionProps)
           className="rounded-panel border border-brand-200 bg-brand-50/40 p-4 sm:p-5 space-y-4 animate-in fade-in"
         >
           <h3 className="text-sm font-semibold text-slate-900">Ask a new question</h3>
+          {createQuestionMutation.error && (
+            <FormErrorSummary
+              error={createQuestionMutation.error}
+              onDismiss={() => createQuestionMutation.reset()}
+            />
+          )}
           <div>
             <label className="block text-xs font-medium text-slate-700 mb-1">
               Question Title

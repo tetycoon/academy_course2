@@ -8,7 +8,6 @@ import {
 import {
   CourseAccessInvitationStatus,
   EnrollmentStatus,
-  Prisma,
 } from '@prisma/client';
 import { PrismaService } from '../../prisma/prisma.service';
 import { PaymentsService } from '../payments/payments.service';
@@ -195,7 +194,7 @@ export class InvitationsService {
 
     // Case 2: Price > 0 (Paid Course Invitation or Admin Access with custom price)
     // Server creates Razorpay order strictly using the database-stored invitation price
-    let customer = await this.prismaService.customer.findUnique({
+    const customer = await this.prismaService.customer.findUnique({
       where: { email: userEmail },
     });
 

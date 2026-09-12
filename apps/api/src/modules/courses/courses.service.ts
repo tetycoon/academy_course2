@@ -352,6 +352,18 @@ export class CoursesService {
       include: CARD_INCLUDE,
     });
 
+    const effectivePrice = dto.coursePrice ?? dto.price;
+    if (effectivePrice !== undefined && effectivePrice !== null) {
+      await this.prismaService.coursePlan.create({
+        data: {
+          courseId: course.id,
+          planName: 'Standard',
+          price: effectivePrice,
+          conventionalFee: dto.conventionalFee ?? 0,
+        },
+      });
+    }
+
     this.logger.log(`Course created: ${course.title}`);
     return course;
   }
@@ -377,6 +389,32 @@ export class CoursesService {
       },
       include: CARD_INCLUDE,
     });
+
+    const effectivePrice = dto.coursePrice !== undefined ? dto.coursePrice : dto.price;
+    if (effectivePrice !== undefined || dto.conventionalFee !== undefined) {
+      const existingPlan = await this.prismaService.coursePlan.findFirst({
+        where: { courseId: id },
+        orderBy: { createdAt: 'asc' },
+      });
+      if (existingPlan) {
+        await this.prismaService.coursePlan.update({
+          where: { id: existingPlan.id },
+          data: {
+            price: effectivePrice !== undefined ? effectivePrice : undefined,
+            conventionalFee: dto.conventionalFee !== undefined ? (dto.conventionalFee ?? 0) : undefined,
+          },
+        });
+      } else if (effectivePrice !== undefined) {
+        await this.prismaService.coursePlan.create({
+          data: {
+            courseId: id,
+            planName: 'Standard',
+            price: effectivePrice,
+            conventionalFee: dto.conventionalFee ?? 0,
+          },
+        });
+      }
+    }
 
     this.logger.log(`Course updated: ${updated.title}`);
     return updated;

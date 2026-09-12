@@ -11,6 +11,7 @@ import { AuthShell } from '@/components/layout/AuthShell';
 import { Icon } from '@/components/ui/Icon';
 import { IconField } from '@/components/ui/IconField';
 import { useReducedMotion } from '@/hooks/use-reduced-motion';
+import { FormErrorSummary } from '@/components/ui/FormErrorSummary';
 
 const RESEND_SECONDS = 30;
 
@@ -25,6 +26,7 @@ export default function Login() {
   const [email, setEmail] = useState('');
   const [otp, setOtp] = useState('');
   const [otpStep, setOtpStep] = useState(false);
+  const [formError, setFormError] = useState<unknown>(null);
   // Server-anchored: a refresh, a new tab or cleared storage cannot restart it.
   const cooldown = useOtpCooldown(email);
   const countdown = cooldown.secondsLeft;
@@ -35,6 +37,7 @@ export default function Login() {
     if (!email || cooldown.isLocked) {
       return;
     }
+    setFormError(null);
     sendOtp.mutate(
       { email, purpose: 'ADMIN_LOGIN' },
       {
@@ -45,12 +48,13 @@ export default function Login() {
         },
         onError: (error) => {
           const locked = cooldown.adoptFromError(error);
-          toast.error(
+          const msg =
             getApiError(error) ??
-              (locked
-                ? 'Too many attempts. Please wait before trying again.'
-                : 'Failed to send OTP. Please try again.'),
-          );
+            (locked
+              ? 'Too many attempts. Please wait before trying again.'
+              : 'Failed to send OTP. Please try again.');
+          setFormError(msg);
+          toast.error(msg);
         },
       },
     );
@@ -63,6 +67,7 @@ export default function Login() {
 
   const handleVerifyOtp = async (event: React.FormEvent) => {
     event.preventDefault();
+    setFormError(null);
     login.mutate(
       { email, otp },
       {
@@ -74,7 +79,9 @@ export default function Login() {
           // Mirror a server-side lockout so the send button stays disabled
           // through a refresh rather than inviting another attempt.
           cooldown.adoptFromError(error);
-          toast.error(getApiError(error) ?? 'Invalid or expired OTP. Please try again.');
+          const msg = getApiError(error) ?? 'Invalid or expired OTP. Please try again.';
+          setFormError(msg);
+          toast.error(msg);
         },
       },
     );
@@ -85,6 +92,8 @@ export default function Login() {
     duration: reducedMotion ? 0 : 0.32,
     ease: [0.16, 1, 0.3, 1] as const,
   };
+
+  const activeError = formError || sendOtp.error || login.error;
 
   return (
     <>
@@ -149,6 +158,18 @@ export default function Login() {
             );
           })}
         </ol>
+
+        {activeError && (
+          <FormErrorSummary
+            error={activeError}
+            onDismiss={() => {
+              setFormError(null);
+              sendOtp.reset();
+              login.reset();
+            }}
+            className="mb-6"
+          />
+        )}
 
         <AnimatePresence mode="wait" initial={false}>
           {!hasOtp ? (

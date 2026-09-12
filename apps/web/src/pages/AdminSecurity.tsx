@@ -331,7 +331,7 @@ export default function AdminSecurity() {
         </div>
       </section>
 
-      <Modal open={blockFormOpen} onClose={() => setBlockFormOpen(false)} title="Block an IP address">
+      <Modal open={blockFormOpen} onClose={() => setBlockFormOpen(false)} title="Block an IP address" error={blockIp.error} onClearError={blockIp.reset}>
         <form onSubmit={submitBlock} className="space-y-5">
           <div className="rounded-panel border border-amber-200 bg-amber-50/70 p-3 text-xs leading-5 text-amber-900">
             A public IP is often shared by many people (office Wi-Fi, mobile networks, VPNs). Blocking
