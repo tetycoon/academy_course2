@@ -1,6 +1,6 @@
 import { useEffect, useState } from 'react';
 import { Skeleton } from '@/components/ui/Skeleton';
-import { useToast } from '@/components/ui/Toast';
+import { useToast } from '@/components/ui/Toast';
 import { WhatsAppField } from '@/components/ui/WhatsAppField';
 import { getApiError } from '@/lib/api-error';
 import { Icon } from '@/components/ui/Icon';
@@ -8,6 +8,7 @@ import { PortalPageHeader } from '@/components/portal/PortalPageHeader';
 import { Reveal } from '@/components/motion/Reveal';
 import { useCustomerProfile, useUpdateCustomerProfile } from '@/hooks/use-portal';
 import { formatDate } from '@/lib/format';
+import { FormErrorSummary } from '@/components/ui/FormErrorSummary';
 
 export default function PortalProfile() {
   const toast = useToast();
@@ -89,6 +90,13 @@ export default function PortalProfile() {
           </div>
 
           <form onSubmit={handleSubmit} className="space-y-5 p-6">
+            {update.error && (
+              <FormErrorSummary
+                error={update.error}
+                onDismiss={() => update.reset()}
+                className="mb-5"
+              />
+            )}
             <div className="grid gap-5 sm:grid-cols-2">
               <div>
                 <label htmlFor="profile-name" className="input-label">

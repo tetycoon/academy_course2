@@ -30,6 +30,7 @@ import {
 } from '@/hooks/use-admin-materials';
 import { FileUploadInput } from '@/components/admin/FileUploadInput';
 import { httpPost } from '@/lib/axios';
+import { getApiError } from '@/lib/api-error';
 import { resolveMediaUrl } from '@/lib/format';
 import type {
   AdminMaterial,
@@ -496,6 +497,7 @@ function VideoFormModal({ courseId, video, onClose }: VideoFormModalProps) {
   const [legacyUploading, setLegacyUploading] = useState(false);
   const [uploadProgress, setUploadProgress] = useState(0);
   const [uploadError, setUploadError] = useState('');
+  const [formError, setFormError] = useState<unknown>(null);
   const [r2Operation, setR2Operation] = useState<R2VideoUploadOperation | null>(null);
   const [objectUploaded, setObjectUploaded] = useState(false);
   const [uploadStage, setUploadStage] = useState<'idle' | 'initiating' | 'uploading' | 'completing' | 'failed'>('idle');
@@ -526,6 +528,7 @@ function VideoFormModal({ courseId, video, onClose }: VideoFormModalProps) {
 
   const handleSubmit = async (event: React.FormEvent) => {
     event.preventDefault();
+    setFormError(null);
 
     const input: CreateVideoInput = {
       courseId,
@@ -541,7 +544,11 @@ function VideoFormModal({ courseId, video, onClose }: VideoFormModalProps) {
       toast.success(video ? 'Video updated' : 'Video added');
       onClose();
     };
-    const onError = () => toast.error('Something went wrong. Please try again.');
+    const onError = (error: unknown) => {
+      const msg = getApiError(error) ?? 'Something went wrong. Please try again.';
+      setFormError(msg);
+      toast.error(msg);
+    };
 
     if (!video && privateFile) {
       await submitPrivateVideo(false);
@@ -571,6 +578,7 @@ function VideoFormModal({ courseId, video, onClose }: VideoFormModalProps) {
     if (!privateFile || uploading) return;
     if (privateFile.size > 500 * 1024 * 1024) {
       setUploadError('Video files must be 500 MB or smaller.');
+      setFormError('Video files must be 500 MB or smaller.');
       return;
     }
 
@@ -588,6 +596,7 @@ function VideoFormModal({ courseId, video, onClose }: VideoFormModalProps) {
 
     setUploading(true);
     setUploadError('');
+    setFormError(null);
     let uploaded = objectUploaded;
     try {
       let operation = r2Operation;
@@ -625,13 +634,15 @@ function VideoFormModal({ courseId, video, onClose }: VideoFormModalProps) {
       mutations.invalidate();
       toast.success('Video uploaded');
       onClose();
-    } catch {
+    } catch (err: unknown) {
       setUploadStage('failed');
-      setUploadError(
+      const msg = getApiError(err) ?? (
         uploaded
           ? 'Upload completed, but verification failed. Retry verification.'
-          : 'Upload failed. Retry using the existing pending upload.',
+          : 'Upload failed. Retry using the existing pending upload.'
       );
+      setUploadError(msg);
+      setFormError(msg);
     } finally {
       setUploading(false);
     }
@@ -639,37 +650,59 @@ function VideoFormModal({ courseId, video, onClose }: VideoFormModalProps) {
 
   const uploadVideoToLocalDisk = async () => {
     if (!privateFile) return;
-    setUploadStage('uploading');
-    const formData = new FormData();
-    formData.append('file', privateFile);
-    const { url } = await httpPost<{ url: string }>('/uploads/video', formData, {
-      headers: { 'Content-Type': 'multipart/form-data' },
-      onUploadProgress: (event) => {
-        if (event.total) setUploadProgress(Math.round((event.loaded * 100) / event.total));
-      },
-    });
-    setUploadStage('completing');
-    await new Promise<void>((resolve, reject) => {
-      mutations.createVideo.mutate(
-        {
-          courseId,
-          moduleName: form.moduleName || undefined,
-          title: form.title,
-          videoUrl: url,
-          duration: form.duration || undefined,
-          order: form.order ? Number(form.order) : undefined,
-          isFree: form.isFree,
+    try {
+      setUploadStage('uploading');
+      const formData = new FormData();
+      formData.append('file', privateFile);
+      const { url } = await httpPost<{ url: string }>('/uploads/video', formData, {
+        headers: { 'Content-Type': 'multipart/form-data' },
+        onUploadProgress: (event) => {
+          if (event.total) setUploadProgress(Math.round((event.loaded * 100) / event.total));
         },
-        { onSuccess: () => resolve(), onError: reject },
-      );
-    });
-    setUploadStage('idle');
-    toast.success('Video uploaded');
-    onClose();
+      });
+      setUploadStage('completing');
+      await new Promise<void>((resolve, reject) => {
+        mutations.createVideo.mutate(
+          {
+            courseId,
+            moduleName: form.moduleName || undefined,
+            title: form.title,
+            videoUrl: url,
+            duration: form.duration || undefined,
+            order: form.order ? Number(form.order) : undefined,
+            isFree: form.isFree,
+          },
+          { onSuccess: () => resolve(), onError: reject },
+        );
+      });
+      setUploadStage('idle');
+      toast.success('Video uploaded');
+      onClose();
+    } catch (diskErr: unknown) {
+      setUploadStage('failed');
+      const msg = getApiError(diskErr) ?? 'Failed to save uploaded video. Please try again.';
+      setUploadError(msg);
+      setFormError(msg);
+    }
+  };
+
+  const activeModalError = formError || uploadError || mutations.createVideo.error || mutations.updateVideo.error;
+  const handleClearModalError = () => {
+    setFormError(null);
+    setUploadError('');
+    mutations.createVideo.reset();
+    mutations.updateVideo.reset();
   };
 
   return (
-    <Modal open onClose={onClose} title={video ? 'Edit Video' : 'Add Video'} maxWidth="max-w-xl">
+    <Modal
+      open
+      onClose={onClose}
+      title={video ? 'Edit Video' : 'Add Video'}
+      maxWidth="max-w-xl"
+      error={activeModalError}
+      onClearError={handleClearModalError}
+    >
       <form onSubmit={handleSubmit} className="space-y-4">
         <div>
           <label htmlFor="video-title" className="input-label">
@@ -811,6 +844,7 @@ function MaterialFormModal({ courseId, material, existingModules = [], onClose }
   const [legacyUploading, setLegacyUploading] = useState(false);
   const [uploadProgress, setUploadProgress] = useState(0);
   const [uploadError, setUploadError] = useState('');
+  const [formError, setFormError] = useState<unknown>(null);
   const [r2Operation, setR2Operation] = useState<R2MaterialUploadOperation | null>(null);
   const [objectUploaded, setObjectUploaded] = useState(false);
   const [uploadStage, setUploadStage] = useState<'idle' | 'initiating' | 'uploading' | 'completing' | 'failed'>('idle');
@@ -834,6 +868,7 @@ function MaterialFormModal({ courseId, material, existingModules = [], onClose }
 
   const handleSubmit = async (event: React.FormEvent) => {
     event.preventDefault();
+    setFormError(null);
 
     const input: CreateMaterialInput = {
       courseId,
@@ -848,7 +883,11 @@ function MaterialFormModal({ courseId, material, existingModules = [], onClose }
       toast.success(material ? 'Material updated' : 'Material added');
       onClose();
     };
-    const onError = () => toast.error('Something went wrong. Please try again.');
+    const onError = (error: unknown) => {
+      const msg = getApiError(error) ?? 'Something went wrong. Please try again.';
+      setFormError(msg);
+      toast.error(msg);
+    };
 
     if (!material && privateFile) {
       await submitPrivateMaterial(false);
@@ -863,6 +902,7 @@ function MaterialFormModal({ courseId, material, existingModules = [], onClose }
     if (!privateFile || uploading) return;
     if (privateFile.size > 20 * 1024 * 1024) {
       setUploadError('Material files must be 20 MB or smaller.');
+      setFormError('Material files must be 20 MB or smaller.');
       return;
     }
 
@@ -878,6 +918,7 @@ function MaterialFormModal({ courseId, material, existingModules = [], onClose }
 
     setUploading(true);
     setUploadError('');
+    setFormError(null);
     let uploaded = objectUploaded;
     try {
       let operation = r2Operation;
@@ -915,13 +956,15 @@ function MaterialFormModal({ courseId, material, existingModules = [], onClose }
       mutations.invalidate();
       toast.success('Material uploaded');
       onClose();
-    } catch {
+    } catch (err: unknown) {
       setUploadStage('failed');
-      setUploadError(
+      const msg = getApiError(err) ?? (
         uploaded
           ? 'Upload completed, but verification failed. Retry verification.'
-          : 'Upload failed. Retry using the existing pending upload.',
+          : 'Upload failed. Retry using the existing pending upload.'
       );
+      setUploadError(msg);
+      setFormError(msg);
     } finally {
       setUploading(false);
     }
@@ -929,32 +972,47 @@ function MaterialFormModal({ courseId, material, existingModules = [], onClose }
 
   const uploadMaterialToLocalDisk = async () => {
     if (!privateFile) return;
-    setUploadStage('uploading');
-    const formData = new FormData();
-    formData.append('file', privateFile);
-    const { url } = await httpPost<{ url: string }>('/uploads/file', formData, {
-      headers: { 'Content-Type': 'multipart/form-data' },
-      onUploadProgress: (event) => {
-        if (event.total) setUploadProgress(Math.round((event.loaded * 100) / event.total));
-      },
-    });
-    setUploadStage('completing');
-    await new Promise<void>((resolve, reject) => {
-      mutations.createMaterial.mutate(
-        {
-          courseId,
-          moduleName: form.moduleName || undefined,
-          title: form.title,
-          fileUrl: url,
-          type: form.type || undefined,
-          order: form.order ? Number(form.order) : undefined,
+    try {
+      setUploadStage('uploading');
+      const formData = new FormData();
+      formData.append('file', privateFile);
+      const { url } = await httpPost<{ url: string }>('/uploads/file', formData, {
+        headers: { 'Content-Type': 'multipart/form-data' },
+        onUploadProgress: (event) => {
+          if (event.total) setUploadProgress(Math.round((event.loaded * 100) / event.total));
         },
-        { onSuccess: () => resolve(), onError: reject },
-      );
-    });
-    setUploadStage('idle');
-    toast.success('Material uploaded');
-    onClose();
+      });
+      setUploadStage('completing');
+      await new Promise<void>((resolve, reject) => {
+        mutations.createMaterial.mutate(
+          {
+            courseId,
+            moduleName: form.moduleName || undefined,
+            title: form.title,
+            fileUrl: url,
+            type: form.type || undefined,
+            order: form.order ? Number(form.order) : undefined,
+          },
+          { onSuccess: () => resolve(), onError: reject },
+        );
+      });
+      setUploadStage('idle');
+      toast.success('Material uploaded');
+      onClose();
+    } catch (diskErr: unknown) {
+      setUploadStage('failed');
+      const msg = getApiError(diskErr) ?? 'Failed to save uploaded material. Please try again.';
+      setUploadError(msg);
+      setFormError(msg);
+    }
+  };
+
+  const activeModalError = formError || uploadError || mutations.createMaterial.error || mutations.updateMaterial.error;
+  const handleClearModalError = () => {
+    setFormError(null);
+    setUploadError('');
+    mutations.createMaterial.reset();
+    mutations.updateMaterial.reset();
   };
 
   return (
@@ -963,6 +1021,8 @@ function MaterialFormModal({ courseId, material, existingModules = [], onClose }
       onClose={onClose}
       title={material ? 'Edit Material' : 'Add Material'}
       maxWidth="max-w-xl"
+      error={activeModalError}
+      onClearError={handleClearModalError}
     >
       <form onSubmit={handleSubmit} className="space-y-4">
         <div>

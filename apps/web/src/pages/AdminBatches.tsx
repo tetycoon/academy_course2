@@ -10,6 +10,7 @@ import { useAdminCourses } from '@/hooks/use-admin-courses';
 import { useAdminTrainers } from '@/hooks/use-admin-trainers';
 import { useAdminCustomers } from '@/hooks/use-admin-customers';
 import { formatDate } from '@/lib/format';
+import { getApiError } from '@/lib/api-error';
 import type {
   AdminCourseListItem,
   BatchListItem,
@@ -252,21 +253,25 @@ function BatchFormModal({
   const toast = useToast();
   const mutations = useAdminBatchMutations();
   const [form, setForm] = useState<BatchFormState>(() => toForm(batch));
+  const [error, setError] = useState<unknown>(null);
 
   useEffect(() => {
     if (open) {
       setForm(toForm(batch));
+      setError(null);
     }
   }, [open, batch]);
 
   const isPending = mutations.createBatch.isPending || mutations.updateBatch.isPending;
 
   const update = <K extends keyof BatchFormState>(key: K, value: BatchFormState[K]) => {
+    setError(null);
     setForm((prev) => ({ ...prev, [key]: value }));
   };
 
   const handleSubmit = (event: React.FormEvent) => {
     event.preventDefault();
+    setError(null);
 
     const input: CreateBatchInput = {
       name: form.name,
@@ -282,7 +287,10 @@ function BatchFormModal({
       toast.success(batch ? 'Batch updated' : 'Batch created');
       onClose();
     };
-    const onError = () => toast.error('Something went wrong. Please try again.');
+    const onError = (err: unknown) => {
+      setError(err);
+      toast.error(getApiError(err) || 'Something went wrong. Please try again.');
+    };
 
     if (batch) {
       mutations.updateBatch.mutate({ id: batch.id, input }, { onSuccess, onError });
@@ -297,6 +305,8 @@ function BatchFormModal({
       onClose={onClose}
       title={batch ? 'Edit Batch' : 'Add Batch'}
       maxWidth="max-w-2xl"
+      error={error}
+      onClearError={() => setError(null)}
     >
       <form onSubmit={handleSubmit} className="space-y-4">
         <div>
@@ -436,19 +446,25 @@ function AssignCustomersModal({
   const customers = useAdminCustomers({ page: 1, pageSize: 200 });
   const mutations = useAdminBatchMutations();
   const [selected, setSelected] = useState<Record<string, boolean>>({});
+  const [error, setError] = useState<unknown>(null);
 
   const toggle = (id: string) => {
+    setError(null);
     setSelected((prev) => ({ ...prev, [id]: !prev[id] }));
   };
 
   const handleSubmit = (event: React.FormEvent) => {
     event.preventDefault();
+    setError(null);
+
     const customerIds = Object.entries(selected)
       .filter(([, isSelected]) => isSelected)
       .map(([id]) => id);
 
     if (customerIds.length === 0) {
-      toast.error('Select at least one customer');
+      const msg = 'Select at least one customer';
+      setError(msg);
+      toast.error(msg);
       return;
     }
 
@@ -459,13 +475,23 @@ function AssignCustomersModal({
           toast.success(`Assigned ${customerIds.length} customer(s) to "${batch.name}"`);
           onClose();
         },
-        onError: () => toast.error('Failed to assign customers'),
+        onError: (err: unknown) => {
+          setError(err);
+          toast.error(getApiError(err) || 'Failed to assign customers');
+        },
       },
     );
   };
 
   return (
-    <Modal open onClose={onClose} title={`Assign Customers · ${batch.name}`} maxWidth="max-w-xl">
+    <Modal
+      open
+      onClose={onClose}
+      title={`Assign Customers · ${batch.name}`}
+      maxWidth="max-w-xl"
+      error={error}
+      onClearError={() => setError(null)}
+    >
       <form onSubmit={handleSubmit} className="space-y-4">
         <div className="max-h-80 overflow-y-auto rounded-panel border border-slate-200">
           {customers.isLoading ? (

@@ -10,6 +10,8 @@ import {
   IsArray,
   IsUUID,
   ValidateIf,
+  IsNumber,
+  Min,
 } from 'class-validator';
 import { Transform } from 'class-transformer';
 import { ApiProperty, ApiPropertyOptional } from '@nestjs/swagger';
@@ -93,4 +95,40 @@ export class CreateCourseDto {
   @Transform(({ value }) => (value === '' || value === null ? null : value))
   @IsUUID()
   trainerId?: string | null;
+
+  @ApiPropertyOptional({ example: 4999, description: 'Course price' })
+  @IsOptional()
+  @ValidateIf((_, v) => v !== null && v !== undefined && v !== '')
+  @Transform(({ value }) => {
+    if (value === '' || value === null || value === undefined) return undefined;
+    const num = Number(value);
+    return isNaN(num) ? value : num;
+  })
+  @IsNumber()
+  @Min(0)
+  price?: number;
+
+  @ApiPropertyOptional({ example: 4999, description: 'Course price alias' })
+  @IsOptional()
+  @ValidateIf((_, v) => v !== null && v !== undefined && v !== '')
+  @Transform(({ value }) => {
+    if (value === '' || value === null || value === undefined) return undefined;
+    const num = Number(value);
+    return isNaN(num) ? value : num;
+  })
+  @IsNumber()
+  @Min(0)
+  coursePrice?: number;
+
+  @ApiPropertyOptional({ example: 0, description: 'Convenience fee for customers outside India' })
+  @IsOptional()
+  @ValidateIf((_, v) => v !== null && v !== undefined && v !== '')
+  @Transform(({ value }) => {
+    if (value === '' || value === null || value === undefined) return 0;
+    const num = Number(value);
+    return isNaN(num) ? value : num;
+  })
+  @IsNumber()
+  @Min(0)
+  conventionalFee?: number;
 }

@@ -38,11 +38,16 @@ export class CoursePlansService {
       throw new ConflictException('A plan with this name already exists for the course');
     }
 
+    const effectivePrice = dto.coursePrice ?? dto.price;
+    if (effectivePrice === undefined || effectivePrice === null) {
+      throw new BadRequestException('Price is required for a course plan');
+    }
+
     const plan = await this.prismaService.coursePlan.create({
       data: {
         courseId: dto.courseId,
         planName: dto.planName,
-        price: dto.price,
+        price: effectivePrice,
         conventionalFee: dto.conventionalFee ?? 0,
         duration: dto.duration,
         features: dto.features as Prisma.InputJsonValue | undefined,
@@ -75,12 +80,14 @@ export class CoursePlansService {
   async update(id: string, dto: UpdateCoursePlanDto) {
     await this.ensureExists(id);
 
+    const effectivePrice = dto.coursePrice !== undefined ? dto.coursePrice : dto.price;
+
     const updated = await this.prismaService.coursePlan.update({
       where: { id },
       data: {
         planName: dto.planName,
-        price: dto.price,
-        conventionalFee: dto.conventionalFee ?? undefined,
+        price: effectivePrice !== undefined ? effectivePrice : undefined,
+        conventionalFee: dto.conventionalFee !== undefined ? (dto.conventionalFee ?? 0) : undefined,
         duration: dto.duration,
         features: dto.features as Prisma.InputJsonValue | undefined,
         validity: dto.validity,

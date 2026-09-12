@@ -1,9 +1,12 @@
 import { Test, TestingModule } from '@nestjs/testing';
 import { ConflictException, NotFoundException } from '@nestjs/common';
 import { CourseStatus } from '@prisma/client';
+import { validate } from 'class-validator';
+import { plainToInstance } from 'class-transformer';
 import { CoursesService } from './courses.service';
 import { PrismaService } from '../../prisma/prisma.service';
 import { NotificationsService } from '../notifications/notifications.service';
+import { CreateCourseDto } from './dto/create-course.dto';
 
 const mockPrismaService = {
   course: {
@@ -12,6 +15,11 @@ const mockPrismaService = {
     findUnique: jest.fn(),
     count: jest.fn(),
     create: jest.fn(),
+    update: jest.fn(),
+  },
+  coursePlan: {
+    create: jest.fn(),
+    findFirst: jest.fn(),
     update: jest.fn(),
   },
 };
@@ -294,6 +302,45 @@ describe('CoursesService', () => {
         ConflictException,
       );
     });
+
+    it('should create a default course plan when coursePrice is provided', async () => {
+      prisma.course.findUnique.mockResolvedValue(null);
+      prisma.course.create.mockResolvedValue(mockCourse);
+
+      await service.create({
+        ...mockCreateDto,
+        coursePrice: 4999,
+      });
+
+      expect(prisma.coursePlan.create).toHaveBeenCalledWith({
+        data: {
+          courseId: 'course-1',
+          planName: 'Standard',
+          price: 4999,
+          conventionalFee: 0,
+        },
+      });
+    });
+
+    it('should create a default course plan with coursePrice and conventionalFee', async () => {
+      prisma.course.findUnique.mockResolvedValue(null);
+      prisma.course.create.mockResolvedValue(mockCourse);
+
+      await service.create({
+        ...mockCreateDto,
+        coursePrice: 4999,
+        conventionalFee: 1000,
+      });
+
+      expect(prisma.coursePlan.create).toHaveBeenCalledWith({
+        data: {
+          courseId: 'course-1',
+          planName: 'Standard',
+          price: 4999,
+          conventionalFee: 1000,
+        },
+      });
+    });
   });
 
   describe('update', () => {
@@ -317,6 +364,100 @@ describe('CoursesService', () => {
       await expect(service.update('missing', { title: 'New' })).rejects.toThrow(
         NotFoundException,
       );
+    });
+
+    it('should update existing course plan when coursePrice and conventionalFee are provided', async () => {
+      prisma.course.findUnique.mockResolvedValue(mockCourse);
+      prisma.course.update.mockResolvedValue({ ...mockCourse, title: 'Updated' });
+      prisma.coursePlan.findFirst.mockResolvedValue({ id: 'plan-1', price: 4999, conventionalFee: 0 });
+
+      await service.update('course-1', {
+        coursePrice: 5999,
+        conventionalFee: 1500,
+      });
+
+      expect(prisma.coursePlan.update).toHaveBeenCalledWith({
+        where: { id: 'plan-1' },
+        data: {
+          price: 5999,
+          conventionalFee: 1500,
+        },
+      });
+    });
+
+    it('should allow conventionalFee to be updated to 0', async () => {
+      prisma.course.findUnique.mockResolvedValue(mockCourse);
+      prisma.course.update.mockResolvedValue({ ...mockCourse, title: 'Updated' });
+      prisma.coursePlan.findFirst.mockResolvedValue({ id: 'plan-1', price: 4999, conventionalFee: 1500 });
+
+      await service.update('course-1', {
+        conventionalFee: 0,
+      });
+
+      expect(prisma.coursePlan.update).toHaveBeenCalledWith({
+        where: { id: 'plan-1' },
+        data: {
+          price: undefined,
+          conventionalFee: 0,
+        },
+      });
+    });
+  });
+
+  describe('DTO Validation (CreateCourseDto / UpdateCourseDto)', () => {
+    it('should accept valid coursePrice and conventionalFee', async () => {
+      const dto = plainToInstance(CreateCourseDto, {
+        title: 'Valid Course Title',
+        coursePrice: 4999,
+        conventionalFee: 500,
+      });
+      const errors = await validate(dto);
+      expect(errors.length).toBe(0);
+    });
+
+    it('should accept conventionalFee = 0', async () => {
+      const dto = plainToInstance(CreateCourseDto, {
+        title: 'Valid Course Title',
+        coursePrice: 4999,
+        conventionalFee: 0,
+      });
+      const errors = await validate(dto);
+      expect(errors.length).toBe(0);
+    });
+
+    it('should accept conventionalFee left empty (empty string transforms to 0)', async () => {
+      const dto = plainToInstance(CreateCourseDto, {
+        title: 'Valid Course Title',
+        coursePrice: 4999,
+        conventionalFee: '',
+      });
+      const errors = await validate(dto);
+      expect(errors.length).toBe(0);
+      expect(dto.conventionalFee).toBe(0);
+    });
+
+    it('should reject negative conventionalFee', async () => {
+      const dto = plainToInstance(CreateCourseDto, {
+        title: 'Valid Course Title',
+        coursePrice: 4999,
+        conventionalFee: -100,
+      });
+      const errors = await validate(dto);
+      expect(errors.length).toBeGreaterThan(0);
+      const feeError = errors.find((e) => e.property === 'conventionalFee');
+      expect(feeError).toBeDefined();
+    });
+
+    it('should reject non-numeric conventionalFee', async () => {
+      const dto = plainToInstance(CreateCourseDto, {
+        title: 'Valid Course Title',
+        coursePrice: 4999,
+        conventionalFee: 'invalid-fee',
+      });
+      const errors = await validate(dto);
+      expect(errors.length).toBeGreaterThan(0);
+      const feeError = errors.find((e) => e.property === 'conventionalFee');
+      expect(feeError).toBeDefined();
     });
   });
 

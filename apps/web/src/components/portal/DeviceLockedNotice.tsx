@@ -3,6 +3,7 @@ import { Icon } from '@/components/ui/Icon';
 import { useToast } from '@/components/ui/Toast';
 import { useRequestDeviceAccess } from '@/hooks/use-device-access';
 import { getApiError } from '@/lib/api-error';
+import { FormErrorSummary } from '@/components/ui/FormErrorSummary';
 
 interface DeviceLockedNoticeProps {
   enrollmentId: string;
@@ -57,6 +58,14 @@ export function DeviceLockedNotice({ enrollmentId, courseTitle }: DeviceLockedNo
             review it. Your progress, completion and certificate stay exactly as they are.
           </p>
         </div>
+
+        {requestAccess.error && (
+          <FormErrorSummary
+            error={requestAccess.error}
+            onDismiss={() => requestAccess.reset()}
+            className="w-full max-w-md"
+          />
+        )}
 
         {requested ? (
           <div className="rounded-panel border border-emerald-200 bg-emerald-50 px-4 py-3 text-sm font-medium text-emerald-800">

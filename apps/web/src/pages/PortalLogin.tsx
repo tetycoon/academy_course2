@@ -13,6 +13,7 @@ import { AuthShell } from '@/components/layout/AuthShell';
 import { Icon } from '@/components/ui/Icon';
 import { IconField } from '@/components/ui/IconField';
 import { useReducedMotion } from '@/hooks/use-reduced-motion';
+import { FormErrorSummary } from '@/components/ui/FormErrorSummary';
 
 const RESEND_SECONDS = 30;
 
@@ -32,6 +33,7 @@ export default function PortalLogin() {
   const [email, setEmail] = useState(emailParam || '');
   const [otp, setOtp] = useState('');
   const [otpStep, setOtpStep] = useState(false);
+  const [formError, setFormError] = useState<unknown>(null);
   // Anchored to a stored deadline and to the server's own `retryAfterSeconds`,
   // so refreshing the page or opening a second tab cannot restart it.
   const cooldown = useOtpCooldown(email);
@@ -56,6 +58,7 @@ export default function PortalLogin() {
     if (!email || cooldown.isLocked) {
       return;
     }
+    setFormError(null);
     sendOtp.mutate(
       { email, purpose: 'STUDENT_LOGIN' },
       {
@@ -68,12 +71,13 @@ export default function PortalLogin() {
           // A lockout answer re-arms the countdown from the server's own
           // remaining time, so clearing local state gains nothing.
           const locked = cooldown.adoptFromError(error);
-          toast.error(
+          const msg =
             getApiError(error) ??
-              (locked
-                ? 'Too many attempts. Please wait before trying again.'
-                : 'Failed to send OTP. Please try again.'),
-          );
+            (locked
+              ? 'Too many attempts. Please wait before trying again.'
+              : 'Failed to send OTP. Please try again.');
+          setFormError(msg);
+          toast.error(msg);
         },
       },
     );
@@ -86,6 +90,7 @@ export default function PortalLogin() {
 
   const handleVerifyOtp = async (event: React.FormEvent) => {
     event.preventDefault();
+    setFormError(null);
     login.mutate(
       { email, otp },
       {
@@ -98,7 +103,9 @@ export default function PortalLogin() {
           // Too many wrong codes locks the address server-side; mirror that
           // lock in the UI so the send button stays disabled through a refresh.
           cooldown.adoptFromError(error);
-          toast.error(getApiError(error) ?? 'Invalid or expired OTP. Please try again.');
+          const msg = getApiError(error) ?? 'Invalid or expired OTP. Please try again.';
+          setFormError(msg);
+          toast.error(msg);
         },
       },
     );
@@ -109,6 +116,8 @@ export default function PortalLogin() {
     duration: reducedMotion ? 0 : 0.32,
     ease: [0.16, 1, 0.3, 1] as const,
   };
+
+  const activeError = formError || sendOtp.error || login.error;
 
   return (
     <>
@@ -168,6 +177,18 @@ export default function PortalLogin() {
             );
           })}
         </ol>
+
+        {activeError && (
+          <FormErrorSummary
+            error={activeError}
+            onDismiss={() => {
+              setFormError(null);
+              sendOtp.reset();
+              login.reset();
+            }}
+            className="mb-6"
+          />
+        )}
 
         <AnimatePresence mode="wait" initial={false}>
           {!hasOtp ? (

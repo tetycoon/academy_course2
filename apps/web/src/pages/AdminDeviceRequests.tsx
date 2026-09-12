@@ -34,6 +34,7 @@ export default function AdminDeviceRequests() {
   const [status, setStatus] = useState<'' | DeviceAccessRequestStatus>('PENDING');
   const [decision, setDecision] = useState<Decision | null>(null);
   const [note, setNote] = useState('');
+  const [error, setError] = useState<unknown>(null);
 
   const requests = useAdminDeviceAccessRequests({
     status: status || undefined,
@@ -47,6 +48,7 @@ export default function AdminDeviceRequests() {
   const submit = async () => {
     if (!decision) return;
     const action = decision.action === 'approve' ? approve : reject;
+    setError(null);
 
     try {
       await action.mutateAsync({ id: decision.request.id, note: note.trim() || undefined });
@@ -57,8 +59,9 @@ export default function AdminDeviceRequests() {
       );
       setDecision(null);
       setNote('');
-    } catch (error) {
-      toast.error(getApiError(error) ?? 'Could not record the decision. Please try again.');
+    } catch (err) {
+      setError(err);
+      toast.error(getApiError(err) || 'Could not record the decision. Please try again.');
     }
   };
 
@@ -196,8 +199,13 @@ export default function AdminDeviceRequests() {
 
       <Modal
         open={Boolean(decision)}
-        onClose={() => setDecision(null)}
+        onClose={() => {
+          setDecision(null);
+          setError(null);
+        }}
         title={decision?.action === 'approve' ? 'Approve new device?' : 'Reject request?'}
+        error={error}
+        onClearError={() => setError(null)}
       >
         <div className="space-y-5">
           <div className="flex gap-4">

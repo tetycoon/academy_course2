@@ -15,6 +15,7 @@ import {
 } from '@/hooks/use-admin-notifications';
 import { useAdminCustomers } from '@/hooks/use-admin-customers';
 import { useAdminCourses } from '@/hooks/use-admin-courses';
+import { getApiError } from '@/lib/api-error';
 import { formatDateTime } from '@/lib/format';
 import type {
   NotificationChannelType,
@@ -257,7 +258,7 @@ function SendNotificationModal({ onClose }: { onClose: () => void }) {
         toast.success('Notification sent');
         onClose();
       },
-      onError: () => toast.error('Failed to send notification'),
+      onError: (error) => toast.error(getApiError(error) ?? 'Failed to send notification'),
     });
   };
 
@@ -267,6 +268,8 @@ function SendNotificationModal({ onClose }: { onClose: () => void }) {
       onClose={onClose}
       title="Send Notification"
       maxWidth="max-w-xl"
+      error={mutations.sendNotification.error}
+      onClearError={mutations.sendNotification.reset}
     >
       <form onSubmit={handleSubmit} className="space-y-4">
         <div>
