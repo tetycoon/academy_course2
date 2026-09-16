@@ -43,6 +43,9 @@ export function useAdminEnrollmentMutations() {
   const queryClient = useQueryClient();
   const invalidate = () => {
     queryClient.invalidateQueries({ queryKey: ENROLLMENTS_ADMIN_KEY });
+    queryClient.invalidateQueries({ queryKey: ['admin', 'enrollment'] });
+    queryClient.invalidateQueries({ queryKey: ['portal', 'enrollments'] });
+    queryClient.invalidateQueries({ queryKey: ['portal', 'batches'] });
   };
 
   const assignTrainer = useMutation({

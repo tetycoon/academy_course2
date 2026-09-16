@@ -11,7 +11,7 @@ export interface R2VideoUploadOperation {
 
 export function useAdminCourseVideos(courseId: string | undefined) {
   return useQuery({
-    queryKey: [VIDEOS_ADMIN_KEY, courseId],
+    queryKey: [...VIDEOS_ADMIN_KEY, courseId],
     queryFn: () => httpGet<AdminVideo[]>(`/admin/courses/${courseId}/videos`),
     enabled: !!courseId,
   });
@@ -21,6 +21,11 @@ export function useAdminVideoMutations() {
   const queryClient = useQueryClient();
   const invalidate = () => {
     void queryClient.invalidateQueries({ queryKey: VIDEOS_ADMIN_KEY });
+    void queryClient.invalidateQueries({ queryKey: ['portal', 'videos'] });
+    void queryClient.invalidateQueries({ queryKey: ['portal', 'continue-watching'] });
+    void queryClient.invalidateQueries({ queryKey: ['courses'] });
+    void queryClient.invalidateQueries({ queryKey: ['course'] });
+    void queryClient.invalidateQueries({ queryKey: ['admin', 'courses'] });
   };
 
   const createVideo = useMutation({

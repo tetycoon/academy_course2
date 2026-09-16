@@ -39,6 +39,7 @@ export function useAdminAnswerQuestion() {
     }) => httpPost<CourseAnswer>(`/admin/questions/${questionId}/answers`, input),
     onSuccess: () => {
       void queryClient.invalidateQueries({ queryKey: ADMIN_QA_KEY });
+      void queryClient.invalidateQueries({ queryKey: ['portal', 'questions'] });
     },
   });
 }
@@ -55,6 +56,7 @@ export function useAdminMarkBestAnswer() {
     }) => httpPost<CourseAnswer>(`/admin/questions/${questionId}/answers/${answerId}/best`),
     onSuccess: () => {
       void queryClient.invalidateQueries({ queryKey: ADMIN_QA_KEY });
+      void queryClient.invalidateQueries({ queryKey: ['portal', 'questions'] });
     },
   });
 }
@@ -66,6 +68,7 @@ export function useAdminToggleFeatured() {
       httpPatch<CourseQuestion>(`/admin/questions/${questionId}/feature`),
     onSuccess: () => {
       void queryClient.invalidateQueries({ queryKey: ADMIN_QA_KEY });
+      void queryClient.invalidateQueries({ queryKey: ['portal', 'questions'] });
     },
   });
 }
@@ -82,6 +85,7 @@ export function useAdminUpdateQuestionStatus() {
     }) => httpPatch<CourseQuestion>(`/admin/questions/${questionId}/status`, { status }),
     onSuccess: () => {
       void queryClient.invalidateQueries({ queryKey: ADMIN_QA_KEY });
+      void queryClient.invalidateQueries({ queryKey: ['portal', 'questions'] });
     },
   });
 }
@@ -93,6 +97,7 @@ export function useAdminDeleteQuestion() {
       httpDelete<{ success: boolean; message: string }>(`/admin/questions/${questionId}`),
     onSuccess: () => {
       void queryClient.invalidateQueries({ queryKey: ADMIN_QA_KEY });
+      void queryClient.invalidateQueries({ queryKey: ['portal', 'questions'] });
     },
   });
 }

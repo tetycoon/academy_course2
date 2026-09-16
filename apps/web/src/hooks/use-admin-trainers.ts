@@ -20,6 +20,7 @@ export function useAdminTrainerMutations() {
   const queryClient = useQueryClient();
   const invalidate = () => {
     queryClient.invalidateQueries({ queryKey: TRAINERS_ADMIN_KEY });
+    queryClient.invalidateQueries({ queryKey: ['trainers'] });
   };
 
   const createTrainer = useMutation({

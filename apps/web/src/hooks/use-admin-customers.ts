@@ -40,6 +40,7 @@ export function useAdminCustomerMutations() {
   const queryClient = useQueryClient();
   const invalidate = () => {
     queryClient.invalidateQueries({ queryKey: CUSTOMERS_ADMIN_KEY });
+    queryClient.invalidateQueries({ queryKey: ['admin', 'customer'] });
     queryClient.invalidateQueries({ queryKey: ENROLLMENTS_ADMIN_KEY });
   };
 
