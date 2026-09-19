@@ -620,25 +620,34 @@ export class AuthService {
     purpose: OtpPurpose,
     context: RequestContext,
   ): Promise<void> {
+    // Registration onboarding always skips existence checks.
     if (purpose === OtpPurpose.REGISTRATION) {
       return;
     }
 
-    const exists =
-      purpose === OtpPurpose.ADMIN_LOGIN
-        ? this.isAdminEmailAllowed(email) &&
-          Boolean(await this.prismaService.admin.findUnique({ where: { email }, select: { id: true } }))
-        : Boolean(
-            // A soft-deleted customer is not eligible to sign in, so it is
-            // treated exactly like an address that was never registered.
-            await this.prismaService.customer.findFirst({
-              where: { email, deletedAt: null },
-              select: { id: true },
-            }),
-          );
+    // Administrative access remains strictly gated by allowlist AND Admin database row.
+    if (purpose === OtpPurpose.ADMIN_LOGIN) {
+      const allowed =
+        this.isAdminEmailAllowed(email) &&
+        Boolean(await this.prismaService.admin.findUnique({ where: { email }, select: { id: true } }));
 
-    if (exists) {
-      return;
+      if (allowed) {
+        return;
+      }
+    }
+
+    // Student login: If an account was previously soft-deleted, it cannot sign in.
+    // Otherwise, new students are permitted to receive an OTP and will be auto-provisioned
+    // upon verifying their OTP in verifyOtpAndLogin().
+    if (purpose === OtpPurpose.STUDENT_LOGIN) {
+      const customer = await this.prismaService.customer.findFirst({
+        where: { email },
+        select: { id: true, deletedAt: true },
+      });
+
+      if (!customer?.deletedAt) {
+        return;
+      }
     }
 
     // Recorded so repeated probing of unknown addresses is visible in the audit

@@ -172,28 +172,30 @@ describe('AuthService', () => {
       // A code must never be mailed to an address that cannot sign in. Checking
       // at send time replaces the old behaviour of sending first and only
       // saying "invalid user" after the student typed the code in.
-      it('refuses a student sign-in code for an unknown address', async () => {
+      it('allows a new student sign-in code for an unknown address', async () => {
+        bcryptMock.hash.mockResolvedValue('hashed-otp' as never);
         mockPrismaService.customer.findFirst.mockResolvedValue(null);
+        mockPrismaService.oTPSession.findFirst.mockResolvedValue(null);
+        mockPrismaService.oTPSession.create.mockResolvedValue({ id: 'otp-1' });
 
         await expect(
-          service.sendOtp({ email: 'ghost@example.com', purpose: OtpPurpose.STUDENT_LOGIN }),
-        ).rejects.toThrow('No account found with this email address.');
+          service.sendOtp({ email: 'newstudent@example.com', purpose: OtpPurpose.STUDENT_LOGIN }),
+        ).resolves.toMatchObject({ message: 'OTP sent successfully' });
 
-        expect(notifications.sendOtpEmail).not.toHaveBeenCalled();
-        expect(mockPrismaService.oTPSession.create).not.toHaveBeenCalled();
+        expect(notifications.sendOtpEmail).toHaveBeenCalled();
+        expect(mockPrismaService.oTPSession.create).toHaveBeenCalled();
       });
 
-      it('treats a soft-deleted student as having no account', async () => {
-        mockPrismaService.customer.findFirst.mockResolvedValue(null);
+      it('refuses a student sign-in code for a soft-deleted student', async () => {
+        mockPrismaService.customer.findFirst.mockResolvedValue({ id: 'removed-1', deletedAt: new Date() });
 
         await expect(
           service.sendOtp({ email: 'removed@example.com', purpose: OtpPurpose.STUDENT_LOGIN }),
         ).rejects.toThrow('No account found with this email address.');
 
-        // The lookup itself must exclude soft-deleted rows.
         expect(mockPrismaService.customer.findFirst).toHaveBeenCalledWith({
-          where: { email: 'removed@example.com', deletedAt: null },
-          select: { id: true },
+          where: { email: 'removed@example.com' },
+          select: { id: true, deletedAt: true },
         });
         expect(notifications.sendOtpEmail).not.toHaveBeenCalled();
       });

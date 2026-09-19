@@ -180,9 +180,18 @@ export default function CourseDetail() {
                 </dd>
               </div>
               <div>
-                <dt className="text-xs uppercase tracking-wider text-slate-400">From</dt>
+                <dt className="text-xs uppercase tracking-wider text-slate-400">
+                  {activeEnrollment ? 'Status' : 'From'}
+                </dt>
                 <dd className="mt-1">
-                  <Price value={lowestPrice} isFree={course.isFree} className="text-lg" />
+                  {activeEnrollment ? (
+                    <span className="inline-flex items-center gap-1.5 text-lg font-semibold text-emerald-600">
+                      <Icon name="check-circle" size={16} className="text-emerald-500" />
+                      Enrolled
+                    </span>
+                  ) : (
+                    <Price value={lowestPrice} isFree={course.isFree} className="text-lg" />
+                  )}
                 </dd>
               </div>
             </dl>
@@ -470,10 +479,19 @@ export default function CourseDetail() {
             <div className="card-glass overflow-hidden">
               <div className="bg-gradient-brand px-6 py-5 text-white">
                 <p className="text-xs font-semibold uppercase tracking-[0.16em] text-white/70">
-                  {course.isFree ? 'Free course' : 'Starting from'}
+                  {activeEnrollment
+                    ? 'Access status'
+                    : course.isFree
+                      ? 'Free course'
+                      : 'Starting from'}
                 </p>
                 <p className="mt-1 text-3xl font-bold">
-                  {course.isFree ? (
+                  {activeEnrollment ? (
+                    <span className="inline-flex items-center gap-2">
+                      <Icon name="check-circle" size={26} className="text-emerald-300" />
+                      Enrolled
+                    </span>
+                  ) : course.isFree ? (
                     'Free'
                   ) : (
                     <Price value={lowestPrice} className="!text-white" />
@@ -502,7 +520,7 @@ export default function CourseDetail() {
               </div>
             </div>
 
-            {course.plans.length > 0 && !course.isFree && (
+            {course.plans.length > 0 && !course.isFree && !activeEnrollment && (
               <div className="panel mt-6 p-6">
                 <h3 className="text-sm font-semibold text-slate-900">Available plans</h3>
                 <ul className="mt-4 space-y-3">
@@ -561,10 +579,17 @@ export default function CourseDetail() {
         <div className="flex items-center gap-3">
           <div className="min-w-0 flex-1">
             <p className="truncate text-xs text-slate-500">{course.title}</p>
-            <Price value={lowestPrice} isFree={course.isFree} className="text-base" />
+            {activeEnrollment ? (
+              <span className="inline-flex items-center gap-1 text-sm font-semibold text-emerald-600">
+                <Icon name="check-circle" size={14} className="text-emerald-500" />
+                Enrolled
+              </span>
+            ) : (
+              <Price value={lowestPrice} isFree={course.isFree} className="text-base" />
+            )}
           </div>
           <button type="button" onClick={handleEnroll} className="btn-primary shrink-0 px-5 py-2.5">
-            {activeEnrollment ? 'Continue' : 'Enroll Now'}
+            {activeEnrollment ? 'Continue Learning' : 'Enroll Now'}
           </button>
         </div>
       </div>

@@ -4,6 +4,8 @@ import { TiltCard } from '@/components/motion/TiltCard';
 import { Icon } from '@/components/ui/Icon';
 import { Price } from './Price';
 import { resolveMediaUrl } from '@/lib/format';
+import { useCustomerStore } from '@/store/customer-store';
+import { useMyEnrollments } from '@/hooks/use-portal';
 
 interface CourseCardProps {
   course: CourseCardType;
@@ -33,16 +35,26 @@ function gradientFor(id: string): string {
  * than a rectangle.
  */
 export function CourseCard({ course, compact = false }: CourseCardProps) {
+  const customer = useCustomerStore((state) => state.customer);
+  const myEnrollments = useMyEnrollments(Boolean(customer));
+  const activeEnrollment = myEnrollments.data?.data?.find(
+    (enrollment) => enrollment.course.id === course.id,
+  );
+  const isEnrolled = Boolean(activeEnrollment);
+
   const minPrice = course.plans.length
     ? Math.min(...course.plans.map((plan) => Number(plan.price)))
     : 0;
   const students = course._count?.enrollments ?? 0;
   const hasCertificate = course.plans.some((plan) => plan.certAvailable);
+  const destination = isEnrolled
+    ? `/portal/my-courses/${activeEnrollment!.id}`
+    : `/courses/${course.slug}`;
 
   return (
     <TiltCard intensity={4} lift={8} scale={1.03} glare className="h-full rounded-surface">
       <Link
-        to={`/courses/${course.slug}`}
+        to={destination}
         className="group relative flex h-full flex-col overflow-hidden rounded-surface border border-slate-200/70 bg-white shadow-soft transition-[box-shadow,border-color] duration-300 hover:border-brand-200 hover:shadow-[0_24px_50px_rgba(37,99,235,0.16)]"
       >
         {/* ---------- Cover ---------- */}
@@ -74,7 +86,12 @@ export function CourseCard({ course, compact = false }: CourseCardProps) {
             </span>
           )}
 
-          {course.isFree ? (
+          {isEnrolled ? (
+            <span className="absolute right-3 top-3 inline-flex items-center gap-1 rounded-full bg-emerald-600 px-2.5 py-1 text-[11px] font-semibold text-white shadow-soft">
+              <Icon name="check" size={11} />
+              Enrolled
+            </span>
+          ) : course.isFree ? (
             <span className="absolute right-3 top-3 rounded-full bg-emerald-500 px-2.5 py-1 text-[11px] font-semibold text-white shadow-soft">
               Free
             </span>
@@ -118,11 +135,18 @@ export function CourseCard({ course, compact = false }: CourseCardProps) {
               <p className="truncate text-xs text-slate-400">
                 {course.trainer ? course.trainer.name : 'Expert trainer'}
               </p>
-              <Price value={minPrice} isFree={course.isFree} className="text-lg" />
+              {isEnrolled ? (
+                <span className="inline-flex items-center gap-1.5 text-sm font-semibold text-emerald-600">
+                  <Icon name="check-circle" size={14} className="text-emerald-500" />
+                  Enrolled
+                </span>
+              ) : (
+                <Price value={minPrice} isFree={course.isFree} className="text-lg" />
+              )}
             </div>
 
             <span className="inline-flex shrink-0 items-center gap-1.5 rounded-soft bg-brand-50 px-3 py-2 text-xs font-semibold text-brand-700 transition-all duration-300 group-hover:bg-brand-600 group-hover:text-white depth-3">
-              Explore
+              {isEnrolled ? 'Access Course' : 'Explore'}
               <Icon
                 name="arrow-right"
                 size={14}

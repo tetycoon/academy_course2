@@ -12,6 +12,7 @@ import {
   useVerifyPayment,
 } from '@/hooks/use-checkout';
 import { useCustomerStore } from '@/store/customer-store';
+import { useMyEnrollments } from '@/hooks/use-portal';
 import { OtpInput, OTP_SUCCESS_HOLD_MS } from '@/components/ui/OtpInput';
 import { ResultBadge } from '@/components/payment/ResultBadge';
 import { Price } from '@/components/ui/Price';
@@ -47,6 +48,7 @@ export default function Checkout({ purchaseKind, purchaseSlug, embedded = false,
   const location = useLocation();
   const navigate = useNavigate();
   const profile = useCustomerStore((state) => state.customer);
+  const myEnrollments = useMyEnrollments(Boolean(profile));
   const reducedMotion = useReducedMotion();
 
   const slug = purchaseSlug ?? routeSlug;
@@ -225,6 +227,53 @@ export default function Checkout({ purchaseKind, purchaseSlug, embedded = false,
     );
   }
 
+  const activeEnrollment =
+    purchase.kind === 'course'
+      ? myEnrollments.data?.data.find((e) => e.course.id === purchase.course.id)
+      : undefined;
+
+  if (activeEnrollment && purchase.kind === 'course') {
+    const card = (
+      <div className="card-glass w-full max-w-md overflow-hidden p-8 text-center sm:p-10">
+        <ResultBadge tone="success" />
+        <h1 className="mt-7 text-2xl font-bold tracking-tight text-slate-900">Already Enrolled</h1>
+        <p className="mt-3 text-sm leading-6 text-slate-600">
+          You are already enrolled in this course. You can access all lessons and materials directly from your learning portal.
+        </p>
+        <div className="mt-8 flex flex-col gap-3">
+          <Link
+            to={`/portal/my-courses/${activeEnrollment.id}`}
+            onClick={onClose}
+            className="btn-primary w-full py-3"
+          >
+            Continue Learning
+          </Link>
+          {embedded ? (
+            <button type="button" onClick={onClose} className="btn-secondary w-full py-2.5 text-sm">
+              Close
+            </button>
+          ) : (
+            <Link to={`/courses/${purchase.course.slug}`} className="btn-secondary w-full py-2.5 text-sm">
+              Back to Course
+            </Link>
+          )}
+        </div>
+      </div>
+    );
+
+    if (embedded) {
+      return <div className="flex items-center justify-center py-10">{card}</div>;
+    }
+
+    return (
+      <div className="bg-hero-light">
+        <div className="container-page flex min-h-[calc(100vh-4rem)] items-center justify-center py-16">
+          {card}
+        </div>
+      </div>
+    );
+  }
+
   const customerData: CheckoutCustomerData = {
     name: details.name.trim(),
     email: (email || profile?.email || '').toLowerCase().trim(),
@@ -309,6 +358,10 @@ export default function Checkout({ purchaseKind, purchaseSlug, embedded = false,
 
   const handlePayNow = () => {
     if (isProcessing || createOrder.isPending) {
+      return;
+    }
+    if (activeEnrollment) {
+      setOrderError('You are already enrolled in this course.');
       return;
     }
     setOrderError(null);
