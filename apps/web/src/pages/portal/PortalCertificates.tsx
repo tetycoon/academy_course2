@@ -1,3 +1,4 @@
+import { Link } from 'react-router-dom';
 import { StatusBadge } from '@/components/admin/StatusBadge';
 import { Skeleton } from '@/components/ui/Skeleton';
 import { Icon } from '@/components/ui/Icon';
@@ -7,8 +8,9 @@ import { StaggerGroup, StaggerItem } from '@/components/motion/Stagger';
 import { Scene3D } from '@/components/three/Scene3D';
 import { CertificateStaticVisual } from '@/components/three/StaticVisuals';
 import { LazyCertificateScene } from '@/scenes/lazy-scenes';
-import { useMyCertificates } from '@/hooks/use-portal';
+import { useMyCertificates, useMyEnrollments } from '@/hooks/use-portal';
 import { useCertificatePdf } from '@/hooks/use-certificate-pdf';
+import { useCertificateEligibility } from '@/hooks/use-portal-quizzes';
 import { formatDate } from '@/lib/format';
 import type { PortalCertificate } from '@/hooks/use-portal';
 
@@ -155,10 +157,115 @@ function CertificateCard({ certificate }: { certificate: PortalCertificate }) {
   );
 }
 
+function CourseEligibilityCard({ enrollmentId, courseId }: { enrollmentId: string; courseId: string }) {
+  const { data: eligibility, isLoading } = useCertificateEligibility(courseId);
+
+  if (isLoading) {
+    return <Skeleton className="h-40 w-full rounded-surface" variant="rectangular" />;
+  }
+
+  if (!eligibility || eligibility.certificate) {
+    return null;
+  }
+
+  const videosComplete = eligibility.courseContentCompleted;
+  const quizzesComplete = eligibility.allQuizzesPassed;
+
+  return (
+    <div className="rounded-surface border border-slate-200/80 bg-white p-5 shadow-soft">
+      <div className="flex flex-wrap items-start justify-between gap-3">
+        <div className="min-w-0">
+          <span className="text-[11px] font-bold uppercase tracking-wider text-brand-600">
+            Certificate Eligibility
+          </span>
+          <h3 className="text-base font-bold text-slate-900 truncate">
+            {eligibility.courseTitle}
+          </h3>
+        </div>
+        <span
+          className={`rounded-full px-2.5 py-0.5 text-xs font-semibold ${
+            eligibility.eligible
+              ? 'bg-emerald-100 text-emerald-800'
+              : 'bg-amber-100 text-amber-800'
+          }`}
+        >
+          {eligibility.eligible ? 'Ready for Certificate' : 'In Progress'}
+        </span>
+      </div>
+
+      <div className="mt-4 grid grid-cols-1 gap-3 sm:grid-cols-2">
+        <div className={`rounded-panel border p-3.5 text-xs ${
+          videosComplete ? 'border-emerald-200 bg-emerald-50/40' : 'border-slate-200 bg-slate-50/60'
+        }`}>
+          <div className="flex items-center justify-between font-semibold">
+            <span className="text-slate-700">1. Video Lessons</span>
+            <span className={videosComplete ? 'text-emerald-700' : 'text-slate-600'}>
+              {eligibility.completedVideos} / {eligibility.totalVideos} watched
+            </span>
+          </div>
+          <p className="mt-1 text-slate-500 text-[11px]">
+            {videosComplete ? '✓ All lessons completed' : 'Watch all video lessons to 100%'}
+          </p>
+        </div>
+
+        <div className={`rounded-panel border p-3.5 text-xs ${
+          quizzesComplete ? 'border-emerald-200 bg-emerald-50/40' : 'border-slate-200 bg-slate-50/60'
+        }`}>
+          <div className="flex items-center justify-between font-semibold">
+            <span className="text-slate-700">2. Session Quizzes</span>
+            <span className={quizzesComplete ? 'text-emerald-700' : 'text-amber-700 font-bold'}>
+              {eligibility.passedQuizzesCount} / {eligibility.requiredQuizzesCount} passed
+            </span>
+          </div>
+          <p className="mt-1 text-slate-500 text-[11px]">
+            {quizzesComplete ? '✓ All session quizzes passed' : 'Strictly > 75% required on all sessions'}
+          </p>
+        </div>
+      </div>
+
+      {eligibility.quizzes && eligibility.quizzes.length > 0 && (
+        <div className="mt-3.5 pt-3 border-t border-slate-100">
+          <p className="text-[11px] font-semibold text-slate-500 uppercase tracking-wider mb-2">
+            Session Quiz Status (Strict &gt; 75% to pass)
+          </p>
+          <div className="flex flex-wrap gap-1.5">
+            {eligibility.quizzes.map((q) => (
+              <span
+                key={q.quizId}
+                className={`inline-flex items-center gap-1 rounded px-2 py-0.5 text-[11px] font-semibold ${
+                  q.status === 'PASSED'
+                    ? 'bg-emerald-100 text-emerald-800'
+                    : q.status === 'FAILED'
+                      ? 'bg-red-100 text-red-700'
+                      : 'bg-slate-100 text-slate-600'
+                }`}
+                title={`Session ${q.sessionNumber}: ${q.title} (${q.status})`}
+              >
+                S{q.sessionNumber}: {q.status}
+              </span>
+            ))}
+          </div>
+        </div>
+      )}
+
+      <div className="mt-4 flex justify-end">
+        <Link
+          to={`/portal/course/${enrollmentId}`}
+          className="btn-primary px-4 py-2 text-xs font-semibold"
+        >
+          Continue Course &amp; Quizzes
+        </Link>
+      </div>
+    </div>
+  );
+}
+
 export default function PortalCertificates() {
   const certificates = useMyCertificates();
+  const enrollments = useMyEnrollments();
   const list = certificates.data?.data ?? [];
   const [featured, ...rest] = list;
+  const enrollmentList = enrollments.data?.data ?? [];
 
   return (
     <div className="space-y-6">
@@ -212,9 +319,27 @@ export default function PortalCertificates() {
           </span>
           <p className="mt-5 text-lg font-semibold text-slate-900">No certificates yet</p>
           <p className="mt-1.5 text-sm text-slate-500">
-            Complete a course to earn your first certificate.
+            Complete a course and pass all session quizzes (&gt; 75%) to earn your certificate.
           </p>
         </div>
+      )}
+
+      {/* Course Certificate Eligibility Checklists for enrolled courses */}
+      {enrollmentList.length > 0 && (
+        <section className="space-y-4 pt-4 border-t border-slate-100">
+          <h2 className="text-base font-semibold text-slate-900">
+            Course Certificate Eligibility
+          </h2>
+          <div className="space-y-4">
+            {enrollmentList.map((enrollment) => (
+              <CourseEligibilityCard
+                key={enrollment.id}
+                enrollmentId={enrollment.id}
+                courseId={enrollment.courseId}
+              />
+            ))}
+          </div>
+        </section>
       )}
     </div>
   );

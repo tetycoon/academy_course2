@@ -187,6 +187,7 @@ model Customer {
   invitations              CourseAccessInvitation[]
   questions                CourseQuestion[]
   answers                  CourseAnswer[]
+  quizAttempts             QuizAttempt[]
   trustedDevices           TrustedDevice[]
   deviceAccessRequests     DeviceAccessRequest[]
 
@@ -395,6 +396,7 @@ model Course {
   bundlePaymentEnrollments BundlePaymentEnrollment[]
   invitations              CourseAccessInvitation[]
   questions                CourseQuestion[]
+  quizzes                  Quiz[]
 
   @@index([status])
   @@index([slug])
@@ -854,4 +856,102 @@ model CourseAnswer {
   @@index([adminId])
   @@index([isBestAnswer])
   @@index([createdAt])
+}
+
+// =============================================================================
+// COURSE QUIZZES
+// =============================================================================
+
+model Quiz {
+  id               String         @id @default(uuid())
+  courseId         String
+  sessionNumber    Int
+  sessionTitle     String
+  title            String
+  description      String?
+  passingScore     Float          @default(75.0)
+  timeLimitMinutes        Int?
+  isRequiredForCompletion Boolean        @default(true)
+  order                   Int            @default(0)
+  createdAt               DateTime       @default(now())
+  updatedAt               DateTime       @updatedAt
+
+  course                  Course         @relation(fields: [courseId], references: [id], onDelete: Cascade)
+  questions               QuizQuestion[]
+  attempts                QuizAttempt[]
+
+  @@unique([courseId, sessionNumber])
+  @@index([courseId])
+  @@index([sessionNumber])
+  @@index([order])
+  @@index([isRequiredForCompletion])
+}
+
+model QuizQuestion {
+  id             String              @id @default(uuid())
+  quizId         String
+  sessionNumber  Int
+  sessionTitle   String?
+  moduleNumber   Int?
+  moduleTitle    String?
+  questionNumber Int
+  questionText   String
+  optionA        String
+  optionB        String
+  optionC        String
+  optionD        String
+  correctOption  String
+  points         Int                 @default(1)
+  explanation    String?
+  referenceTime  String?
+  order          Int                 @default(0)
+  createdAt      DateTime            @default(now())
+  updatedAt      DateTime            @updatedAt
+
+  quiz           Quiz                @relation(fields: [quizId], references: [id], onDelete: Cascade)
+  attemptAnswers QuizAttemptAnswer[]
+
+  @@index([quizId])
+  @@index([questionNumber])
+  @@index([order])
+}
+
+model QuizAttempt {
+  id            String              @id @default(uuid())
+  quizId        String
+  customerId    String
+  attemptNumber Int                 @default(1)
+  score         Int
+  totalPoints   Int
+  percentage    Float
+  passed        Boolean
+  startedAt     DateTime            @default(now())
+  submittedAt   DateTime            @default(now())
+  createdAt     DateTime            @default(now())
+
+  quiz          Quiz                @relation(fields: [quizId], references: [id], onDelete: Cascade)
+  customer      Customer            @relation(fields: [customerId], references: [id], onDelete: Cascade)
+  answers       QuizAttemptAnswer[]
+
+  @@index([quizId])
+  @@index([customerId])
+  @@index([quizId, customerId])
+  @@index([passed])
+  @@index([createdAt])
+}
+
+model QuizAttemptAnswer {
+  id             String       @id @default(uuid())
+  attemptId      String
+  questionId     String
+  selectedOption String?
+  isCorrect      Boolean      @default(false)
+  pointsEarned   Int          @default(0)
+
+  attempt        QuizAttempt  @relation(fields: [attemptId], references: [id], onDelete: Cascade)
+  question       QuizQuestion @relation(fields: [questionId], references: [id], onDelete: Cascade)
+
+  @@unique([attemptId, questionId])
+  @@index([attemptId])
+  @@index([questionId])
 }

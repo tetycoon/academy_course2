@@ -32,8 +32,15 @@ import { FileUploadInput } from '@/components/admin/FileUploadInput';
 import { httpPost } from '@/lib/axios';
 import { getApiError } from '@/lib/api-error';
 import { resolveMediaUrl } from '@/lib/format';
+import {
+  useAdminCourseQuizzes,
+  useAdminQuizMutations,
+} from '@/hooks/use-admin-quizzes';
+import { QuizFormModal } from '@/components/admin/quizzes/QuizFormModal';
+import { ManageQuestionsModal } from '@/components/admin/quizzes/ManageQuestionsModal';
 import type {
   AdminMaterial,
+  AdminQuiz,
   AdminVideo,
   CreateMaterialInput,
   CreateVideoInput,
@@ -47,11 +54,12 @@ function isPrivateStorageUnavailable(error: unknown): boolean {
   return axios.isAxiosError(error) && error.response?.status === 503;
 }
 
-type Tab = 'videos' | 'materials';
+type Tab = 'videos' | 'materials' | 'quizzes';
 
 const TABS: { value: Tab; label: string; icon: IconName }[] = [
   { value: 'videos', label: 'Recorded Videos', icon: 'video' },
   { value: 'materials', label: 'Materials', icon: 'download' },
+  { value: 'quizzes', label: 'Quizzes', icon: 'academic' },
 ];
 
 const MATERIAL_TYPE_OPTIONS: { value: '' | MaterialTypeType; label: string }[] = [
@@ -70,8 +78,10 @@ export default function AdminMaterials() {
   const courses = useAdminCourses({ page: 1, pageSize: 100 });
   const videos = useAdminCourseVideos(courseId || undefined);
   const materials = useAdminCourseMaterials(courseId || undefined);
+  const quizzes = useAdminCourseQuizzes(courseId || undefined);
   const videoMutations = useAdminVideoMutations();
   const materialMutations = useAdminMaterialMutations();
+  const quizMutations = useAdminQuizMutations();
 
   const [videoFormOpen, setVideoFormOpen] = useState(false);
   const [editingVideo, setEditingVideo] = useState<AdminVideo | null>(null);
@@ -81,15 +91,21 @@ export default function AdminMaterials() {
   const [editingMaterial, setEditingMaterial] = useState<AdminMaterial | null>(null);
   const [deleteMaterialTarget, setDeleteMaterialTarget] = useState<AdminMaterial | null>(null);
 
+  const [quizFormOpen, setQuizFormOpen] = useState(false);
+  const [editingQuiz, setEditingQuiz] = useState<AdminQuiz | null>(null);
+  const [deleteQuizTarget, setDeleteQuizTarget] = useState<AdminQuiz | null>(null);
+  const [manageQuestionsQuiz, setManageQuestionsQuiz] = useState<AdminQuiz | null>(null);
+
   const selectedCourse = courses.data?.data.find((course) => course.id === courseId);
   const videoCount = videos.data?.length ?? 0;
   const materialCount = materials.data?.length ?? 0;
+  const quizCount = quizzes.data?.length ?? 0;
 
   return (
     <div>
       <AdminPageHeader
         title="Course Content"
-        subtitle="Manage recorded videos and downloadable materials per course."
+        subtitle="Manage recorded videos, downloadable materials, and quizzes per course."
         actions={
           <Select
             value={courseId}
@@ -114,7 +130,7 @@ export default function AdminMaterials() {
           <div>
             <p className="text-lg font-semibold text-slate-900">Select a course to get started</p>
             <p className="mx-auto mt-1.5 max-w-sm text-sm text-slate-500">
-              Choose a course above to manage its recorded lessons and downloadable materials.
+              Choose a course above to manage its recorded lessons, downloadable materials, and quizzes.
             </p>
           </div>
         </div>
@@ -125,7 +141,8 @@ export default function AdminMaterials() {
               <p className="truncate font-semibold text-slate-900">{selectedCourse?.title}</p>
               <p className="mt-0.5 text-xs text-slate-500">
                 {videoCount} {videoCount === 1 ? 'video' : 'videos'} · {materialCount}{' '}
-                {materialCount === 1 ? 'material' : 'materials'}
+                {materialCount === 1 ? 'material' : 'materials'} · {quizCount}{' '}
+                {quizCount === 1 ? 'quiz' : 'quizzes'}
               </p>
             </div>
 
@@ -154,14 +171,17 @@ export default function AdminMaterials() {
                   if (tab === 'videos') {
                     setEditingVideo(null);
                     setVideoFormOpen(true);
-                  } else {
+                  } else if (tab === 'materials') {
                     setEditingMaterial(null);
                     setMaterialFormOpen(true);
+                  } else {
+                    setEditingQuiz(null);
+                    setQuizFormOpen(true);
                   }
                 }}
                 className="btn-primary shrink-0 px-4 py-2"
               >
-                {tab === 'videos' ? 'Add Video' : 'Add Material'}
+                {tab === 'videos' ? 'Add Video' : tab === 'materials' ? 'Add Material' : 'Add Quiz'}
               </button>
             </div>
           </div>
@@ -409,6 +429,125 @@ export default function AdminMaterials() {
               </div>
             </div>
           )}
+
+          {tab === 'quizzes' && (
+            <div className="table-shell">
+              <div className="overflow-x-auto">
+                <table className="w-full text-left text-sm">
+                  <thead className="table-head">
+                    <tr>
+                      <th className="px-5 py-3.5">Session / Title</th>
+                      <th className="px-5 py-3.5">Module</th>
+                      <th className="px-5 py-3.5">Questions</th>
+                      <th className="px-5 py-3.5">Passing Score</th>
+                      <th className="px-5 py-3.5">Order</th>
+                      <th className="px-5 py-3.5">Status</th>
+                      <th className="px-5 py-3 text-right font-medium text-slate-600">Actions</th>
+                    </tr>
+                  </thead>
+                  <tbody>
+                    {quizzes.isLoading && (
+                      <tr>
+                        <td colSpan={7} className="px-5 py-4">
+                          <Skeleton className="h-5 w-full" />
+                        </td>
+                      </tr>
+                    )}
+                    {quizzes.isError && (
+                      <tr>
+                        <td colSpan={7} className="px-5 py-10 text-center text-slate-500">
+                          Failed to load quizzes.
+                        </td>
+                      </tr>
+                    )}
+                    {!quizzes.isLoading && !quizzes.isError && quizzes.data && quizzes.data.length === 0 && (
+                      <EmptyState
+                        colSpan={7}
+                        icon="academic"
+                        title="No quizzes yet"
+                        message="Add the first quiz for this course."
+                      />
+                    )}
+                    {!quizzes.isLoading &&
+                      quizzes.data?.map((quiz) => (
+                        <tr key={quiz.id} className="table-row">
+                          <td className="px-5 py-4">
+                            <div className="flex items-center gap-3">
+                              <span className="flex h-8 w-8 shrink-0 items-center justify-center rounded-soft bg-purple-50 text-purple-600">
+                                <Icon name="academic" size={14} />
+                              </span>
+                              <div className="min-w-0">
+                                <p className="truncate font-medium text-slate-900">
+                                  {quiz.sessionNumber ? `Session ${quiz.sessionNumber}: ` : ''}
+                                  {quiz.title}
+                                </p>
+                                {quiz.description && (
+                                  <p className="truncate text-xs text-slate-500">{quiz.description}</p>
+                                )}
+                              </div>
+                            </div>
+                          </td>
+                          <td className="px-5 py-4 text-slate-600">
+                            {quiz.sessionTitle ?? '—'}
+                          </td>
+                          <td className="px-5 py-4 text-slate-600">
+                            {quiz.questionCount ?? 0} questions
+                          </td>
+                          <td className="px-5 py-4">
+                            <div className="flex flex-col items-start gap-1">
+                              <span className="inline-flex items-center gap-1 text-xs font-medium text-amber-700 bg-amber-50 px-2 py-0.5 rounded">
+                                &gt; {quiz.passingScore}%
+                              </span>
+                              {quiz.isRequiredForCompletion ? (
+                                <span className="inline-flex items-center text-[10px] font-semibold text-emerald-700 bg-emerald-50 px-1.5 py-0.5 rounded border border-emerald-200">
+                                  Required
+                                </span>
+                              ) : (
+                                <span className="inline-flex items-center text-[10px] font-semibold text-slate-500 bg-slate-100 px-1.5 py-0.5 rounded border border-slate-200">
+                                  Optional
+                                </span>
+                              )}
+                            </div>
+                          </td>
+                          <td className="px-5 py-4 text-slate-600">{quiz.order ?? '—'}</td>
+                          <td className="px-5 py-4">
+                            <StatusBadge status="Active" />
+                          </td>
+                          <td className="px-5 py-4">
+                            <div className="flex items-center justify-end gap-3">
+                              <button
+                                type="button"
+                                onClick={() => setManageQuestionsQuiz(quiz)}
+                                className="text-xs font-semibold text-brand-600 hover:underline"
+                              >
+                                Questions ({quiz.questionCount ?? 0})
+                              </button>
+                              <button
+                                type="button"
+                                onClick={() => {
+                                  setEditingQuiz(quiz);
+                                  setQuizFormOpen(true);
+                                }}
+                                className="text-xs font-medium text-slate-600 hover:text-slate-900 hover:underline"
+                              >
+                                Edit
+                              </button>
+                              <button
+                                type="button"
+                                onClick={() => setDeleteQuizTarget(quiz)}
+                                className="text-xs font-medium text-red-600 hover:underline"
+                              >
+                                Delete
+                              </button>
+                            </div>
+                          </td>
+                        </tr>
+                      ))}
+                  </tbody>
+                </table>
+              </div>
+            </div>
+          )}
         </>
       )}
 
@@ -429,6 +568,23 @@ export default function AdminMaterials() {
             ...(materials.data?.map((m) => m.moduleName).filter(Boolean) as string[] ?? []),
           ]))}
           onClose={() => setMaterialFormOpen(false)}
+        />
+      )}
+
+      {courseId && quizFormOpen && (
+        <QuizFormModal
+          open={quizFormOpen}
+          courseId={courseId}
+          quiz={editingQuiz}
+          onClose={() => setQuizFormOpen(false)}
+        />
+      )}
+
+      {manageQuestionsQuiz && (
+        <ManageQuestionsModal
+          open={Boolean(manageQuestionsQuiz)}
+          quiz={manageQuestionsQuiz}
+          onClose={() => setManageQuestionsQuiz(null)}
         />
       )}
 
@@ -470,6 +626,29 @@ export default function AdminMaterials() {
         title="Delete Material"
         message={`Delete "${deleteMaterialTarget?.title}"?`}
         isPending={materialMutations.deleteMaterial.isPending}
+      />
+
+      <ConfirmDialog
+        open={deleteQuizTarget !== null}
+        onClose={() => setDeleteQuizTarget(null)}
+        onConfirm={() => {
+          if (!deleteQuizTarget) {
+            return;
+          }
+          quizMutations.deleteQuiz.mutate(
+            deleteQuizTarget.id,
+            {
+              onSuccess: () => {
+                toast.success(`Deleted "${deleteQuizTarget.title}"`);
+                setDeleteQuizTarget(null);
+              },
+              onError: () => toast.error('Failed to delete quiz'),
+            },
+          );
+        }}
+        title="Delete Quiz"
+        message={`Delete "${deleteQuizTarget?.title}" and all its questions and attempt records?`}
+        isPending={quizMutations.deleteQuiz.isPending}
       />
     </div>
   );
