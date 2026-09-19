@@ -240,9 +240,33 @@ export class RecordedVideosService {
 
     if (completedCount < videos.length) return;
 
+    const quizzes = this.prismaService.quiz
+      ? await this.prismaService.quiz.findMany({
+          where: { courseId, isRequiredForCompletion: true },
+          select: { id: true },
+        })
+      : [];
+    if (quizzes.length > 0) {
+      const passedQuizzes = await this.prismaService.quizAttempt.findMany({
+        where: {
+          customerId,
+          quizId: { in: quizzes.map((q) => q.id) },
+          passed: true,
+        },
+        select: { quizId: true },
+        distinct: ['quizId'],
+      });
+      if (passedQuizzes.length < quizzes.length) {
+        this.logger.log(
+          `All videos watched for customer=${customerId} course=${courseId}, but ${quizzes.length - passedQuizzes.length} required quizzes remain pending`,
+        );
+        return;
+      }
+    }
+
     await this.enrollmentsService.complete(enrollment.id);
     this.logger.log(
-      `Course auto-completed after final video: customer=${customerId} course=${courseId}`,
+      `Course auto-completed after final video and all quizzes passed: customer=${customerId} course=${courseId}`,
     );
   }
 

@@ -19,11 +19,13 @@ import {
   useMyEnrollments,
   useSaveWatchProgress,
 } from '@/hooks/use-portal';
+import { usePortalCourseQuizzes } from '@/hooks/use-portal-quizzes';
+import { QuizModal } from '@/components/portal/QuizModal';
 import { formatDateTime, resolveMediaUrl } from '@/lib/format';
 import { customerHttpGet } from '@/lib/customer-axios';
 import type { PortalMaterial } from '@/types';
 
-type Tab = 'videos' | 'sessions' | 'materials';
+type Tab = 'videos' | 'sessions' | 'materials' | 'quizzes';
 
 /** How much playback may elapse between persisted checkpoints. */
 const SAVE_INTERVAL_SECONDS = 10;
@@ -35,6 +37,7 @@ const TABS: { value: Tab; label: string; icon: IconName }[] = [
   { value: 'videos', label: 'Recorded videos', icon: 'video' },
   { value: 'sessions', label: 'Live sessions', icon: 'calendar' },
   { value: 'materials', label: 'Materials', icon: 'download' },
+  { value: 'quizzes', label: 'Quizzes', icon: 'academic' },
 ];
 
 function formatPlaybackTime(seconds: number): string {
@@ -115,10 +118,12 @@ export default function CourseContent() {
   const videos = useCourseVideos(courseId);
   const sessions = useCourseSessions(courseId);
   const materials = useCourseMaterials(courseId);
+  const quizzes = usePortalCourseQuizzes(courseId);
   const saveProgress = useSaveWatchProgress();
   const download = useMaterialDownload();
 
   const [tab, setTab] = useState<Tab>('videos');
+  const [activeQuizId, setActiveQuizId] = useState<string | null>(null);
   const [selectedVideoId, setSelectedVideoId] = useState<string | null>(null);
   const videoRef = useRef<HTMLVideoElement | null>(null);
   const videoFrameRef = useRef<HTMLDivElement | null>(null);
@@ -1459,6 +1464,135 @@ export default function CourseContent() {
             </p>
           )}
         </section>
+      )}
+
+      {/* ---------------- Quizzes ---------------- */}
+      {tab === 'quizzes' && (
+        <section className="space-y-4">
+          <div className="rounded-panel border border-brand-100 bg-brand-50/50 p-4">
+            <div className="flex flex-wrap items-center justify-between gap-3">
+              <div>
+                <h3 className="text-sm font-bold text-brand-900">Session Quizzes</h3>
+                <p className="mt-0.5 text-xs text-brand-800/80">
+                  Pass all required session quizzes with strictly more than 75% to complete the course and unlock your certificate.
+                </p>
+              </div>
+              {quizzes.data && (
+                <div className="text-right text-xs">
+                  <span className="font-bold text-brand-700">
+                    {quizzes.data.filter((q) => q.status === 'PASSED' && q.isRequiredForCompletion).length} of {quizzes.data.filter((q) => q.isRequiredForCompletion).length} Required Passed
+                  </span>
+                </div>
+              )}
+            </div>
+          </div>
+
+          <div className="table-shell">
+            {quizzes.isLoading ? (
+              <div className="space-y-3 p-5">
+                <Skeleton className="h-16 w-full rounded-panel" variant="rectangular" />
+                <Skeleton className="h-16 w-full rounded-panel" variant="rectangular" />
+                <Skeleton className="h-16 w-full rounded-panel" variant="rectangular" />
+              </div>
+            ) : quizzes.data && quizzes.data.length > 0 ? (
+              <ul className="divide-y divide-slate-100">
+                {quizzes.data.map((quiz) => {
+                  const isPassed = quiz.status === 'PASSED';
+                  const isFailed = quiz.status === 'FAILED';
+
+                  return (
+                    <li
+                      key={quiz.id}
+                      className="flex flex-wrap items-center justify-between gap-4 p-5 transition-colors hover:bg-slate-50/60"
+                    >
+                      <div className="flex min-w-0 items-center gap-3.5">
+                        <span
+                          className={`flex h-11 w-11 shrink-0 items-center justify-center rounded-panel ${
+                            isPassed
+                              ? 'bg-emerald-50 text-emerald-600'
+                              : isFailed
+                                ? 'bg-red-50 text-red-600'
+                                : 'bg-purple-50 text-purple-600'
+                          }`}
+                        >
+                          <Icon
+                            name={isPassed ? 'check-circle' : 'academic'}
+                            size={20}
+                          />
+                        </span>
+                        <div className="min-w-0">
+                          <div className="flex flex-wrap items-center gap-2">
+                            <span className="text-xs font-bold uppercase tracking-wider text-purple-700 bg-purple-50 px-2 py-0.5 rounded">
+                              Session {quiz.sessionNumber}
+                            </span>
+                            <p className="truncate font-semibold text-slate-900">{quiz.title}</p>
+                            {!quiz.isRequiredForCompletion && (
+                              <span className="text-[10px] font-semibold text-slate-500 bg-slate-100 px-1.5 py-0.5 rounded border border-slate-200">
+                                Optional Practice
+                              </span>
+                            )}
+                          </div>
+                          <p className="mt-1 text-xs text-slate-500">
+                            {quiz.sessionTitle} · {quiz.questionCount} questions ({quiz.totalPoints} marks) · Passing mark: &gt; {quiz.passingScore}%{quiz.isRequiredForCompletion ? ' · Required' : ' · Optional'}
+                          </p>
+                          {quiz.attemptCount > 0 && (
+                            <p className="mt-0.5 text-xs text-slate-400">
+                              Attempts: {quiz.attemptCount}
+                              {quiz.bestPercentage !== null ? ` · Best score: ${quiz.bestPercentage.toFixed(1)}%` : ''}
+                            </p>
+                          )}
+                        </div>
+                      </div>
+
+                      <div className="flex items-center gap-3 shrink-0">
+                        {isPassed && (
+                          <span className="rounded-full bg-emerald-100 px-2.5 py-1 text-xs font-bold text-emerald-800">
+                            PASSED ({quiz.bestPercentage?.toFixed(1)}%)
+                          </span>
+                        )}
+                        {isFailed && (
+                          <span className="rounded-full bg-red-100 px-2.5 py-1 text-xs font-bold text-red-800">
+                            FAILED ({quiz.bestPercentage?.toFixed(1)}%)
+                          </span>
+                        )}
+                        {!isPassed && !isFailed && (
+                          <span className="rounded-full bg-slate-100 px-2.5 py-1 text-xs font-medium text-slate-600">
+                            Not Started
+                          </span>
+                        )}
+
+                        <button
+                          type="button"
+                          onClick={() => setActiveQuizId(quiz.id)}
+                          className={
+                            isPassed
+                              ? 'btn-secondary px-3.5 py-1.5 text-xs'
+                              : 'btn-primary px-4 py-1.5 text-xs'
+                          }
+                        >
+                          {isPassed ? 'Review / Retake' : isFailed ? 'Retake Quiz' : 'Start Quiz'}
+                        </button>
+                      </div>
+                    </li>
+                  );
+                })}
+              </ul>
+            ) : (
+              <p className="p-12 text-center text-sm text-slate-500">
+                No quizzes available for this course yet.
+              </p>
+            )}
+          </div>
+        </section>
+      )}
+
+      {activeQuizId && courseId && (
+        <QuizModal
+          open={Boolean(activeQuizId)}
+          onClose={() => setActiveQuizId(null)}
+          quizId={activeQuizId}
+          courseId={courseId}
+        />
       )}
     </div>
   );

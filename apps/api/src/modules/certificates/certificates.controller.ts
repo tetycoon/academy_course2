@@ -42,6 +42,20 @@ export class CertificatesController {
     return this.certificatesService.generate(dto);
   }
 
+  @Roles(Role.CUSTOMER)
+  @Get('course/:courseId/eligibility')
+  @HttpCode(HttpStatus.OK)
+  @ApiBearerAuth('JWT-auth')
+  @ApiOperation({ summary: '[Customer] Check certificate eligibility for an enrolled course' })
+  @ApiResponse({ status: 200, description: 'Eligibility status returned' })
+  @ApiResponse({ status: 403, description: 'Not enrolled in this course' })
+  checkEligibility(
+    @Param('courseId') courseId: string,
+    @CurrentUser('id') customerId: string,
+  ) {
+    return this.certificatesService.checkEligibility(courseId, customerId);
+  }
+
   @Roles(Role.ADMIN, Role.CUSTOMER)
   @Get()
   @HttpCode(HttpStatus.OK)

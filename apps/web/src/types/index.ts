@@ -1057,4 +1057,203 @@ export interface CreateAnswerInput {
   body: string;
 }
 
+export type SessionQuizStatusType = 'NOT_STARTED' | 'FAILED' | 'PASSED';
 
+export interface AdminQuiz {
+  id: string;
+  courseId: string;
+  sessionNumber: number;
+  sessionTitle: string;
+  title: string;
+  description: string | null;
+  passingScore: number;
+  timeLimitMinutes: number | null;
+  isRequiredForCompletion: boolean;
+  order: number;
+  createdAt: string;
+  updatedAt: string;
+  questionCount: number;
+  attemptCount: number;
+  totalPoints: number;
+}
+
+export interface AdminQuizQuestion {
+  id: string;
+  quizId: string;
+  sessionNumber: number;
+  sessionTitle: string | null;
+  moduleNumber: number | null;
+  moduleTitle: string | null;
+  questionNumber: number;
+  questionText: string;
+  optionA: string;
+  optionB: string;
+  optionC: string;
+  optionD: string;
+  correctOption: string;
+  points: number;
+  explanation: string | null;
+  referenceTime: string | null;
+  order: number;
+  createdAt: string;
+  updatedAt: string;
+}
+
+export interface CreateQuizInput {
+  courseId: string;
+  sessionNumber: number;
+  sessionTitle: string;
+  title: string;
+  description?: string;
+  passingScore?: number;
+  timeLimitMinutes?: number;
+  isRequiredForCompletion?: boolean;
+  order?: number;
+}
+
+export interface UpdateQuizInput extends Partial<CreateQuizInput> {}
+
+export interface CreateQuizQuestionInput {
+  quizId?: string;
+  sessionNumber: number;
+  sessionTitle?: string;
+  moduleNumber?: number;
+  moduleTitle?: string;
+  questionNumber: number;
+  questionText: string;
+  optionA: string;
+  optionB: string;
+  optionC: string;
+  optionD: string;
+  correctOption: string;
+  points?: number;
+  explanation?: string;
+  referenceTime?: string;
+  order?: number;
+}
+
+export interface UpdateQuizQuestionInput extends Partial<CreateQuizQuestionInput> {}
+
+export interface PortalQuizItem {
+  id: string;
+  courseId: string;
+  sessionNumber: number;
+  sessionTitle: string;
+  title: string;
+  description: string | null;
+  passingScore: number;
+  timeLimitMinutes: number | null;
+  isRequiredForCompletion: boolean;
+  order: number;
+  questionCount: number;
+  totalPoints: number;
+  status: SessionQuizStatusType;
+  attemptCount: number;
+  bestScore: number | null;
+  bestPercentage: number | null;
+  latestAttemptDate: string | null;
+}
+
+export interface PortalQuizQuestion {
+  id: string;
+  sessionNumber: number;
+  sessionTitle: string | null;
+  moduleNumber: number | null;
+  moduleTitle: string | null;
+  questionNumber: number;
+  questionText: string;
+  optionA: string;
+  optionB: string;
+  optionC: string;
+  optionD: string;
+  points: number;
+  order: number;
+}
+
+export interface PortalQuizToTake {
+  id: string;
+  courseId: string;
+  sessionNumber: number;
+  sessionTitle: string;
+  title: string;
+  description: string | null;
+  passingScore: number;
+  timeLimitMinutes: number | null;
+  isRequiredForCompletion: boolean;
+  questionCount: number;
+  totalPoints: number;
+  previousAttemptsCount: number;
+  questions: PortalQuizQuestion[];
+}
+
+export interface QuizAttemptSubmissionInput {
+  answers: Array<{
+    questionId: string;
+    selectedOption: string | null;
+  }>;
+}
+
+export interface QuizAttemptResult {
+  attemptId: string;
+  attemptNumber: number;
+  score: number;
+  totalPoints: number;
+  percentage: number;
+  passed: boolean;
+  passingScore: number;
+  submittedAt: string;
+  feedback: string;
+  results: Array<{
+    questionId: string;
+    questionNumber: number;
+    questionText: string;
+    selectedOption: string | null;
+    correctOption: string;
+    isCorrect: boolean;
+    pointsEarned: number;
+    explanation: string | null;
+    referenceTime: string | null;
+  }>;
+}
+
+export interface QuizAttemptHistoryItem {
+  id: string;
+  attemptNumber: number;
+  score: number;
+  totalPoints: number;
+  percentage: number;
+  passed: boolean;
+  startedAt: string;
+  submittedAt: string;
+  createdAt: string;
+}
+
+export interface CertificateEligibility {
+  courseId: string;
+  courseTitle: string;
+  eligible: boolean;
+  courseContentCompleted: boolean;
+  totalVideos: number;
+  completedVideos: number;
+  requiredQuizzesCount: number;
+  passedQuizzesCount: number;
+  allQuizzesPassed: boolean;
+  quizzes: Array<{
+    quizId: string;
+    sessionNumber: number;
+    sessionTitle: string;
+    title: string;
+    isRequiredForCompletion: boolean;
+    status: SessionQuizStatusType;
+    bestScore: number | null;
+    totalPoints: number;
+    percentage: number | null;
+  }>;
+  certificate: {
+    id: string;
+    certificateId: string;
+    status: string;
+    issuedAt: string;
+    certificateUrl: string | null;
+  } | null;
+}

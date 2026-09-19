@@ -3,6 +3,7 @@ import {
   NotFoundException,
   ConflictException,
   BadRequestException,
+  ForbiddenException,
   Logger,
 } from '@nestjs/common';
 import { ConfigService } from '@nestjs/config';
@@ -503,6 +504,126 @@ export class CertificatesService {
 
     this.logger.log(`Certificate revoked: ${certificate.certificateId}`);
     return updated;
+  }
+
+  async checkEligibility(courseId: string, customerId: string) {
+    const course = await this.prismaService.course.findFirst({
+      where: { id: courseId, deletedAt: null },
+      select: { id: true, title: true },
+    });
+    if (!course) {
+      throw new NotFoundException('Course not found');
+    }
+
+    const enrollment = await this.prismaService.enrollment.findFirst({
+      where: { courseId, customerId },
+      select: { id: true, status: true, progress: true },
+    });
+    if (!enrollment) {
+      throw new ForbiddenException('You are not enrolled in this course');
+    }
+
+    const videos = await this.prismaService.recordedVideo.findMany({
+      where: { courseId },
+      select: { id: true },
+    });
+    const totalVideos = videos.length;
+    let completedVideos = 0;
+    if (totalVideos > 0) {
+      completedVideos = await this.prismaService.watchProgress.count({
+        where: {
+          customerId,
+          videoId: { in: videos.map((v) => v.id) },
+          completed: true,
+        },
+      });
+    }
+    const courseContentCompleted = totalVideos > 0 && completedVideos >= totalVideos;
+
+    const quizzes = await this.prismaService.quiz.findMany({
+      where: { courseId },
+      orderBy: [{ sessionNumber: 'asc' }, { order: 'asc' }],
+      select: {
+        id: true,
+        sessionNumber: true,
+        sessionTitle: true,
+        title: true,
+        passingScore: true,
+        isRequiredForCompletion: true,
+      },
+    });
+
+    const passedAttempts = await this.prismaService.quizAttempt.findMany({
+      where: {
+        customerId,
+        quizId: { in: quizzes.map((q) => q.id) },
+        passed: true,
+      },
+      select: { quizId: true },
+      distinct: ['quizId'],
+    });
+
+    const passedSet = new Set(passedAttempts.map((p) => p.quizId));
+
+    const quizStatuses = await Promise.all(
+      quizzes.map(async (q) => {
+        const attempts = await this.prismaService.quizAttempt.findMany({
+          where: { quizId: q.id, customerId },
+          orderBy: { createdAt: 'desc' },
+          select: { score: true, totalPoints: true, percentage: true, passed: true },
+        });
+
+        const isPassed = passedSet.has(q.id);
+        const status = isPassed ? 'PASSED' : attempts.length > 0 ? 'FAILED' : 'NOT_STARTED';
+        const bestAttempt = attempts.length > 0
+          ? [...attempts].sort((a, b) => b.score - a.score)[0]
+          : null;
+
+        return {
+          quizId: q.id,
+          sessionNumber: q.sessionNumber,
+          sessionTitle: q.sessionTitle,
+          title: q.title,
+          isRequiredForCompletion: q.isRequiredForCompletion,
+          status,
+          bestScore: bestAttempt?.score ?? null,
+          totalPoints: bestAttempt?.totalPoints ?? 0,
+          percentage: bestAttempt?.percentage ?? null,
+        };
+      }),
+    );
+
+    const requiredQuizzes = quizzes.filter((q) => q.isRequiredForCompletion);
+    const requiredQuizzesCount = requiredQuizzes.length;
+    const passedRequiredQuizzesCount = requiredQuizzes.filter((q) => passedSet.has(q.id)).length;
+    const allQuizzesPassed = requiredQuizzesCount === 0 || passedRequiredQuizzesCount >= requiredQuizzesCount;
+
+    const eligible = courseContentCompleted && allQuizzesPassed;
+
+    const certificate = await this.prismaService.certificate.findFirst({
+      where: { courseId, customerId },
+      select: {
+        id: true,
+        certificateId: true,
+        status: true,
+        issuedAt: true,
+        certificateUrl: true,
+      },
+    });
+
+    return {
+      courseId,
+      courseTitle: course.title,
+      eligible,
+      courseContentCompleted,
+      totalVideos,
+      completedVideos,
+      requiredQuizzesCount,
+      passedQuizzesCount: passedRequiredQuizzesCount,
+      allQuizzesPassed,
+      quizzes: quizStatuses,
+      certificate,
+    };
   }
 
   private generateCertificateId(): string {

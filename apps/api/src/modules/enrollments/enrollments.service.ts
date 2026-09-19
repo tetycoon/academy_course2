@@ -379,6 +379,31 @@ export class EnrollmentsService {
       }
     }
 
+    const quizzes = this.prismaService.quiz
+      ? await this.prismaService.quiz.findMany({
+          where: { courseId: enrollment!.courseId, isRequiredForCompletion: true },
+          select: { id: true, sessionNumber: true, title: true },
+        })
+      : [];
+
+    if (quizzes.length > 0) {
+      const passedQuizzes = await this.prismaService.quizAttempt.findMany({
+        where: {
+          customerId: enrollment!.customerId,
+          quizId: { in: quizzes.map((q) => q.id) },
+          passed: true,
+        },
+        select: { quizId: true },
+        distinct: ['quizId'],
+      });
+
+      if (passedQuizzes.length < quizzes.length) {
+        throw new BadRequestException(
+          `All required session quizzes must be passed before completing this course (${passedQuizzes.length}/${quizzes.length} passed).`,
+        );
+      }
+    }
+
     const updated = await this.prismaService.enrollment.update({
       where: { id },
       data: {
