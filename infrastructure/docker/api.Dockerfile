@@ -20,6 +20,10 @@ RUN pnpm install --frozen-lockfile
 
 COPY . .
 
+# Scoped strictly to the builder stage to give TypeScript/NestJS sufficient memory
+# within standard GitHub Actions runner limits (7GB RAM), preventing V8 heap OOM.
+ENV NODE_OPTIONS="--max-old-space-size=4096"
+
 RUN pnpm --filter @antony/api exec prisma generate
 RUN pnpm --filter @antony/api build
 
