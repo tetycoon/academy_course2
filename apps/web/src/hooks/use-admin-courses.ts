@@ -30,7 +30,12 @@ export function useAdminCourse(id: string | undefined) {
 export function useAdminCourseMutations() {
   const queryClient = useQueryClient();
   const invalidate = () => {
-    queryClient.invalidateQueries({ queryKey: COURSES_ADMIN_KEY });
+    void queryClient.invalidateQueries({ queryKey: COURSES_ADMIN_KEY });
+    void queryClient.invalidateQueries({ queryKey: ['admin', 'course'] });
+    void queryClient.invalidateQueries({ queryKey: ['courses'] });
+    void queryClient.invalidateQueries({ queryKey: ['course'] });
+    void queryClient.invalidateQueries({ queryKey: ['portal', 'enrollments'] });
+    void queryClient.invalidateQueries({ queryKey: ['bundles'] });
   };
 
   const createCourse = useMutation({

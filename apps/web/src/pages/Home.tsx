@@ -26,8 +26,13 @@ export default function Home() {
   const customer = useCustomerStore((state) => state.customer);
   const [registrationOpen, setRegistrationOpen] = useState(false);
 
+  // Temporarily disabled: do not automatically open registration popup for visitors.
+  // The component and its logic remain intact for future manual or event-driven triggers.
   useEffect(() => {
-    if (!customer && !sessionStorage.getItem(SEEN_KEY)) setRegistrationOpen(true);
+    const autoOpen = false as boolean;
+    if (autoOpen && !customer && !sessionStorage.getItem(SEEN_KEY)) {
+      setRegistrationOpen(true);
+    }
   }, [customer]);
 
   return (

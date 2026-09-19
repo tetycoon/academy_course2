@@ -15,7 +15,7 @@ export interface R2MaterialUploadOperation {
 
 export function useAdminCourseMaterials(courseId: string | undefined) {
   return useQuery({
-    queryKey: [MATERIALS_ADMIN_KEY, courseId],
+    queryKey: [...MATERIALS_ADMIN_KEY, courseId],
     queryFn: () => httpGet<AdminMaterial[]>(`/materials/course/${courseId}`),
     enabled: !!courseId,
   });
@@ -25,6 +25,10 @@ export function useAdminMaterialMutations() {
   const queryClient = useQueryClient();
   const invalidate = () => {
     void queryClient.invalidateQueries({ queryKey: MATERIALS_ADMIN_KEY });
+    void queryClient.invalidateQueries({ queryKey: ['portal', 'materials'] });
+    void queryClient.invalidateQueries({ queryKey: ['courses'] });
+    void queryClient.invalidateQueries({ queryKey: ['course'] });
+    void queryClient.invalidateQueries({ queryKey: ['admin', 'courses'] });
   };
 
   const createMaterial = useMutation({

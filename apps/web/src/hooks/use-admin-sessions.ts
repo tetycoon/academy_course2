@@ -32,6 +32,7 @@ export function useAdminSessionMutations() {
   const queryClient = useQueryClient();
   const invalidate = () => {
     queryClient.invalidateQueries({ queryKey: SESSIONS_ADMIN_KEY });
+    queryClient.invalidateQueries({ queryKey: ['portal', 'sessions'] });
   };
 
   const createSession = useMutation({

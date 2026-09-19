@@ -45,6 +45,9 @@ export function useAdminPlanMutations() {
     onSuccess: () => {
       void queryClient.invalidateQueries({ queryKey: PLANS_ADMIN_KEY });
       void queryClient.invalidateQueries({ queryKey: ['admin', 'courses'] });
+      void queryClient.invalidateQueries({ queryKey: ['admin', 'course'] });
+      void queryClient.invalidateQueries({ queryKey: ['courses'] });
+      void queryClient.invalidateQueries({ queryKey: ['course'] });
     },
   });
 
@@ -53,6 +56,9 @@ export function useAdminPlanMutations() {
     onSuccess: () => {
       void queryClient.invalidateQueries({ queryKey: PLANS_ADMIN_KEY });
       void queryClient.invalidateQueries({ queryKey: ['admin', 'courses'] });
+      void queryClient.invalidateQueries({ queryKey: ['admin', 'course'] });
+      void queryClient.invalidateQueries({ queryKey: ['courses'] });
+      void queryClient.invalidateQueries({ queryKey: ['course'] });
     },
   });
 

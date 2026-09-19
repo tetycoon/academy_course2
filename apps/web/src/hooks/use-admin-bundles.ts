@@ -38,6 +38,9 @@ export function useAdminBundleMutations() {
   const queryClient = useQueryClient();
   const invalidate = () => {
     void queryClient.invalidateQueries({ queryKey: BUNDLES_ADMIN_KEY });
+    void queryClient.invalidateQueries({ queryKey: ['admin', 'bundle'] });
+    void queryClient.invalidateQueries({ queryKey: ['bundles'] });
+    void queryClient.invalidateQueries({ queryKey: ['bundle'] });
   };
 
   const createBundle = useMutation({

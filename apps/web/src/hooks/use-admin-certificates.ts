@@ -31,6 +31,7 @@ export function useAdminCertificateMutations() {
   const queryClient = useQueryClient();
   const invalidate = () => {
     queryClient.invalidateQueries({ queryKey: CERTIFICATES_ADMIN_KEY });
+    queryClient.invalidateQueries({ queryKey: ['portal', 'certificates'] });
   };
 
   const generateCertificate = useMutation({
