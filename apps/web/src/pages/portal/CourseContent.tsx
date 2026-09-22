@@ -23,7 +23,7 @@ import { usePortalCourseQuizzes } from '@/hooks/use-portal-quizzes';
 import { QuizModal } from '@/components/portal/QuizModal';
 import { formatDateTime, resolveMediaUrl } from '@/lib/format';
 import { customerHttpGet } from '@/lib/customer-axios';
-import type { PortalMaterial } from '@/types';
+import type { PortalMaterial, PortalQuizItem } from '@/types';
 
 type Tab = 'videos' | 'sessions' | 'materials' | 'quizzes';
 
@@ -390,6 +390,62 @@ export default function CourseContent() {
       generalMaterials: unassignedMaterials,
     };
   }, [videoList, materials.data]);
+
+  /**
+   * Dynamically match quizzes to their corresponding session module group.
+   * Matches by session number, session/quiz title, module number, or timeline position.
+   */
+  const getQuizzesForGroup = useCallback(
+    (moduleName: string, groupIndex: number): PortalQuizItem[] => {
+      const allQuizzes = quizzes.data ?? [];
+      if (allQuizzes.length === 0) return [];
+
+      // 1. Match by explicit session number in moduleName (e.g., "Session 1", "Session 01", "SESSION 1: Intro", "S1")
+      const sessionMatch = moduleName.match(/(?:Session|S)\s*0*(\d+)\b/i);
+      if (sessionMatch) {
+        const sessionNum = parseInt(sessionMatch[1], 10);
+        const matches = allQuizzes.filter((q) => q.sessionNumber === sessionNum);
+        if (matches.length > 0) return matches;
+      }
+
+      // 2. Match by session title or quiz title substring
+      const normGroupName = moduleName.toLowerCase().trim();
+      const titleMatches = allQuizzes.filter((q) => {
+        const sTitle = q.sessionTitle?.toLowerCase().trim();
+        const qTitle = q.title?.toLowerCase().trim();
+        return (
+          (sTitle && (normGroupName.includes(sTitle) || sTitle.includes(normGroupName))) ||
+          (qTitle && (normGroupName.includes(qTitle) || qTitle.includes(normGroupName)))
+        );
+      });
+      if (titleMatches.length > 0) return titleMatches;
+
+      // 3. Match by "Module X" if no "Session" keyword exists in the group title
+      const moduleMatch = moduleName.match(/(?:Module|M)\s*0*(\d+)\b/i);
+      if (moduleMatch) {
+        const moduleNum = parseInt(moduleMatch[1], 10);
+        const matches = allQuizzes.filter((q) => q.sessionNumber === moduleNum);
+        if (matches.length > 0) return matches;
+      }
+
+      // 4. Match by leading number (e.g. "1. Introduction" -> 1)
+      const leadingNumMatch = moduleName.match(/^0*(\d+)\b/);
+      if (leadingNumMatch) {
+        const leadingNum = parseInt(leadingNumMatch[1], 10);
+        const matches = allQuizzes.filter((q) => q.sessionNumber === leadingNum);
+        if (matches.length > 0) return matches;
+      }
+
+      // 5. Fallback: match by position (groupIndex + 1 == sessionNumber)
+      if (groupIndex >= 0) {
+        const posMatches = allQuizzes.filter((q) => q.sessionNumber === groupIndex + 1);
+        if (posMatches.length > 0) return posMatches;
+      }
+
+      return [];
+    },
+    [quizzes.data],
+  );
 
   useEffect(() => {
     if (selectedVideo?.moduleName) {
@@ -992,6 +1048,33 @@ export default function CourseContent() {
                       )}
                     </p>
                   </div>
+                  {selectedVideo.moduleName && (() => {
+                    const currentSessionQuizzes = getQuizzesForGroup(selectedVideo.moduleName, -1);
+                    const currentQuiz = currentSessionQuizzes[0];
+                    if (!currentQuiz) return null;
+                    return (
+                      <button
+                        type="button"
+                        onClick={() => setActiveQuizId(currentQuiz.id)}
+                        className={`inline-flex items-center gap-1.5 rounded-soft px-3 py-1.5 text-xs font-semibold shadow-xs transition-colors ${
+                          currentQuiz.status === 'PASSED'
+                            ? 'btn-secondary'
+                            : currentQuiz.status === 'FAILED'
+                              ? 'btn-danger'
+                              : 'btn-primary'
+                        }`}
+                        title={currentQuiz.title}
+                      >
+                        <Icon name={currentQuiz.status === 'PASSED' ? 'check' : 'academic'} size={13} />
+                        <span>{currentQuiz.title}</span>
+                        {currentQuiz.status === 'PASSED' && (
+                          <span className="rounded-full bg-emerald-100 text-emerald-800 text-[10px] px-1.5 py-0.5 font-bold">
+                            Passed
+                          </span>
+                        )}
+                      </button>
+                    );
+                  })()}
                   {selectedYoutubeEmbed && (
                     <p className="text-xs text-amber-700">YouTube videos can be viewed here, but must be uploaded as course video files for verified, no-skip certificate completion.</p>
                   )}
@@ -1025,8 +1108,9 @@ export default function CourseContent() {
 
           {/* Learning timeline: single-expanded accordion */}
           <div className="space-y-3">
-            {moduleGroups.map(({ moduleName, videos: moduleVideos, materials: moduleMaterials }) => {
+            {moduleGroups.map(({ moduleName, videos: moduleVideos, materials: moduleMaterials }, groupIndex) => {
               const isExpanded = expandedModule === moduleName;
+              const groupQuizzes = getQuizzesForGroup(moduleName, groupIndex);
               return (
                 <div key={moduleName} className="panel overflow-hidden transition-all">
                   <button
@@ -1035,13 +1119,26 @@ export default function CourseContent() {
                     className="flex w-full items-center justify-between p-4 text-left hover:bg-slate-50/75 transition-colors focus:outline-none"
                   >
                     <div className="min-w-0 flex-1 pr-3">
-                      <h3 className="flex items-center gap-2 text-sm font-semibold text-slate-900 truncate">
-                        <Icon name="layers" size={15} className="shrink-0 text-slate-400" />
-                        {moduleName}
-                      </h3>
+                      <div className="flex items-center gap-2">
+                        <h3 className="flex items-center gap-2 text-sm font-semibold text-slate-900 truncate">
+                          <Icon name="layers" size={15} className="shrink-0 text-slate-400" />
+                          {moduleName}
+                        </h3>
+                        {groupQuizzes.length > 0 && groupQuizzes.every((q) => q.status === 'PASSED') && (
+                          <span className="shrink-0 rounded-full bg-emerald-50 border border-emerald-200 px-2 py-0.5 text-[10px] font-bold text-emerald-700">
+                            Quiz Passed
+                          </span>
+                        )}
+                        {groupQuizzes.length > 0 && groupQuizzes.some((q) => q.status === 'FAILED') && !groupQuizzes.every((q) => q.status === 'PASSED') && (
+                          <span className="shrink-0 rounded-full bg-red-50 border border-red-200 px-2 py-0.5 text-[10px] font-bold text-red-700">
+                            Quiz Failed
+                          </span>
+                        )}
+                      </div>
                       <p className="text-xs text-slate-500 mt-0.5">
                         {moduleVideos.length} {moduleVideos.length === 1 ? 'lesson' : 'lessons'}
                         {moduleMaterials.length > 0 && ` · ${moduleMaterials.length} ${moduleMaterials.length === 1 ? 'material' : 'materials'}`}
+                        {groupQuizzes.length > 0 && ` · ${groupQuizzes.length === 1 ? '1 quiz' : `${groupQuizzes.length} quizzes`}`}
                       </p>
                     </div>
                     <Icon
@@ -1165,6 +1262,120 @@ export default function CourseContent() {
                               );
                             })}
                           </ul>
+                        </div>
+                      )}
+
+                      {/* Session Quizzes at the end of the session's recorded content */}
+                      {groupQuizzes.length > 0 && (
+                        <div className={`pt-3.5 ${moduleVideos.length > 0 || moduleMaterials.length > 0 ? 'mt-3.5 border-t border-slate-100' : ''}`}>
+                          <div className="mb-2 flex items-center justify-between px-1">
+                            <p className="text-xs font-semibold uppercase tracking-wider text-slate-400">
+                              {groupQuizzes.length === 1 ? 'Session Quiz' : 'Session Quizzes'}
+                            </p>
+                            <span className="text-[11px] text-slate-400">
+                              Pass mark: &gt; 75%
+                            </span>
+                          </div>
+                          <div className="space-y-2.5">
+                            {groupQuizzes.map((quiz) => {
+                              const isPassed = quiz.status === 'PASSED';
+                              const isFailed = quiz.status === 'FAILED';
+
+                              return (
+                                <div
+                                  key={quiz.id}
+                                  className={`rounded-panel border p-3.5 transition-all ${
+                                    isPassed
+                                      ? 'border-emerald-200 bg-emerald-50/40'
+                                      : isFailed
+                                        ? 'border-red-200 bg-red-50/30'
+                                        : 'border-purple-200/80 bg-purple-50/30 hover:border-purple-300'
+                                  }`}
+                                >
+                                  <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+                                    <div className="flex items-start gap-3 min-w-0">
+                                      <span
+                                        className={`flex h-9 w-9 shrink-0 items-center justify-center rounded-lg ${
+                                          isPassed
+                                            ? 'bg-emerald-100 text-emerald-700'
+                                            : isFailed
+                                              ? 'bg-red-100 text-red-700'
+                                              : 'bg-purple-100 text-purple-700'
+                                        }`}
+                                      >
+                                        <Icon
+                                          name={isPassed ? 'check-circle' : 'academic'}
+                                          size={18}
+                                        />
+                                      </span>
+                                      <div className="min-w-0">
+                                        <div className="flex flex-wrap items-center gap-2">
+                                          <span className="text-xs font-bold text-slate-900 truncate">
+                                            {quiz.title}
+                                          </span>
+                                          {quiz.isRequiredForCompletion ? (
+                                            <span className="text-[10px] font-semibold text-brand-700 bg-brand-50 border border-brand-200/80 rounded px-1.5 py-0.5">
+                                              Required
+                                            </span>
+                                          ) : (
+                                            <span className="text-[10px] font-semibold text-slate-500 bg-slate-100 border border-slate-200 rounded px-1.5 py-0.5">
+                                              Optional Practice
+                                            </span>
+                                          )}
+                                          {isPassed && (
+                                            <span className="rounded-full bg-emerald-100 px-2 py-0.5 text-[10px] font-bold text-emerald-800">
+                                              PASSED ({quiz.bestPercentage?.toFixed(1)}%)
+                                            </span>
+                                          )}
+                                          {isFailed && (
+                                            <span className="rounded-full bg-red-100 px-2 py-0.5 text-[10px] font-bold text-red-800">
+                                              FAILED ({quiz.bestPercentage?.toFixed(1)}%)
+                                            </span>
+                                          )}
+                                          {!isPassed && !isFailed && (
+                                            <span className="rounded-full bg-slate-100 px-2 py-0.5 text-[10px] font-medium text-slate-600">
+                                              Not Started
+                                            </span>
+                                          )}
+                                        </div>
+                                        <p className="text-xs text-slate-500 mt-1">
+                                          {quiz.questionCount} questions ({quiz.totalPoints} marks) · Passing mark: &gt; {quiz.passingScore}%
+                                          {quiz.attemptCount > 0 && ` · Attempts: ${quiz.attemptCount}`}
+                                          {quiz.bestPercentage !== null && ` · Best score: ${quiz.bestPercentage.toFixed(1)}%`}
+                                        </p>
+                                      </div>
+                                    </div>
+
+                                    <div className="flex items-center gap-2 shrink-0 self-end sm:self-center">
+                                      <button
+                                        type="button"
+                                        onClick={() => setActiveQuizId(quiz.id)}
+                                        className={`inline-flex items-center gap-1.5 rounded-soft px-3.5 py-1.5 text-xs font-semibold shadow-xs transition-colors ${
+                                          isPassed
+                                            ? 'btn-secondary'
+                                            : isFailed
+                                              ? 'btn-danger'
+                                              : 'btn-primary'
+                                        }`}
+                                      >
+                                        <Icon
+                                          name={isPassed ? 'check' : 'play'}
+                                          size={12}
+                                        />
+                                        <span>
+                                          {isPassed
+                                            ? 'Review / Retake'
+                                            : isFailed
+                                              ? 'Retake Quiz'
+                                              : 'Start Quiz'}
+                                        </span>
+                                      </button>
+                                    </div>
+                                  </div>
+                                </div>
+                              );
+                            })}
+                          </div>
                         </div>
                       )}
                     </div>
