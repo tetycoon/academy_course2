@@ -84,7 +84,8 @@ export const VIDEO_TESTIMONIALS: VideoTestimonialItem[] = [
 ];
 
 const VIDEO_BASE_URL =
-  (import.meta.env.VITE_TESTIMONIAL_VIDEO_BASE_URL as string | undefined)?.trim() ?? '';
+  (import.meta.env.VITE_TESTIMONIAL_VIDEO_BASE_URL as string | undefined)?.trim() ||
+  'https://pub-764925a38aa24b00b27eafb5c4fa5b16.r2.dev';
 
 function VideoCard({
   item,
