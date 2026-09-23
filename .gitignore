@@ -49,3 +49,6 @@ apps/api/uploads/
 
 # Local scratch: never commit access tokens
 .test-token
+
+# Local testimonial video source (never commit large binary media)
+/Testimonial/
