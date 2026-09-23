@@ -1,5 +1,5 @@
 import { useEffect, useState } from 'react';
-import { Link, NavLink, useLocation } from 'react-router-dom';
+import { Link, useLocation } from 'react-router-dom';
 import { AnimatePresence, motion } from 'framer-motion';
 import { useAdminStore } from '@/store/auth-store';
 import { useCustomerStore } from '@/store/customer-store';
@@ -8,18 +8,19 @@ import { useCustomerLogout } from '@/hooks/use-portal';
 import { useReducedMotion } from '@/hooks/use-reduced-motion';
 import { BrandMark } from '@/components/ui/BrandMark';
 
-const NAV_LINKS = [
-  { to: '/', label: 'Home', end: true },
-  { to: '/courses', label: 'Courses', end: false },
-  { to: '/bundles', label: 'Bundles', end: false },
-];
+interface NavItem {
+  id: 'home' | 'courses' | 'bundles' | 'categories' | 'trainers';
+  to: string;
+  label: string;
+  isSection?: boolean;
+}
 
-// Real homepage sections, not routes — plain anchors so they work from any
-// page without inventing destinations that don't exist (no About/Live
-// Classes routes yet).
-const SECTION_LINKS = [
-  { href: '/#categories', label: 'Categories' },
-  { href: '/#trainers', label: 'Trainers' },
+const NAV_ITEMS: NavItem[] = [
+  { id: 'home', to: '/', label: 'Home' },
+  { id: 'courses', to: '/courses', label: 'Courses' },
+  { id: 'bundles', to: '/bundles', label: 'Bundles' },
+  { id: 'categories', to: '/#categories', label: 'Categories', isSection: true },
+  { id: 'trainers', to: '/#trainers', label: 'Trainers', isSection: true },
 ];
 
 function navClass(isActive: boolean): string {
@@ -46,10 +47,76 @@ export function Header() {
     return () => window.removeEventListener('scroll', onScroll);
   }, []);
 
-  // Close the mobile sheet whenever the route changes.
+  // Close the mobile sheet whenever the route or hash changes.
   useEffect(() => {
     setMobileOpen(false);
-  }, [location.pathname]);
+  }, [location.pathname, location.hash]);
+
+  // Smooth-scroll to homepage sections when hash is present or changes
+  useEffect(() => {
+    if (location.pathname === '/' && location.hash) {
+      const sectionId = location.hash.replace('#', '');
+      const scroll = () => {
+        const element = document.getElementById(sectionId);
+        if (element) {
+          element.scrollIntoView({ behavior: reducedMotion ? 'auto' : 'smooth' });
+        }
+      };
+      scroll();
+      const timer = window.setTimeout(scroll, 120);
+      return () => window.clearTimeout(timer);
+    }
+  }, [location.pathname, location.hash, reducedMotion]);
+
+  // Derive active states strictly from pathname + hash
+  const currentPath = location.pathname;
+  const currentHash = location.hash;
+
+  const isCategoriesActive =
+    (currentPath === '/' && currentHash === '#categories') || currentPath === '/categories';
+
+  const isTrainersActive =
+    (currentPath === '/' && currentHash === '#trainers') || currentPath === '/trainers';
+
+  const isHomeActive =
+    currentPath === '/' &&
+    !isCategoriesActive &&
+    !isTrainersActive &&
+    (!currentHash || currentHash === '#' || currentHash === '');
+
+  const isCoursesActive = currentPath === '/courses' || currentPath.startsWith('/courses/');
+
+  const isBundlesActive = currentPath === '/bundles' || currentPath.startsWith('/bundles/');
+
+  const isItemActive = (id: NavItem['id']) => {
+    switch (id) {
+      case 'home':
+        return isHomeActive;
+      case 'courses':
+        return isCoursesActive;
+      case 'bundles':
+        return isBundlesActive;
+      case 'categories':
+        return isCategoriesActive;
+      case 'trainers':
+        return isTrainersActive;
+      default:
+        return false;
+    }
+  };
+
+  const handleNavClick = (item: NavItem) => {
+    setMobileOpen(false);
+    if (item.id === 'home' && location.pathname === '/' && location.hash) {
+      window.scrollTo({ top: 0, behavior: reducedMotion ? 'auto' : 'smooth' });
+    } else if (item.isSection && location.pathname === '/') {
+      const sectionId = item.to.replace('/#', '');
+      const element = document.getElementById(sectionId);
+      if (element) {
+        element.scrollIntoView({ behavior: reducedMotion ? 'auto' : 'smooth' });
+      }
+    }
+  };
 
   const isLoggedInAdmin = adminHydrated && admin;
   const isLoggedInCustomer = customerHydrated && customer;
@@ -120,26 +187,25 @@ export function Header() {
         </Link>
 
         <nav className="hidden items-center gap-8 md:flex" aria-label="Primary">
-          {NAV_LINKS.map((link) => (
-            <NavLink key={link.to} to={link.to} end={link.end} className={({ isActive }) => navClass(isActive)}>
-              {({ isActive }) => (
-                <>
-                  {link.label}
-                  {isActive && (
-                    <motion.span
-                      layoutId={reducedMotion ? undefined : 'header-active'}
-                      className="absolute -bottom-0.5 left-0 h-0.5 w-full rounded-full bg-gradient-blue-cyan"
-                    />
-                  )}
-                </>
-              )}
-            </NavLink>
-          ))}
-          {SECTION_LINKS.map((link) => (
-            <a key={link.href} href={link.href} className={navClass(false)}>
-              {link.label}
-            </a>
-          ))}
+          {NAV_ITEMS.map((item) => {
+            const active = isItemActive(item.id);
+            return (
+              <Link
+                key={item.id}
+                to={item.to}
+                onClick={() => handleNavClick(item)}
+                className={navClass(active)}
+              >
+                {item.label}
+                {active && (
+                  <motion.span
+                    layoutId={reducedMotion ? undefined : 'header-active'}
+                    className="absolute -bottom-0.5 left-0 h-0.5 w-full rounded-full bg-gradient-blue-cyan"
+                  />
+                )}
+              </Link>
+            );
+          })}
         </nav>
 
         <div className="hidden items-center gap-3 md:flex">{renderAccountActions()}</div>
@@ -183,29 +249,21 @@ export function Header() {
             className="overflow-hidden border-t border-slate-200/80 bg-white/95 backdrop-blur-xl md:hidden"
           >
             <nav className="container-page flex flex-col gap-1 py-4" aria-label="Mobile">
-              {NAV_LINKS.map((link) => (
-                <NavLink
-                  key={link.to}
-                  to={link.to}
-                  end={link.end}
-                  className={({ isActive }) =>
-                    `rounded-soft px-3 py-2.5 text-sm font-medium transition-colors ${
-                      isActive ? 'bg-brand-50 text-brand-700' : 'text-slate-600 hover:bg-slate-50'
-                    }`
-                  }
-                >
-                  {link.label}
-                </NavLink>
-              ))}
-              {SECTION_LINKS.map((link) => (
-                <a
-                  key={link.href}
-                  href={link.href}
-                  className="rounded-soft px-3 py-2.5 text-sm font-medium text-slate-600 transition-colors hover:bg-slate-50"
-                >
-                  {link.label}
-                </a>
-              ))}
+              {NAV_ITEMS.map((item) => {
+                const active = isItemActive(item.id);
+                return (
+                  <Link
+                    key={item.id}
+                    to={item.to}
+                    onClick={() => handleNavClick(item)}
+                    className={`rounded-soft px-3 py-2.5 text-sm font-medium transition-colors ${
+                      active ? 'bg-brand-50 text-brand-700' : 'text-slate-600 hover:bg-slate-50'
+                    }`}
+                  >
+                    {item.label}
+                  </Link>
+                );
+              })}
               <div className="mt-3 flex flex-col gap-2 border-t border-slate-100 pt-3">
                 {renderAccountActions(true)}
               </div>

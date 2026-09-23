@@ -29,11 +29,11 @@ export default function Bundles() {
   }, [search]);
 
   const items = useMemo(() => {
-    const list = bundles.data ?? [];
+    const list = Array.isArray(bundles.data) ? bundles.data : [];
     const filtered = search.trim()
       ? list.filter(
           (bundle) =>
-            bundle.name.toLowerCase().includes(search.trim().toLowerCase()) ||
+            (bundle.name ?? '').toLowerCase().includes(search.trim().toLowerCase()) ||
             (bundle.description ?? '').toLowerCase().includes(search.trim().toLowerCase()),
         )
       : list;
@@ -41,7 +41,17 @@ export default function Bundles() {
     return filtered.slice(start, start + PAGE_SIZE);
   }, [bundles.data, search, page]);
 
-  const total = useMemo(() => (search.trim() ? items.length : (bundles.data ?? []).length), [items, search, bundles.data]);
+  const total = useMemo(() => {
+    const list = Array.isArray(bundles.data) ? bundles.data : [];
+    if (search.trim()) {
+      return list.filter(
+        (bundle) =>
+          (bundle.name ?? '').toLowerCase().includes(search.trim().toLowerCase()) ||
+          (bundle.description ?? '').toLowerCase().includes(search.trim().toLowerCase()),
+      ).length;
+    }
+    return list.length;
+  }, [bundles.data, search]);
 
   const pageCount = Math.max(1, Math.ceil(total / PAGE_SIZE));
 

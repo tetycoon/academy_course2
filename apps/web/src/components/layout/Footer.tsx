@@ -5,15 +5,21 @@ import { Icon } from '@/components/ui/Icon';
 const QUICK_LINKS = [
   { to: '/', label: 'Home' },
   { to: '/courses', label: 'All Courses' },
+  { to: '/bundles', label: 'Bundles' },
   { to: '/portal/login', label: 'Student Login' },
 ];
 
-const TOPICS = ['Web Development', 'Data Science', 'Mobile Development', 'Cloud & DevOps'];
+const TOPICS = ['Claude AI', 'Cybersecurity', 'Prompt Engineering', 'AI-Digital Marketing'];
 
 const CONTACT = [
   { icon: 'support' as const, text: 'support@techtycoon.in' },
   { icon: 'users' as const, text: '+91 6379209689' },
   { icon: 'calendar' as const, text: 'Mon – Sat, 9 AM – 7 PM' },
+];
+
+const LEGAL_LINKS = [
+  { to: '/privacy-policy', label: 'Privacy Policy' },
+  { to: '/terms-and-conditions', label: 'Terms & Conditions' },
 ];
 
 export function Footer() {
@@ -80,10 +86,20 @@ export function Footer() {
       </div>
 
       <div className="border-t border-slate-200/80 bg-white/60 backdrop-blur">
-        <div className="container-page flex flex-col items-center justify-between gap-2 py-5 text-xs text-slate-500 sm:flex-row">
+        <div className="container-page flex flex-col items-center justify-between gap-3 py-5 text-xs text-slate-500 sm:flex-row">
           <p>
             &copy; {new Date().getFullYear()} Tech Tycoon Academy. All rights reserved.
           </p>
+          <div className="flex items-center gap-4">
+            {LEGAL_LINKS.map((link, index) => (
+              <span key={link.to} className="flex items-center gap-4">
+                {index > 0 && <span className="text-slate-300">•</span>}
+                <Link to={link.to} className="transition-colors hover:text-brand-700">
+                  {link.label}
+                </Link>
+              </span>
+            ))}
+          </div>
           <p className="font-medium text-gradient-brand">Learn Without Limits</p>
         </div>
       </div>
