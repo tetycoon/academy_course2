@@ -1,5 +1,5 @@
 import { lazy, useEffect } from 'react';
-import { Routes, Route } from 'react-router-dom';
+import { Routes, Route, Navigate } from 'react-router-dom';
 import { ProtectedRoute } from '@/components/auth/ProtectedRoute';
 import { AdminRoute } from '@/components/auth/AdminRoute';
 import { CustomerRoute } from '@/components/auth/CustomerRoute';
@@ -21,6 +21,8 @@ const PaymentCancelled = lazy(() => import('@/pages/payment/PaymentCancelled'));
 const CertificateVerify = lazy(() => import('@/pages/CertificateVerify'));
 const Login = lazy(() => import('@/pages/Login'));
 const PortalLogin = lazy(() => import('@/pages/PortalLogin'));
+const PrivacyPolicy = lazy(() => import('@/pages/PrivacyPolicy'));
+const TermsAndConditions = lazy(() => import('@/pages/TermsAndConditions'));
 const CourseInvitation = lazy(() => import('@/pages/CourseInvitation'));
 const PortalDashboard = lazy(() => import('@/pages/portal/PortalDashboard'));
 const MyCourses = lazy(() => import('@/pages/portal/MyCourses'));
@@ -158,6 +160,10 @@ function App() {
         <Route path="payment/failed" element={<PaymentFailed />} />
         <Route path="payment/cancelled" element={<PaymentCancelled />} />
         <Route path="certificates/verify/:certId" element={<CertificateVerify />} />
+        <Route path="categories" element={<Navigate to="/#categories" replace />} />
+        <Route path="trainers" element={<Navigate to="/#trainers" replace />} />
+        <Route path="privacy-policy" element={<PrivacyPolicy />} />
+        <Route path="terms-and-conditions" element={<TermsAndConditions />} />
         <Route path="admin-panel" element={<Login />} />
         <Route path="portal/login" element={<PortalLogin />} />
         <Route path="invite/:token" element={<CourseInvitation />} />

@@ -15,9 +15,9 @@ const TRUST_POINTS: Array<{ icon: IconName; label: string }> = [
 ];
 
 const STATS: Array<{ icon: IconName; value: number; suffix: string; label: string }> = [
-  { icon: 'users', value: 4000, suffix: '+', label: 'Active learners' },
-  { icon: 'book', value: 50, suffix: '+', label: 'Expert courses' },
-  { icon: 'award', value: 98, suffix: '%', label: 'Success rate' },
+  { icon: 'users', value: 1000, suffix: '+', label: 'Active learners' },
+  { icon: 'book', value: 25, suffix: '+', label: 'Expert courses' },
+  { icon: 'award', value: 100, suffix: '%', label: 'Success rate' },
 ];
 
 const containerVariants: Variants = {
@@ -260,7 +260,7 @@ export function Hero() {
               </div>
               <div>
                 <p className="text-lg font-bold leading-none text-slate-900">
-                  <CountUp value={4000} suffix="+" duration={1400} />
+                  <CountUp value={1000} suffix="+" duration={1400} />
                 </p>
                 <p className="mt-1 text-xs text-slate-500">Learners growing with us</p>
               </div>

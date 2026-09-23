@@ -5,6 +5,7 @@ import { Footer } from './Footer';
 import { Loading } from '@/components/ui/Loading';
 import { PageTransition } from '@/components/motion/PageTransition';
 import { ScrollProgress } from '@/components/motion/ScrollProgress';
+import { ErrorBoundary } from '@/components/ui/ErrorBoundary';
 import { routeTransitionKey } from '@/lib/route-transition';
 
 export function RootLayout() {
@@ -28,11 +29,13 @@ export function RootLayout() {
       {/* Suspense sits on the outlet, not the shell, so the header and footer
           stay on screen during the first lazy-route navigation. */}
       <main id="main-content" className="flex-1">
-        <Suspense fallback={<Loading fullHeight text="Loading…" />}>
-          <PageTransition transitionKey={transitionKey}>
-            <Outlet />
-          </PageTransition>
-        </Suspense>
+        <ErrorBoundary>
+          <Suspense fallback={<Loading fullHeight text="Loading…" />}>
+            <PageTransition transitionKey={transitionKey}>
+              <Outlet />
+            </PageTransition>
+          </Suspense>
+        </ErrorBoundary>
       </main>
 
       <Footer />
