@@ -10,6 +10,7 @@ import { TrainersSection } from '@/components/home/TrainersSection';
 import { AchievementSection } from '@/components/home/AchievementSection';
 import { CertificateSection } from '@/components/home/CertificateSection';
 import { Testimonials } from '@/components/home/Testimonials';
+import { VideoTestimonials } from '@/components/home/VideoTestimonials';
 import { FaqSection } from '@/components/home/FaqSection';
 import { CtaBanner } from '@/components/home/CtaBanner';
 import { useFeaturedCourses, useNewCourses, usePopularCourses } from '@/hooks/use-courses';
@@ -103,6 +104,7 @@ export default function Home() {
       <CertificateSection />
 
       <Testimonials />
+      <VideoTestimonials />
       <FaqSection />
       <CtaBanner />
       <HomeRegistrationModal open={registrationOpen} onClose={() => setRegistrationOpen(false)} />

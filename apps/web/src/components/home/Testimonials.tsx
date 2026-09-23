@@ -2,90 +2,73 @@ import { SectionHeading } from '@/components/ui/SectionHeading';
 import { Scroll3D } from '@/components/motion/Scroll3D';
 import { StaggerGroup, StaggerItem } from '@/components/motion/Stagger';
 import { TiltCard } from '@/components/motion/TiltCard';
+import { Icon } from '@/components/ui/Icon';
 
 const TESTIMONIALS = [
   {
-    quote:
-      'The structured curriculum and live batches made all the difference. I landed a developer role within three months of finishing.',
-    name: 'Ananya R.',
-    role: 'Frontend Developer',
-    rating: 5,
-    gradient: 'from-brand-500 to-brand-700',
+    id: 'testimonial-1',
+    quote: `Hello
+
+I just want to say this session was really powerful. No fluff, no wasting time. Everything was clear, direct, and practical.
+
+It didn’t feel like a normal training. It actually changed the way I look at AI for business. Now I can clearly see how to use it to save time, reduce manual work, and grow faster in a smarter way.
+
+Honestly, this felt like getting at least $1000 worth of value in just a few hours.
+
+I would really love to attend this 3-hour session one more time again, because I know I can pick up even more the second round.
+
+Big thanks to Mr. Anonthy for explaining everything in such a simple and real way. Respect 🙏`,
   },
   {
-    quote:
-      'Instructors explain every concept with real examples. The certificate helped me get noticed by recruiters.',
-    name: 'Rahul K.',
-    role: 'Data Analyst',
-    rating: 5,
-    gradient: 'from-violet-500 to-violet-700',
+    id: 'testimonial-2',
+    quote: 'Your content is good Antony',
   },
   {
+    id: 'testimonial-3',
     quote:
-      'Lifetime access meant I could learn around my job. The support team was always quick to respond.',
-    name: 'Divya S.',
-    role: 'Product Manager',
-    rating: 5,
-    gradient: 'from-cyan-500 to-sky-600',
+      'I am really proud of you...you are your excellent job. Mark my words...you will be a super star in this AI industry very soon 👏👏',
+  },
+  {
+    id: 'testimonial-4',
+    quote:
+      "I recently attended his session, and it was truly exceptional, unlike the typical 99 rs sessions. I can honestly say he conducted it with genuine personal interest and valued every participant's time. Cheers to you, Antony, keep up the great work! 💪",
   },
 ];
-
-function Stars({ rating }: { rating: number }) {
-  return (
-    <div className="flex gap-0.5" aria-label={`${rating} out of 5 stars`}>
-      {Array.from({ length: 5 }).map((_, index) => (
-        <svg
-          key={index}
-          viewBox="0 0 20 20"
-          className={`h-4 w-4 ${index < rating ? 'text-amber-400' : 'text-slate-200'}`}
-          fill="currentColor"
-          aria-hidden="true"
-        >
-          <path d="M10 1.8l2.5 5.1 5.6.8-4 3.9.9 5.6L10 14.6 5 17.2l1-5.6-4.1-3.9 5.6-.8L10 1.8z" />
-        </svg>
-      ))}
-    </div>
-  );
-}
 
 export function Testimonials() {
   return (
     <section className="section-pad bg-aurora">
       <div className="container-page">
         <SectionHeading
-          eyebrow="Student stories"
-          title="What our students say"
-          subtitle="Thousands of learners have transformed their careers with us."
+          eyebrow="Participant appreciation"
+          title="What our participants say"
+          subtitle="Direct feedback and real appreciation from our participants."
         />
 
         <Scroll3D preset="swing" className="mt-12">
-          <StaggerGroup className="grid gap-6 sm:grid-cols-2 lg:grid-cols-3">
+          <StaggerGroup className="grid gap-6 md:grid-cols-2">
             {TESTIMONIALS.map((testimonial) => (
-              <StaggerItem key={testimonial.name}>
-              <TiltCard intensity={2.5} lift={5} scale={1.015} className="h-full">
-                <figure className="card-glass flex h-full flex-col p-6">
-                  <span
-                    aria-hidden="true"
-                    className="text-4xl font-serif leading-none text-brand-200"
-                  >
-                    &ldquo;
-                  </span>
-                  <blockquote className="-mt-3 flex-1 text-sm leading-7 text-slate-700">
-                    {testimonial.quote}
-                  </blockquote>
-                  <Stars rating={testimonial.rating} />
-                  <figcaption className="mt-4 flex items-center gap-3 border-t border-slate-200/70 pt-4">
-                    <span
-                      className={`flex h-10 w-10 items-center justify-center rounded-full bg-gradient-to-br ${testimonial.gradient} text-sm font-bold text-white shadow-soft`}
-                    >
-                      {testimonial.name.charAt(0)}
-                    </span>
+              <StaggerItem key={testimonial.id}>
+                <TiltCard intensity={2.5} lift={5} scale={1.015} className="h-full">
+                  <figure className="card-glass flex h-full flex-col justify-between p-6 sm:p-7">
                     <div>
-                      <div className="text-sm font-semibold text-slate-900">{testimonial.name}</div>
-                      <div className="text-xs text-slate-500">{testimonial.role}</div>
+                      <div className="flex items-center justify-between gap-2">
+                        <span
+                          aria-hidden="true"
+                          className="text-4xl font-serif leading-none text-brand-300"
+                        >
+                          &ldquo;
+                        </span>
+                        <span className="inline-flex items-center gap-1.5 rounded-full border border-brand-100 bg-brand-50/80 px-2.5 py-1 text-[11px] font-semibold text-brand-700">
+                          <Icon name="check-circle" size={12} className="text-brand-600" />
+                          Participant Feedback
+                        </span>
+                      </div>
+                      <blockquote className="mt-3 text-sm leading-7 text-slate-700 whitespace-pre-line">
+                        {testimonial.quote}
+                      </blockquote>
                     </div>
-                  </figcaption>
-                </figure>
+                  </figure>
                 </TiltCard>
               </StaggerItem>
             ))}
