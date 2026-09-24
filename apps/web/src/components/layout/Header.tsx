@@ -39,6 +39,7 @@ export function Header() {
 
   const [scrolled, setScrolled] = useState(false);
   const [mobileOpen, setMobileOpen] = useState(false);
+  const [activeSection, setActiveSection] = useState<'home' | 'categories' | 'trainers' | null>('home');
 
   useEffect(() => {
     const onScroll = () => setScrolled(window.scrollY > 12);
@@ -68,21 +69,69 @@ export function Header() {
     }
   }, [location.pathname, location.hash, reducedMotion]);
 
-  // Derive active states strictly from pathname + hash
+  // Viewport intersection observer to determine active homepage section accurately
+  useEffect(() => {
+    if (location.pathname !== '/') {
+      setActiveSection(null);
+      return;
+    }
+
+    if (window.scrollY < 200) {
+      setActiveSection('home');
+    }
+
+    const observerOptions: IntersectionObserverInit = {
+      root: null,
+      rootMargin: '-70px 0px -40% 0px',
+      threshold: 0.1,
+    };
+
+    const handleIntersect: IntersectionObserverCallback = (entries) => {
+      entries.forEach((entry) => {
+        if (entry.isIntersecting) {
+          if (entry.target.id === 'categories') {
+            setActiveSection('categories');
+          } else if (entry.target.id === 'trainers') {
+            setActiveSection('trainers');
+          }
+        }
+      });
+    };
+
+    const observer = new IntersectionObserver(handleIntersect, observerOptions);
+
+    const categoriesEl = document.getElementById('categories');
+    const trainersEl = document.getElementById('trainers');
+
+    if (categoriesEl) observer.observe(categoriesEl);
+    if (trainersEl) observer.observe(trainersEl);
+
+    const handleScroll = () => {
+      if (window.scrollY < 200) {
+        setActiveSection('home');
+      }
+    };
+
+    window.addEventListener('scroll', handleScroll, { passive: true });
+
+    return () => {
+      observer.disconnect();
+      window.removeEventListener('scroll', handleScroll);
+    };
+  }, [location.pathname]);
+
+  // Derive active states based on current route and visible viewport section
   const currentPath = location.pathname;
-  const currentHash = location.hash;
 
   const isCategoriesActive =
-    (currentPath === '/' && currentHash === '#categories') || currentPath === '/categories';
+    currentPath === '/categories' || (currentPath === '/' && activeSection === 'categories');
 
   const isTrainersActive =
-    (currentPath === '/' && currentHash === '#trainers') || currentPath === '/trainers';
+    currentPath === '/trainers' || (currentPath === '/' && activeSection === 'trainers');
 
   const isHomeActive =
     currentPath === '/' &&
-    !isCategoriesActive &&
-    !isTrainersActive &&
-    (!currentHash || currentHash === '#' || currentHash === '');
+    (activeSection === 'home' || (!activeSection && !isCategoriesActive && !isTrainersActive));
 
   const isCoursesActive = currentPath === '/courses' || currentPath.startsWith('/courses/');
 
