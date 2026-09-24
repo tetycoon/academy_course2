@@ -107,8 +107,8 @@ jobs:
           push: true
 
           build-args: |
-
             VITE_API_URL=/api
+            VITE_TESTIMONIAL_VIDEO_BASE_URL=https://pub-764925a38aa24b00b27eafb5c4fa5b16.r2.dev
 
           tags: |
 
