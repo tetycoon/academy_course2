@@ -16,7 +16,7 @@ export const VIDEO_TESTIMONIALS: VideoTestimonialItem[] = [
     id: 'video-balan',
     name: 'Balan',
     classType: 'AI Masterclass',
-    videoPath: 'AI_Masterclass/Balan.mp4',
+    videoPath: 'AI_Masterclass/balan.mp4',
   },
   {
     id: 'video-gokulapriyan',
