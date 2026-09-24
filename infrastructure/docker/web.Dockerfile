@@ -14,6 +14,11 @@ RUN pnpm install --frozen-lockfile
 
 COPY . .
 
+ARG VITE_API_URL=/api
+ARG VITE_TESTIMONIAL_VIDEO_BASE_URL
+ENV VITE_API_URL=$VITE_API_URL
+ENV VITE_TESTIMONIAL_VIDEO_BASE_URL=$VITE_TESTIMONIAL_VIDEO_BASE_URL
+
 RUN pnpm --filter @antony/web build
 
 FROM nginx:alpine AS production
