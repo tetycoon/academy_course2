@@ -312,6 +312,7 @@ export function BundleFormModal({
               className="input-base"
             >
               <option value="DRAFT">Draft</option>
+              <option value="COMING_SOON">Coming Soon</option>
               <option value="PUBLISHED">Published</option>
               <option value="ARCHIVED">Archived</option>
             </select>

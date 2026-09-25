@@ -18,6 +18,7 @@ export type IconName =
   | 'check'
   | 'check-circle'
   | 'chevron-down'
+  | 'clock'
   | 'cloud'
   | 'code'
   | 'download'
@@ -107,6 +108,12 @@ const PATHS: Record<IconName, ReactElement> = {
     </>
   ),
   'chevron-down': <path d="m6 9.5 6 6 6-6" />,
+  clock: (
+    <>
+      <circle cx="12" cy="12" r="8.5" />
+      <path d="M12 7.5v5l3 2" />
+    </>
+  ),
   cloud: (
     <path d="M7 18.5a4 4 0 0 1-.4-8A5.5 5.5 0 0 1 17.4 9.6 3.9 3.9 0 0 1 17 18.5H7Z" />
   ),

@@ -1,5 +1,5 @@
 import { Test, TestingModule } from '@nestjs/testing';
-import { ConflictException, NotFoundException } from '@nestjs/common';
+import { ConflictException, NotFoundException, BadRequestException } from '@nestjs/common';
 import { CourseStatus } from '@prisma/client';
 import { validate } from 'class-validator';
 import { plainToInstance } from 'class-transformer';
@@ -21,6 +21,12 @@ const mockPrismaService = {
     create: jest.fn(),
     findFirst: jest.fn(),
     update: jest.fn(),
+  },
+  courseNotificationSubscription: {
+    findUnique: jest.fn(),
+    findMany: jest.fn(),
+    create: jest.fn(),
+    count: jest.fn(),
   },
 };
 
@@ -86,7 +92,7 @@ describe('CoursesService', () => {
       expect(prisma.course.findMany).toHaveBeenCalledWith(
         expect.objectContaining({
           where: expect.objectContaining({
-            status: CourseStatus.PUBLISHED,
+            status: { in: [CourseStatus.PUBLISHED, CourseStatus.COMING_SOON] },
             deletedAt: null,
           }),
           skip: 0,
@@ -244,7 +250,7 @@ describe('CoursesService', () => {
         expect.objectContaining({
           where: expect.objectContaining({
             slug: 'complete-web-dev-bootcamp',
-            status: CourseStatus.PUBLISHED,
+            status: { in: [CourseStatus.PUBLISHED, CourseStatus.COMING_SOON] },
           }),
         }),
       );
@@ -605,6 +611,79 @@ describe('CoursesService', () => {
       await expect(service.adminFindOne('missing')).rejects.toThrow(
         NotFoundException,
       );
+    });
+  });
+
+  describe('subscribeNotification', () => {
+    it('should throw BadRequestException if course status is not COMING_SOON', async () => {
+      prisma.course.findUnique.mockResolvedValue({
+        id: 'course-1',
+        status: CourseStatus.PUBLISHED,
+        deletedAt: null,
+      } as any);
+
+      await expect(
+        service.subscribeNotification('course-1', 'customer-1'),
+      ).rejects.toThrow(BadRequestException);
+    });
+
+    it('should create notification subscription when coming soon and not already subscribed', async () => {
+      prisma.course.findUnique.mockResolvedValue({
+        id: 'course-1',
+        status: CourseStatus.COMING_SOON,
+        deletedAt: null,
+      } as any);
+      prisma.courseNotificationSubscription.findUnique.mockResolvedValue(null);
+      prisma.courseNotificationSubscription.create.mockResolvedValue({
+        id: 'sub-1',
+        courseId: 'course-1',
+        customerId: 'customer-1',
+      } as any);
+
+      const res = await service.subscribeNotification('course-1', 'customer-1');
+
+      expect(res.subscribed).toBe(true);
+      expect(prisma.courseNotificationSubscription.create).toHaveBeenCalledWith({
+        data: { customerId: 'customer-1', courseId: 'course-1' },
+      });
+    });
+
+    it('should return subscribed true without creating duplicate if already subscribed', async () => {
+      prisma.course.findUnique.mockResolvedValue({
+        id: 'course-1',
+        status: CourseStatus.COMING_SOON,
+        deletedAt: null,
+      } as any);
+      prisma.courseNotificationSubscription.findUnique.mockResolvedValue({
+        id: 'sub-1',
+        courseId: 'course-1',
+        customerId: 'customer-1',
+      } as any);
+
+      const res = await service.subscribeNotification('course-1', 'customer-1');
+
+      expect(res.subscribed).toBe(true);
+      expect(prisma.courseNotificationSubscription.create).not.toHaveBeenCalled();
+    });
+  });
+
+  describe('getNotificationSubscriptionStatus', () => {
+    it('should return true if subscription exists', async () => {
+      prisma.courseNotificationSubscription.findUnique.mockResolvedValue({
+        id: 'sub-1',
+      } as any);
+
+      const res = await service.getNotificationSubscriptionStatus('course-1', 'customer-1');
+
+      expect(res.subscribed).toBe(true);
+    });
+
+    it('should return false if subscription does not exist', async () => {
+      prisma.courseNotificationSubscription.findUnique.mockResolvedValue(null);
+
+      const res = await service.getNotificationSubscriptionStatus('course-1', 'customer-1');
+
+      expect(res.subscribed).toBe(false);
     });
   });
 });

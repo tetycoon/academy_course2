@@ -29,7 +29,7 @@ interface FormState {
   banner: string;
   duration: string;
   isFree: boolean;
-  status: 'DRAFT' | 'PUBLISHED' | 'ARCHIVED';
+  status: 'DRAFT' | 'COMING_SOON' | 'PUBLISHED' | 'ARCHIVED';
   featuredOrder: string;
   categoryId: string;
   trainerId: string;
@@ -406,6 +406,7 @@ export function CourseFormModal({
               className="input-base"
             >
               <option value="DRAFT">Draft</option>
+              <option value="COMING_SOON">Coming Soon</option>
               <option value="PUBLISHED">Published</option>
               <option value="ARCHIVED">Archived</option>
             </select>

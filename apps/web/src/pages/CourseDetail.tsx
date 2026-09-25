@@ -1,7 +1,11 @@
 import { useRef, useState, type ReactNode } from 'react';
 import { useParams, useNavigate, Link } from 'react-router-dom';
 import { motion, useMotionValueEvent, useScroll, useTransform } from 'framer-motion';
-import { useCourseBySlug } from '@/hooks/use-courses';
+import {
+  useCourseBySlug,
+  useMySubscribedCourseIds,
+  useSubscribeCourseNotification,
+} from '@/hooks/use-courses';
 import { useMyEnrollments } from '@/hooks/use-portal';
 import { useCustomerStore } from '@/store/customer-store';
 import type { CourseModuleLevel, CourseSyllabusModule } from '@/types';
@@ -9,6 +13,8 @@ import { Price } from '@/components/ui/Price';
 import { Seo } from '@/components/ui/Seo';
 import { Skeleton } from '@/components/ui/Skeleton';
 import { Icon } from '@/components/ui/Icon';
+import { useToast } from '@/components/ui/Toast';
+import { getApiError } from '@/lib/api-error';
 import { EnrollOtpModal } from '@/components/enroll/EnrollOtpModal';
 import Checkout from '@/pages/Checkout';
 import { Modal } from '@/components/ui/Modal';
@@ -45,8 +51,16 @@ export default function CourseDetail() {
   const reducedMotion = useReducedMotion();
   const customer = useCustomerStore((state) => state.customer);
   const myEnrollments = useMyEnrollments(!!customer);
+  const mySubscribedCourseIds = useMySubscribedCourseIds(!!customer);
+  const subscribeNotification = useSubscribeCourseNotification();
+  const toast = useToast();
+
   const activeEnrollment = myEnrollments.data?.data.find(
     (enrollment) => enrollment.course.id === course?.id,
+  );
+  const isComingSoon = course?.status === 'COMING_SOON';
+  const isSubscribed = Boolean(
+    course?.id && mySubscribedCourseIds.data?.includes(course.id),
   );
 
   const heroRef = useRef<HTMLElement>(null);
@@ -62,8 +76,31 @@ export default function CourseDetail() {
 
   const freePreviewVideo = course?.videos.find((video) => video.isFree) ?? null;
 
+  const handleNotify = () => {
+    if (!course) return;
+    if (!customer) {
+      toast.error('Please sign in to subscribe for notifications');
+      navigate(`/login?redirect=${encodeURIComponent(`/courses/${course.slug}`)}`);
+      return;
+    }
+    if (isSubscribed) return;
+
+    subscribeNotification.mutate(course.id, {
+      onSuccess: (data) => {
+        toast.success(data.message || "✓ You're on the notification list!");
+      },
+      onError: (err) => {
+        toast.error(getApiError(err) || 'Failed to subscribe');
+      },
+    });
+  };
+
   const handleEnroll = () => {
     if (!course) return;
+    if (isComingSoon) {
+      handleNotify();
+      return;
+    }
     if (activeEnrollment) {
       navigate(`/portal/my-courses/${activeEnrollment.id}`);
       return;
@@ -189,6 +226,11 @@ export default function CourseDetail() {
                       <Icon name="check-circle" size={16} className="text-emerald-500" />
                       Enrolled
                     </span>
+                  ) : isComingSoon ? (
+                    <span className="inline-flex items-center gap-1.5 text-lg font-semibold text-amber-600">
+                      <Icon name="clock" size={16} className="text-amber-500" />
+                      Coming Soon
+                    </span>
                   ) : (
                     <Price value={lowestPrice} isFree={course.isFree} className="text-lg" />
                   )}
@@ -199,13 +241,26 @@ export default function CourseDetail() {
             <div className="mt-9 flex flex-col gap-3 sm:flex-row">
               <MagneticButton
                 onClick={handleEnroll}
-                className="btn-primary w-full px-7 py-3.5 sm:w-auto"
+                disabled={isComingSoon && (subscribeNotification.isPending || isSubscribed)}
+                className={`btn-primary w-full px-7 py-3.5 sm:w-auto ${
+                  isComingSoon && isSubscribed
+                    ? '!bg-emerald-600 !text-white hover:!bg-emerald-700'
+                    : isComingSoon
+                    ? '!bg-amber-600 !text-white hover:!bg-amber-700'
+                    : ''
+                }`}
               >
                 {activeEnrollment
                   ? 'Continue Learning'
-                  : course.isFree
-                    ? 'Enroll Now'
-                    : 'Enroll Now — Pay Securely'}
+                  : isComingSoon
+                    ? subscribeNotification.isPending
+                      ? 'Adding...'
+                      : isSubscribed
+                        ? "✓ You're on the list"
+                        : 'Notify Me'
+                    : course.isFree
+                      ? 'Enroll Now'
+                      : 'Enroll Now — Pay Securely'}
                 <Icon name="arrow-right" size={16} />
               </MagneticButton>
               {freePreviewVideo && (
@@ -491,6 +546,11 @@ export default function CourseDetail() {
                       <Icon name="check-circle" size={26} className="text-emerald-300" />
                       Enrolled
                     </span>
+                  ) : isComingSoon ? (
+                    <span className="inline-flex items-center gap-2">
+                      <Icon name="clock" size={24} className="text-amber-300" />
+                      Coming Soon
+                    </span>
                   ) : course.isFree ? (
                     'Free'
                   ) : (
@@ -500,12 +560,29 @@ export default function CourseDetail() {
               </div>
 
               <div className="p-6">
-                <button type="button" onClick={handleEnroll} className="btn-primary w-full py-3.5">
+                <button
+                  type="button"
+                  onClick={handleEnroll}
+                  disabled={isComingSoon && (subscribeNotification.isPending || isSubscribed)}
+                  className={`btn-primary w-full py-3.5 ${
+                    isComingSoon && isSubscribed
+                      ? '!bg-emerald-600 !text-white hover:!bg-emerald-700'
+                      : isComingSoon
+                      ? '!bg-amber-600 !text-white hover:!bg-amber-700'
+                      : ''
+                  }`}
+                >
                   {activeEnrollment
                     ? 'Continue Learning'
-                    : course.isFree
-                      ? 'Enroll Now'
-                      : 'Enroll Now — Pay Securely'}
+                    : isComingSoon
+                      ? subscribeNotification.isPending
+                        ? 'Adding...'
+                        : isSubscribed
+                          ? "✓ You're on the list"
+                          : 'Notify Me'
+                      : course.isFree
+                        ? 'Enroll Now'
+                        : 'Enroll Now — Pay Securely'}
                 </button>
 
                 <ul className="mt-6 space-y-3 text-sm text-slate-600">
@@ -520,7 +597,7 @@ export default function CourseDetail() {
               </div>
             </div>
 
-            {course.plans.length > 0 && !course.isFree && !activeEnrollment && (
+            {course.plans.length > 0 && !course.isFree && !activeEnrollment && !isComingSoon && (
               <div className="panel mt-6 p-6">
                 <h3 className="text-sm font-semibold text-slate-900">Available plans</h3>
                 <ul className="mt-4 space-y-3">
@@ -584,12 +661,36 @@ export default function CourseDetail() {
                 <Icon name="check-circle" size={14} className="text-emerald-500" />
                 Enrolled
               </span>
+            ) : isComingSoon ? (
+              <span className="inline-flex items-center gap-1 text-sm font-semibold text-amber-600">
+                <Icon name="clock" size={14} className="text-amber-500" />
+                Coming Soon
+              </span>
             ) : (
               <Price value={lowestPrice} isFree={course.isFree} className="text-base" />
             )}
           </div>
-          <button type="button" onClick={handleEnroll} className="btn-primary shrink-0 px-5 py-2.5">
-            {activeEnrollment ? 'Continue Learning' : 'Enroll Now'}
+          <button
+            type="button"
+            onClick={handleEnroll}
+            disabled={isComingSoon && (subscribeNotification.isPending || isSubscribed)}
+            className={`btn-primary shrink-0 px-5 py-2.5 ${
+              isComingSoon && isSubscribed
+                ? '!bg-emerald-600 !text-white'
+                : isComingSoon
+                ? '!bg-amber-600 !text-white'
+                : ''
+            }`}
+          >
+            {activeEnrollment
+              ? 'Continue Learning'
+              : isComingSoon
+                ? subscribeNotification.isPending
+                  ? 'Adding...'
+                  : isSubscribed
+                    ? "✓ You're on the list"
+                    : 'Notify Me'
+                : 'Enroll Now'}
           </button>
         </div>
       </div>
