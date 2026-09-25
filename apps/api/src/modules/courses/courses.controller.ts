@@ -16,6 +16,7 @@ import { CreateCourseDto } from './dto/create-course.dto';
 import { UpdateCourseDto } from './dto/update-course.dto';
 import { Public } from '../../common/decorators/public.decorator';
 import { Roles } from '../../common/decorators/roles.decorator';
+import { CurrentUser } from '../../common/decorators/current-user.decorator';
 import { Role, CourseStatus } from '@prisma/client';
 
 @ApiTags('Courses')
@@ -169,5 +170,53 @@ export class CoursesController {
   @ApiResponse({ status: 404, description: 'Course not found' })
   remove(@Param('id') id: string) {
     return this.coursesService.remove(id);
+  }
+
+  @Roles(Role.CUSTOMER)
+  @Post(':id/notify')
+  @HttpCode(HttpStatus.OK)
+  @ApiOperation({ summary: '[Student] Subscribe to course notification' })
+  subscribeNotification(
+    @Param('id') id: string,
+    @CurrentUser('id') customerId: string,
+  ) {
+    return this.coursesService.subscribeNotification(id, customerId);
+  }
+
+  @Roles(Role.CUSTOMER)
+  @Get(':id/notify-status')
+  @HttpCode(HttpStatus.OK)
+  @ApiOperation({ summary: '[Student] Get course notification subscription status' })
+  getNotificationSubscriptionStatus(
+    @Param('id') id: string,
+    @CurrentUser('id') customerId: string,
+  ) {
+    return this.coursesService.getNotificationSubscriptionStatus(id, customerId);
+  }
+
+  @Roles(Role.CUSTOMER)
+  @Get('subscriptions/my')
+  @HttpCode(HttpStatus.OK)
+  @ApiOperation({ summary: '[Student] Get my subscribed course IDs' })
+  getMySubscribedCourseIds(@CurrentUser('id') customerId: string) {
+    return this.coursesService.getMySubscribedCourseIds(customerId);
+  }
+
+  @Roles(Role.ADMIN)
+  @Get('admin/subscriptions')
+  @HttpCode(HttpStatus.OK)
+  @ApiOperation({ summary: '[Admin] List course notification interest subscriptions' })
+  adminFindNotificationSubscriptions(
+    @Query('page') page?: string,
+    @Query('pageSize') pageSize?: string,
+    @Query('search') search?: string,
+    @Query('courseId') courseId?: string,
+  ) {
+    return this.coursesService.adminFindNotificationSubscriptions({
+      page: page ? parseInt(page, 10) : undefined,
+      pageSize: pageSize ? parseInt(pageSize, 10) : undefined,
+      search: search && search.trim() ? search.trim() : undefined,
+      courseId: courseId && courseId.trim() ? courseId.trim() : undefined,
+    });
   }
 }

@@ -1,4 +1,21 @@
-export type CourseStatus = 'DRAFT' | 'PUBLISHED' | 'ARCHIVED';
+export type CourseStatus = 'DRAFT' | 'COMING_SOON' | 'PUBLISHED' | 'ARCHIVED';
+
+export interface CourseNotificationSubscriptionListItem {
+  id: string;
+  createdAt: string;
+  customer: {
+    id: string;
+    name: string;
+    email: string;
+    mobile: string | null;
+  };
+  course: {
+    id: string;
+    title: string;
+    slug: string;
+    status: CourseStatus;
+  };
+}
 
 export type CourseSort = 'newest' | 'popular' | 'price-asc' | 'price-desc';
 
@@ -68,6 +85,7 @@ export interface CourseCard {
   description: string | null;
   banner: string | null;
   duration: string | null;
+  status: CourseStatus;
   isFree: boolean;
   featuredOrder: number | null;
   createdAt: string;

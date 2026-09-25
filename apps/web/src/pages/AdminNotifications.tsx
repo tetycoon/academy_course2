@@ -13,6 +13,7 @@ import {
   useAdminNotifications,
   useAdminNotificationMutations,
 } from '@/hooks/use-admin-notifications';
+import { useAdminCourseSubscriptions } from '@/hooks/use-courses';
 import { useAdminCustomers } from '@/hooks/use-admin-customers';
 import { useAdminCourses } from '@/hooks/use-admin-courses';
 import { getApiError } from '@/lib/api-error';
@@ -52,11 +53,18 @@ const CHANNEL_OPTIONS: { value: '' | NotificationChannelType; label: string }[] 
 
 export default function AdminNotifications() {
   const [searchParams, setSearchParams] = useSearchParams();
+  const [tab, setTab] = useState<'interest' | 'logs'>('interest');
   const [page, setPage] = useState(1);
   const [search, setSearch] = useState('');
   const [type, setType] = useState<'' | NotificationTypeType>('');
   const [channel, setChannel] = useState<'' | NotificationChannelType>('');
   const [status, setStatus] = useState<'' | NotificationStatusType>('');
+
+  const subscriptions = useAdminCourseSubscriptions({
+    page,
+    pageSize: PAGE_SIZE,
+    search: search || undefined,
+  });
 
   const notifications = useAdminNotifications({
     page,
@@ -71,7 +79,7 @@ export default function AdminNotifications() {
 
   useEffect(() => {
     setPage(1);
-  }, [search, type, channel, status]);
+  }, [search, type, channel, status, tab]);
 
   useEffect(() => {
     if (searchParams.get('action') === 'new') {
@@ -81,125 +89,230 @@ export default function AdminNotifications() {
     }
   }, [searchParams, setSearchParams]);
 
-  const meta = notifications.data?.meta;
+  const meta = tab === 'interest' ? subscriptions.data?.meta : notifications.data?.meta;
 
   return (
     <div>
       <AdminPageHeader
-        title="Notifications"
-        subtitle="Send one-off notifications and view the delivery log."
+        title="Notifications & Course Interest"
+        subtitle="View student Coming Soon course notifications and outbound message delivery logs."
         actions={
           <div className="flex flex-wrap items-center gap-3">
-            <SearchInput value={search} onChange={setSearch} placeholder="Search notifications…" />
-            <div className="w-40">
-              <Select value={type} onChange={(event) => setType(event.target.value as '' | NotificationTypeType)}>
-                {TYPE_OPTIONS.map((option) => (
-                  <option key={option.value} value={option.value}>
-                    {option.label}
-                  </option>
-                ))}
-              </Select>
-            </div>
-            <div className="w-36">
-              <Select value={channel} onChange={(event) => setChannel(event.target.value as '' | NotificationChannelType)}>
-                {CHANNEL_OPTIONS.map((option) => (
-                  <option key={option.value} value={option.value}>
-                    {option.label}
-                  </option>
-                ))}
-              </Select>
-            </div>
-            <div className="w-36">
-              <Select value={status} onChange={(event) => setStatus(event.target.value as '' | NotificationStatusType)}>
-                {STATUS_OPTIONS.map((option) => (
-                  <option key={option.value} value={option.value}>
-                    {option.label}
-                  </option>
-                ))}
-              </Select>
-            </div>
-            <button
-              type="button"
-              onClick={() => setSendOpen(true)}
-              className="btn-primary px-4 py-2"
-            >
-              Send Notification
-            </button>
+            <SearchInput value={search} onChange={setSearch} placeholder={tab === 'interest' ? "Search student or course…" : "Search notifications…"} />
+            {tab === 'logs' && (
+              <>
+                <div className="w-40">
+                  <Select value={type} onChange={(event) => setType(event.target.value as '' | NotificationTypeType)}>
+                    {TYPE_OPTIONS.map((option) => (
+                      <option key={option.value} value={option.value}>
+                        {option.label}
+                      </option>
+                    ))}
+                  </Select>
+                </div>
+                <div className="w-36">
+                  <Select value={channel} onChange={(event) => setChannel(event.target.value as '' | NotificationChannelType)}>
+                    {CHANNEL_OPTIONS.map((option) => (
+                      <option key={option.value} value={option.value}>
+                        {option.label}
+                      </option>
+                    ))}
+                  </Select>
+                </div>
+                <div className="w-36">
+                  <Select value={status} onChange={(event) => setStatus(event.target.value as '' | NotificationStatusType)}>
+                    {STATUS_OPTIONS.map((option) => (
+                      <option key={option.value} value={option.value}>
+                        {option.label}
+                      </option>
+                    ))}
+                  </Select>
+                </div>
+                <button
+                  type="button"
+                  onClick={() => setSendOpen(true)}
+                  className="btn-primary px-4 py-2"
+                >
+                  Send Notification
+                </button>
+              </>
+            )}
           </div>
         }
       />
 
-      <div className="table-shell">
-        <div className="overflow-x-auto">
-          <table className="w-full text-left text-sm">
-            <thead className="table-head">
-              <tr>
-                <th className="px-5 py-3.5">Notification</th>
-                <th className="px-5 py-3.5">Customer</th>
-                <th className="px-5 py-3.5">Type</th>
-                <th className="px-5 py-3.5">Channel</th>
-                <th className="px-5 py-3.5">Status</th>
-                <th className="px-5 py-3.5">Sent</th>
-              </tr>
-            </thead>
-            <tbody>
-              {notifications.isLoading &&
-                Array.from({ length: 5 }).map((_, index) => (
-                  <tr key={index}>
-                    <td colSpan={6} className="px-5 py-4">
-                      <Skeleton className="h-5 w-full" />
+      <div className="mb-6 flex gap-2 border-b border-slate-200" role="tablist" aria-label="Notification sections">
+        <button
+          type="button"
+          role="tab"
+          aria-selected={tab === 'interest'}
+          onClick={() => setTab('interest')}
+          className={`border-b-2 px-4 py-2.5 text-sm font-semibold transition-colors ${tab === 'interest' ? 'border-brand-600 text-brand-700' : 'border-transparent text-slate-500 hover:text-slate-800'}`}
+        >
+          Course Interest Requests ({subscriptions.data?.meta.total ?? 0})
+        </button>
+        <button
+          type="button"
+          role="tab"
+          aria-selected={tab === 'logs'}
+          onClick={() => setTab('logs')}
+          className={`border-b-2 px-4 py-2.5 text-sm font-semibold transition-colors ${tab === 'logs' ? 'border-brand-600 text-brand-700' : 'border-transparent text-slate-500 hover:text-slate-800'}`}
+        >
+          Delivery Logs
+        </button>
+      </div>
+
+      {tab === 'interest' ? (
+        <div className="table-shell">
+          <div className="overflow-x-auto">
+            <table className="w-full text-left text-sm">
+              <thead className="table-head">
+                <tr>
+                  <th className="px-5 py-3.5">Student</th>
+                  <th className="px-5 py-3.5">Course</th>
+                  <th className="px-5 py-3.5">Request Type</th>
+                  <th className="px-5 py-3.5">Course Status</th>
+                  <th className="px-5 py-3.5">Requested Date</th>
+                </tr>
+              </thead>
+              <tbody>
+                {subscriptions.isLoading &&
+                  Array.from({ length: 5 }).map((_, index) => (
+                    <tr key={index}>
+                      <td colSpan={5} className="px-5 py-4">
+                        <Skeleton className="h-5 w-full" />
+                      </td>
+                    </tr>
+                  ))}
+
+                {subscriptions.isError && (
+                  <tr>
+                    <td colSpan={5} className="px-5 py-10 text-center text-slate-500">
+                      Failed to load course interest requests.
                     </td>
                   </tr>
-                ))}
-
-              {notifications.isError && (
-                <tr>
-                  <td colSpan={6} className="px-5 py-10 text-center text-slate-500">
-                    Failed to load notifications.
-                  </td>
-                </tr>
-              )}
-
-              {!notifications.isLoading &&
-                !notifications.isError &&
-                notifications.data &&
-                notifications.data.data.length === 0 && (
-                  <EmptyState colSpan={6} message="No notifications found." />
                 )}
 
-              {!notifications.isLoading &&
-                notifications.data?.data.map((notification) => (
-                  <tr key={notification.id} className="table-row">
-                    <td className="px-5 py-4">
-                      <p className="font-medium text-slate-900">{notification.title}</p>
-                      {notification.message && (
-                        <p className="line-clamp-1 max-w-[20rem] text-xs text-slate-500">
-                          {notification.message}
-                        </p>
-                      )}
-                    </td>
-                    <td className="px-5 py-4 text-slate-600">
-                      {notification.customer?.name ?? '—'}
-                    </td>
-                    <td className="px-5 py-4">
-                      <StatusBadge status={notification.type} />
-                    </td>
-                    <td className="px-5 py-4">
-                      <StatusBadge status={notification.channel} />
-                    </td>
-                    <td className="px-5 py-4">
-                      <StatusBadge status={notification.status} />
-                    </td>
-                    <td className="px-5 py-4 text-slate-600">
-                      {formatDateTime(notification.sentAt ?? notification.createdAt)}
+                {!subscriptions.isLoading &&
+                  !subscriptions.isError &&
+                  subscriptions.data &&
+                  subscriptions.data.data.length === 0 && (
+                    <EmptyState colSpan={5} message="No course notification requests found." />
+                  )}
+
+                {!subscriptions.isLoading &&
+                  subscriptions.data?.data.map((item) => (
+                    <tr key={item.id} className="table-row">
+                      <td className="px-5 py-4">
+                        <p className="font-semibold text-slate-900">{item.customer.name}</p>
+                        <p className="text-xs text-slate-500">{item.customer.email}</p>
+                        {item.customer.mobile && (
+                          <p className="text-[11px] text-slate-400">{item.customer.mobile}</p>
+                        )}
+                      </td>
+                      <td className="px-5 py-4 font-medium text-slate-900">
+                        {item.course.title}
+                      </td>
+                      <td className="px-5 py-4">
+                        <span className="inline-flex items-center gap-1 rounded-full bg-blue-50 px-2.5 py-1 text-xs font-semibold text-blue-700">
+                          Course Notification
+                        </span>
+                      </td>
+                      <td className="px-5 py-4">
+                        <StatusBadge status={item.course.status} />
+                      </td>
+                      <td className="px-5 py-4 text-slate-500">
+                        {formatDateTime(item.createdAt)}
+                      </td>
+                    </tr>
+                  ))}
+              </tbody>
+            </table>
+          </div>
+
+          {meta && meta.pageCount > 1 && (
+            <div className="border-t border-slate-100 p-4">
+              <Pagination meta={meta} onPageChange={setPage} />
+            </div>
+          )}
+        </div>
+      ) : (
+        <div className="table-shell">
+          <div className="overflow-x-auto">
+            <table className="w-full text-left text-sm">
+              <thead className="table-head">
+                <tr>
+                  <th className="px-5 py-3.5">Notification</th>
+                  <th className="px-5 py-3.5">Customer</th>
+                  <th className="px-5 py-3.5">Type</th>
+                  <th className="px-5 py-3.5">Channel</th>
+                  <th className="px-5 py-3.5">Status</th>
+                  <th className="px-5 py-3.5">Sent</th>
+                </tr>
+              </thead>
+              <tbody>
+                {notifications.isLoading &&
+                  Array.from({ length: 5 }).map((_, index) => (
+                    <tr key={index}>
+                      <td colSpan={6} className="px-5 py-4">
+                        <Skeleton className="h-5 w-full" />
+                      </td>
+                    </tr>
+                  ))}
+
+                {notifications.isError && (
+                  <tr>
+                    <td colSpan={6} className="px-5 py-10 text-center text-slate-500">
+                      Failed to load notifications.
                     </td>
                   </tr>
-                ))}
-            </tbody>
-          </table>
+                )}
+
+                {!notifications.isLoading &&
+                  !notifications.isError &&
+                  notifications.data &&
+                  notifications.data.data.length === 0 && (
+                    <EmptyState colSpan={6} message="No notifications found." />
+                  )}
+
+                {!notifications.isLoading &&
+                  notifications.data?.data.map((notification) => (
+                    <tr key={notification.id} className="table-row">
+                      <td className="px-5 py-4">
+                        <p className="font-medium text-slate-900">{notification.title}</p>
+                        {notification.message && (
+                          <p className="line-clamp-1 max-w-[20rem] text-xs text-slate-500">
+                            {notification.message}
+                          </p>
+                        )}
+                      </td>
+                      <td className="px-5 py-4 text-slate-600">
+                        {notification.customer?.name ?? '—'}
+                      </td>
+                      <td className="px-5 py-4">
+                        <StatusBadge status={notification.type} />
+                      </td>
+                      <td className="px-5 py-4">
+                        <StatusBadge status={notification.channel} />
+                      </td>
+                      <td className="px-5 py-4">
+                        <StatusBadge status={notification.status} />
+                      </td>
+                      <td className="px-5 py-4 text-slate-600">
+                        {formatDateTime(notification.sentAt ?? notification.createdAt)}
+                      </td>
+                    </tr>
+                  ))}
+              </tbody>
+            </table>
+          </div>
+          {meta && meta.pageCount > 1 && (
+            <div className="border-t border-slate-100 p-4">
+              <Pagination meta={meta} onPageChange={setPage} />
+            </div>
+          )}
         </div>
-        {meta && <Pagination meta={meta} onPageChange={setPage} />}
-      </div>
+      )}
 
       {sendOpen && <SendNotificationModal onClose={() => setSendOpen(false)} />}
     </div>

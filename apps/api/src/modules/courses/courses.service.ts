@@ -2,6 +2,7 @@ import {
   Injectable,
   NotFoundException,
   ConflictException,
+  BadRequestException,
   Logger,
 } from '@nestjs/common';
 import { CourseStatus, Prisma } from '@prisma/client';
@@ -11,7 +12,7 @@ import { CreateCourseDto } from './dto/create-course.dto';
 import { UpdateCourseDto } from './dto/update-course.dto';
 
 const PUBLIC_CONDITION: Prisma.CourseWhereInput = {
-  status: CourseStatus.PUBLISHED,
+  status: { in: [CourseStatus.PUBLISHED, CourseStatus.COMING_SOON] },
   deletedAt: null,
 };
 
@@ -471,6 +472,123 @@ export class CoursesService {
 
     this.logger.log(`Course soft-deleted: ${id}`);
     return { message: 'Course deleted successfully' };
+  }
+
+  async subscribeNotification(courseId: string, customerId: string) {
+    const course = await this.ensureExists(courseId);
+
+    if (course.status !== CourseStatus.COMING_SOON) {
+      throw new BadRequestException('Notification requests are only available for Coming Soon courses');
+    }
+
+    const existing = await this.prismaService.courseNotificationSubscription.findUnique({
+      where: {
+        customerId_courseId: {
+          customerId,
+          courseId,
+        },
+      },
+    });
+
+    if (existing) {
+      return { message: "You are already on the notification list", subscribed: true };
+    }
+
+    await this.prismaService.courseNotificationSubscription.create({
+      data: {
+        customerId,
+        courseId,
+      },
+    });
+
+    this.logger.log(`Customer ${customerId} subscribed to course ${courseId} notification`);
+    return { message: "You have been added to the notification list", subscribed: true };
+  }
+
+  async getNotificationSubscriptionStatus(courseId: string, customerId: string) {
+    const subscription = await this.prismaService.courseNotificationSubscription.findUnique({
+      where: {
+        customerId_courseId: {
+          customerId,
+          courseId,
+        },
+      },
+    });
+
+    return { subscribed: Boolean(subscription) };
+  }
+
+  async getMySubscribedCourseIds(customerId: string) {
+    const subscriptions = await this.prismaService.courseNotificationSubscription.findMany({
+      where: { customerId },
+      select: { courseId: true },
+    });
+
+    return subscriptions.map((item) => item.courseId);
+  }
+
+  async adminFindNotificationSubscriptions(query: {
+    page?: number;
+    pageSize?: number;
+    search?: string;
+    courseId?: string;
+  } = {}) {
+    const page = query.page && query.page > 0 ? query.page : 1;
+    const pageSize = query.pageSize && query.pageSize > 0 ? query.pageSize : 10;
+    const skip = (page - 1) * pageSize;
+
+    const where: Prisma.CourseNotificationSubscriptionWhereInput = {};
+
+    if (query.courseId) {
+      where.courseId = query.courseId;
+    }
+
+    if (query.search && query.search.trim()) {
+      const s = query.search.trim();
+      where.OR = [
+        { customer: { name: { contains: s, mode: 'insensitive' } } },
+        { customer: { email: { contains: s, mode: 'insensitive' } } },
+        { course: { title: { contains: s, mode: 'insensitive' } } },
+      ];
+    }
+
+    const [subscriptions, total] = await Promise.all([
+      this.prismaService.courseNotificationSubscription.findMany({
+        where,
+        skip,
+        take: pageSize,
+        orderBy: { createdAt: 'desc' },
+        include: {
+          customer: {
+            select: {
+              id: true,
+              name: true,
+              email: true,
+              mobile: true,
+            },
+          },
+          course: {
+            select: {
+              id: true,
+              title: true,
+              slug: true,
+              status: true,
+            },
+          },
+        },
+      }),
+      this.prismaService.courseNotificationSubscription.count({ where }),
+    ]);
+
+    return {
+      data: subscriptions,
+      meta: {
+        total,
+        page,
+        pageSize,
+        pageCount: Math.ceil(total / pageSize),
+      },
+    };
   }
 
   private async ensureExists(id: string) {
