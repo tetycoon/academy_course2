@@ -5,6 +5,7 @@ import { TrainerFormModal } from '@/components/admin/trainers/TrainerFormModal';
 import { ConfirmDialog } from '@/components/admin/ConfirmDialog';
 import { Skeleton } from '@/components/ui/Skeleton';
 import { useToast } from '@/components/ui/Toast';
+import { resolveMediaUrl } from '@/lib/format';
 import {
   useAdminTrainers,
   useAdminTrainerMutations,
@@ -118,9 +119,17 @@ export default function AdminTrainers() {
                   <tr key={trainer.id} className="table-row">
                     <td className="px-5 py-4">
                       <div className="flex items-center gap-3">
-                        <div className="flex h-9 w-9 shrink-0 items-center justify-center rounded-full bg-brand-50 text-sm font-bold text-brand-700">
-                          {trainer.name.charAt(0)}
-                        </div>
+                        {trainer.image ? (
+                          <img
+                            src={resolveMediaUrl(trainer.image)}
+                            alt={trainer.name}
+                            className="h-9 w-9 shrink-0 rounded-full object-cover shadow-xs border border-slate-200"
+                          />
+                        ) : (
+                          <div className="flex h-9 w-9 shrink-0 items-center justify-center rounded-full bg-brand-50 text-sm font-bold text-brand-700">
+                            {trainer.name.charAt(0)}
+                          </div>
+                        )}
                         <span className="font-medium text-slate-900">
                           {trainer.name}
                         </span>
