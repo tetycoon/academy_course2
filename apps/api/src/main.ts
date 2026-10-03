@@ -13,6 +13,7 @@ import { LoggingInterceptor } from './common/interceptors/logging.interceptor';
 import { HttpExceptionFilter } from './common/filters/http-exception.filter';
 import { PrismaClientExceptionFilter } from './common/filters/prisma-client-exception.filter';
 import { isTrustProxyEnabled } from './common/services/request-client-info.service';
+import { getUploadsDir } from './modules/uploads/uploads.utils';
 
 async function bootstrap() {
   const logger = new Logger('Bootstrap');
@@ -39,7 +40,7 @@ async function bootstrap() {
 
   // Course banners and trainer imagery are public. Materials and recorded
   // videos are served through authorization-aware endpoints instead.
-  app.useStaticAssets(join(process.cwd(), 'uploads', 'images'), { prefix: '/uploads/images' });
+  app.useStaticAssets(getUploadsDir('images'), { prefix: '/uploads/images' });
 
   app.use(helmet());
 
