@@ -49,6 +49,19 @@ services:
     networks:
       - app-network
 
+  init-uploads:
+    image: alpine:3.24.2
+    container_name: antony-init-uploads
+    restart: "no"
+    command: >
+      sh -c "mkdir -p /app/uploads/images /app/uploads/files /app/uploads/videos &&
+             chown 1000:1000 /app/uploads /app/uploads/images /app/uploads/files /app/uploads/videos &&
+             chmod 775 /app/uploads /app/uploads/images /app/uploads/files /app/uploads/videos"
+    volumes:
+      - uploads_data:/app/uploads
+    networks:
+      - app-network
+
   api:
     image: ghcr.io/tamilarasan-coder/antony-api:${IMAGE_TAG:-latest}
     container_name: antony-api
@@ -58,6 +71,8 @@ services:
         condition: service_healthy
       redis:
         condition: service_healthy
+      init-uploads:
+        condition: service_completed_successfully
     env_file:
       - ../../.env
     volumes:

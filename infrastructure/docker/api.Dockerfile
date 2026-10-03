@@ -55,6 +55,9 @@ COPY --from=builder --chown=appuser:appgroup /app/prisma ./prisma
 COPY --from=builder --chown=appuser:appgroup /app/apps/api/package.json ./apps/api/package.json
 COPY --from=builder --chown=appuser:appgroup /app/package.json ./package.json
 
+RUN mkdir -p /app/uploads/images /app/uploads/files /app/uploads/videos \
+  && chown -R appuser:appgroup /app/uploads
+
 USER appuser
 
 ENV CERTIFICATE_PDF_BROWSER_PATH=/usr/bin/chromium-browser
