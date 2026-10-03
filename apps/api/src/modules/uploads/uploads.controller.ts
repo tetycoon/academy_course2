@@ -16,6 +16,7 @@ import { randomBytes } from 'crypto';
 import { ApiTags, ApiOperation, ApiConsumes, ApiBody, ApiResponse } from '@nestjs/swagger';
 import { Roles } from '../../common/decorators/roles.decorator';
 import { Role } from '@prisma/client';
+import { getUploadsDir } from './uploads.utils';
 
 const MAX_IMAGE_SIZE = 5 * 1024 * 1024;
 const MAX_FILE_SIZE = 20 * 1024 * 1024;
@@ -36,7 +37,7 @@ function makeStorage(directory: string, maxSize: number, allowedMimes: string[])
   return {
     storage: diskStorage({
       destination: (req, file, cb) => {
-        const dir = join(process.cwd(), 'uploads', directory);
+        const dir = getUploadsDir(directory);
         mkdirSync(dir, { recursive: true });
         cb(null, dir);
       },
