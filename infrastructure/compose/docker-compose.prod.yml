@@ -55,7 +55,7 @@ services:
     restart: "no"
     command: >
       sh -c "mkdir -p /app/uploads/images /app/uploads/files /app/uploads/videos &&
-             chown 1000:1000 /app/uploads /app/uploads/images /app/uploads/files /app/uploads/videos &&
+             chown 100:101 /app/uploads /app/uploads/images /app/uploads/files /app/uploads/videos &&
              chmod 775 /app/uploads /app/uploads/images /app/uploads/files /app/uploads/videos"
     volumes:
       - uploads_data:/app/uploads
