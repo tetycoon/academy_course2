@@ -18,6 +18,8 @@ import { InitiateR2UploadDto } from './dto/initiate-r2-upload.dto';
 import { EnrollmentsService } from '../enrollments/enrollments.service';
 import { EnrollmentStatus } from '@prisma/client';
 
+import { NotificationsService } from '../notifications/notifications.service';
+
 @Injectable()
 export class RecordedVideosService {
   private readonly logger = new Logger(RecordedVideosService.name);
@@ -28,6 +30,7 @@ export class RecordedVideosService {
     private configService: ConfigService,
     private r2StorageService: R2StorageService,
     private enrollmentsService: EnrollmentsService,
+    private notificationsService: NotificationsService,
   ) {}
 
   async create(dto: CreateRecordedVideoDto) {
@@ -52,6 +55,21 @@ export class RecordedVideosService {
     });
 
     this.logger.log(`Recorded video created: ${video.title}`);
+
+    // Asynchronously dispatch content notification to enrolled students
+    this.notificationsService
+      .sendCourseContentAdded({
+        courseId: video.courseId,
+        contentType: 'RECORDED_VIDEO',
+        contentId: video.id,
+        contentTitle: video.title,
+      })
+      .catch((err) => {
+        this.logger.warn(
+          `Failed to dispatch video content notification: ${(err as Error).message}`,
+        );
+      });
+
     return this.toSafeVideo(video, true);
   }
 
@@ -477,7 +495,22 @@ export class RecordedVideosService {
   async completeR2Upload(id: string) {
     const video = await this.prismaService.recordedVideo.findUnique({ where: { id } });
     if (!video?.r2ObjectKey) throw new NotFoundException('Upload not found');
-    if (video.uploadStatus === 'READY') return { id: video.id, status: 'READY' };
+    if (video.uploadStatus === 'READY') {
+      // Re-attempt notification dispatch safely (idempotent at DB level via composite key)
+      this.notificationsService
+        .sendCourseContentAdded({
+          courseId: video.courseId,
+          contentType: 'RECORDED_VIDEO',
+          contentId: video.id,
+          contentTitle: video.title,
+        })
+        .catch((err) => {
+          this.logger.warn(
+            `Failed to retry R2 video content notification: ${(err as Error).message}`,
+          );
+        });
+      return { id: video.id, status: 'READY' };
+    }
     try {
       const object = await this.r2StorageService.head(video.r2ObjectKey);
       const actualContentType = object.ContentType?.split(';', 1)[0]?.toLowerCase();
@@ -493,6 +526,21 @@ export class RecordedVideosService {
       throw new BadRequestException('Upload verification failed');
     }
     const updated = await this.prismaService.recordedVideo.update({ where: { id }, data: { uploadStatus: 'READY' } });
+
+    // Asynchronously dispatch content notification to enrolled students now that video is READY
+    this.notificationsService
+      .sendCourseContentAdded({
+        courseId: updated.courseId,
+        contentType: 'RECORDED_VIDEO',
+        contentId: updated.id,
+        contentTitle: updated.title,
+      })
+      .catch((err) => {
+        this.logger.warn(
+          `Failed to dispatch R2 video content notification: ${(err as Error).message}`,
+        );
+      });
+
     return { id: updated.id, status: updated.uploadStatus };
   }
 

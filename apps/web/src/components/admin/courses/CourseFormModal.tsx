@@ -1,4 +1,4 @@
-import { useEffect, useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import { Modal } from '@/components/ui/Modal';
 import { ConfirmDialog } from '@/components/admin/ConfirmDialog';
 import { useToast } from '@/components/ui/Toast';
@@ -7,6 +7,9 @@ import { useAdminTrainers } from '@/hooks/use-admin-trainers';
 import { useCategories } from '@/hooks/use-categories';
 import { useAdminPlans, useAdminPlanMutations } from '@/hooks/use-admin-plans';
 import { Price } from '@/components/ui/Price';
+import { Icon } from '@/components/ui/Icon';
+import { resolveMediaUrl } from '@/lib/format';
+import { httpPost } from '@/lib/axios';
 import { getApiError } from '@/lib/api-error';
 import { FormErrorSummary } from '@/components/ui/FormErrorSummary';
 import type {
@@ -126,6 +129,10 @@ export function CourseFormModal({
   const [courseError, setCourseError] = useState<unknown>(null);
   const [planError, setPlanError] = useState<unknown>(null);
 
+  const fileInputRef = useRef<HTMLInputElement>(null);
+  const [uploading, setUploading] = useState(false);
+  const [uploadError, setUploadError] = useState<string | null>(null);
+
   useEffect(() => {
     if (open) {
       setForm(toForm(course));
@@ -133,6 +140,7 @@ export function CourseFormModal({
       setPlanForm(EMPTY_PLAN_FORM);
       setCourseError(null);
       setPlanError(null);
+      setUploadError(null);
     }
   }, [open, course]);
 
@@ -142,6 +150,39 @@ export function CourseFormModal({
   const update = <K extends keyof FormState>(key: K, value: FormState[K]) => {
     setCourseError(null);
     setForm((prev) => ({ ...prev, [key]: value }));
+  };
+
+  const handleImageFileSelect = async (event: React.ChangeEvent<HTMLInputElement>) => {
+    const file = event.target.files?.[0];
+    if (!file) return;
+
+    setUploadError(null);
+    if (!file.type.match(/^image\/(jpeg|png|webp)$/i)) {
+      setUploadError('Please select a JPG, PNG, or WEBP image.');
+      if (fileInputRef.current) fileInputRef.current.value = '';
+      return;
+    }
+
+    if (file.size > 5 * 1024 * 1024) {
+      setUploadError('Image size must be less than 5 MB.');
+      if (fileInputRef.current) fileInputRef.current.value = '';
+      return;
+    }
+
+    setUploading(true);
+    try {
+      const formData = new FormData();
+      formData.append('file', file);
+      const result = await httpPost<{ url: string }>('/uploads/image', formData, {
+        headers: { 'Content-Type': 'multipart/form-data' },
+      });
+      update('banner', result.url);
+    } catch {
+      setUploadError('Upload failed. Please try again.');
+    } finally {
+      setUploading(false);
+      if (fileInputRef.current) fileInputRef.current.value = '';
+    }
   };
 
   const handleSubmit = (event: React.FormEvent) => {
@@ -328,16 +369,130 @@ export function CourseFormModal({
         </div>
 
         <div>
-          <label htmlFor="course-banner" className="input-label">
-            Banner URL
-          </label>
+          <label className="input-label">Course Banner Image</label>
           <input
-            id="course-banner"
-            value={form.banner}
-            onChange={(event) => update('banner', event.target.value)}
-            placeholder="https://example.com/banner.jpg"
-            className="input-base"
+            ref={fileInputRef}
+            type="file"
+            accept="image/jpeg,image/png,image/webp"
+            className="hidden"
+            onChange={handleImageFileSelect}
           />
+
+          {uploadError && (
+            <div className="mb-2 rounded-surface bg-rose-50 px-3 py-2 text-xs font-medium text-rose-700">
+              {uploadError}
+            </div>
+          )}
+
+          {form.banner ? (
+            <div className="space-y-3 rounded-surface border border-slate-200/80 bg-slate-50/70 p-4">
+              <div className="flex items-center justify-between gap-4 border-b border-slate-200/60 pb-3">
+                <div className="flex items-center gap-3 min-w-0">
+                  <span className="flex h-8 w-8 shrink-0 items-center justify-center rounded-panel bg-brand-100 text-brand-700">
+                    <Icon name="palette" size={16} />
+                  </span>
+                  <div className="min-w-0">
+                    <p className="truncate text-xs font-semibold text-slate-800">
+                      {form.banner.split('/').pop() || 'banner-image'}
+                    </p>
+                    <p className="text-[11px] text-slate-500">Image attached</p>
+                  </div>
+                </div>
+
+                <div className="flex items-center gap-2">
+                  <button
+                    type="button"
+                    onClick={() => fileInputRef.current?.click()}
+                    disabled={uploading || isPending}
+                    className="btn-secondary px-2.5 py-1 text-xs"
+                  >
+                    Change Image
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => update('banner', '')}
+                    disabled={uploading || isPending}
+                    className="btn-ghost px-2.5 py-1 text-xs text-rose-600 hover:text-rose-700 hover:bg-rose-50"
+                  >
+                    Remove
+                  </button>
+                </div>
+              </div>
+
+              {/* Previews for Course Card (16:9), Course Detail (Hero/Banner), and Portal (16:10) */}
+              <div className="space-y-2">
+                <span className="text-[11px] font-semibold uppercase tracking-wider text-slate-500">
+                  Display Frame Previews
+                </span>
+                <div className="grid gap-3 sm:grid-cols-3">
+                  <div className="overflow-hidden rounded-panel border border-slate-200 bg-white p-2">
+                    <p className="mb-1 text-[11px] font-medium text-slate-600">Course Card (16:9)</p>
+                    <div className="relative aspect-video w-full overflow-hidden rounded bg-slate-100">
+                      <img
+                        src={resolveMediaUrl(form.banner)}
+                        alt="Card preview"
+                        className="h-full w-full object-cover"
+                      />
+                    </div>
+                  </div>
+
+                  <div className="overflow-hidden rounded-panel border border-slate-200 bg-white p-2">
+                    <p className="mb-1 text-[11px] font-medium text-slate-600">Detail Hero (21:9)</p>
+                    <div className="relative aspect-[21/9] w-full overflow-hidden rounded bg-slate-100">
+                      <img
+                        src={resolveMediaUrl(form.banner)}
+                        alt="Hero preview"
+                        className="h-full w-full object-cover"
+                      />
+                    </div>
+                  </div>
+
+                  <div className="overflow-hidden rounded-panel border border-slate-200 bg-white p-2">
+                    <p className="mb-1 text-[11px] font-medium text-slate-600">Portal Grid (16:10)</p>
+                    <div className="relative aspect-[16/10] w-full overflow-hidden rounded bg-slate-100">
+                      <img
+                        src={resolveMediaUrl(form.banner)}
+                        alt="Portal preview"
+                        className="h-full w-full object-cover"
+                      />
+                    </div>
+                  </div>
+                </div>
+              </div>
+            </div>
+          ) : (
+            <div
+              onClick={() => !uploading && !isPending && fileInputRef.current?.click()}
+              className={`flex flex-col items-center justify-center rounded-surface border-2 border-dashed p-6 text-center cursor-pointer transition-colors ${
+                uploading
+                  ? 'border-brand-300 bg-brand-50/20 cursor-wait'
+                  : 'border-slate-200 bg-slate-50/50 hover:border-brand-400 hover:bg-brand-50/30'
+              }`}
+            >
+              <div className="flex h-10 w-10 items-center justify-center rounded-full bg-brand-50 text-brand-600 mb-2">
+                <Icon name="palette" size={20} />
+              </div>
+              <p className="text-xs font-semibold text-slate-800">
+                {uploading ? 'Uploading image…' : 'Choose Course Banner Image'}
+              </p>
+              <p className="mt-1 text-[11px] text-slate-500">
+                Supported formats: JPG, PNG, WEBP (Max 5 MB). Recommended: 1920×1080 (16:9).
+              </p>
+            </div>
+          )}
+
+          {/* Optional manual URL override / external image compatibility */}
+          <div className="mt-2 flex items-center gap-2">
+            <span className="text-[11px] text-slate-400">Or enter URL manually:</span>
+            <input
+              id="course-banner-manual"
+              type="text"
+              value={form.banner}
+              onChange={(event) => update('banner', event.target.value)}
+              placeholder="https://example.com/banner.jpg"
+              className="input-base text-xs py-1 px-2.5 flex-1"
+            />
+          </div>
         </div>
 
         <div>

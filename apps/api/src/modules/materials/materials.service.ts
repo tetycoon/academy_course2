@@ -11,6 +11,8 @@ import { EnrollmentAccessService } from '../../common/services/enrollment-access
 import { CreateMaterialDto } from './dto/create-material.dto';
 import { UpdateMaterialDto } from './dto/update-material.dto';
 
+import { NotificationsService } from '../notifications/notifications.service';
+
 @Injectable()
 export class MaterialsService {
   private readonly logger = new Logger(MaterialsService.name);
@@ -20,6 +22,7 @@ export class MaterialsService {
     private enrollmentAccessService: EnrollmentAccessService,
     private configService: ConfigService,
     private r2StorageService: R2StorageService,
+    private notificationsService: NotificationsService,
   ) {}
 
   async create(dto: CreateMaterialDto) {
@@ -44,6 +47,21 @@ export class MaterialsService {
     });
 
     this.logger.log(`Material created: ${material.title}`);
+
+    // Asynchronously dispatch content notification to enrolled students
+    this.notificationsService
+      .sendCourseContentAdded({
+        courseId: material.courseId,
+        contentType: 'MATERIAL',
+        contentId: material.id,
+        contentTitle: material.title,
+      })
+      .catch((err) => {
+        this.logger.warn(
+          `Failed to dispatch material content notification: ${(err as Error).message}`,
+        );
+      });
+
     return this.toSafeMaterial(material, true);
   }
 
@@ -220,7 +238,22 @@ export class MaterialsService {
   async completeR2Upload(id: string) {
     const material = await this.prismaService.material.findUnique({ where: { id } });
     if (!material?.r2ObjectKey) throw new NotFoundException('Upload not found');
-    if (material.uploadStatus === 'READY') return { id, status: 'READY' };
+    if (material.uploadStatus === 'READY') {
+      // Re-attempt notification dispatch safely (idempotent at DB level via composite key)
+      this.notificationsService
+        .sendCourseContentAdded({
+          courseId: material.courseId,
+          contentType: 'MATERIAL',
+          contentId: material.id,
+          contentTitle: material.title,
+        })
+        .catch((err) => {
+          this.logger.warn(
+            `Failed to retry R2 material content notification: ${(err as Error).message}`,
+          );
+        });
+      return { id, status: 'READY' };
+    }
     try {
       const object = await this.r2StorageService.head(material.r2ObjectKey);
       const actualContentType = object.ContentType?.split(';', 1)[0]?.toLowerCase();
@@ -236,6 +269,21 @@ export class MaterialsService {
       throw new BadRequestException('Upload verification failed');
     }
     const updated = await this.prismaService.material.update({ where: { id }, data: { uploadStatus: 'READY' } });
+
+    // Asynchronously dispatch content notification to enrolled students now that material is READY
+    this.notificationsService
+      .sendCourseContentAdded({
+        courseId: updated.courseId,
+        contentType: 'MATERIAL',
+        contentId: updated.id,
+        contentTitle: updated.title,
+      })
+      .catch((err) => {
+        this.logger.warn(
+          `Failed to dispatch R2 material content notification: ${(err as Error).message}`,
+        );
+      });
+
     return { id: updated.id, status: updated.uploadStatus };
   }
 

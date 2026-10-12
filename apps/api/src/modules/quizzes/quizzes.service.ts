@@ -16,6 +16,8 @@ import { CreateQuestionDto } from './dto/create-question.dto';
 import { UpdateQuestionDto } from './dto/update-question.dto';
 import { SubmitAttemptDto } from './dto/submit-attempt.dto';
 
+import { NotificationsService } from '../notifications/notifications.service';
+
 export type SessionQuizStatus = 'NOT_STARTED' | 'FAILED' | 'PASSED';
 
 @Injectable()
@@ -27,6 +29,7 @@ export class QuizzesService {
     private readonly enrollmentAccessService: EnrollmentAccessService,
     @Inject(forwardRef(() => EnrollmentsService))
     private readonly enrollmentsService: EnrollmentsService,
+    private readonly notificationsService: NotificationsService,
   ) {}
 
   // ===========================================================================
@@ -55,7 +58,7 @@ export class QuizzesService {
       );
     }
 
-    return this.prisma.quiz.create({
+    const quiz = await this.prisma.quiz.create({
       data: {
         courseId: dto.courseId,
         sessionNumber: dto.sessionNumber,
@@ -71,6 +74,22 @@ export class QuizzesService {
         _count: { select: { questions: true, attempts: true } },
       },
     });
+
+    // Asynchronously dispatch content notification to enrolled students
+    this.notificationsService
+      .sendCourseContentAdded({
+        courseId: quiz.courseId,
+        contentType: 'QUIZ',
+        contentId: quiz.id,
+        contentTitle: quiz.title,
+      })
+      .catch((err) => {
+        this.logger.warn(
+          `Failed to dispatch quiz content notification: ${(err as Error).message}`,
+        );
+      });
+
+    return quiz;
   }
 
   async findAllByCourse(courseId: string) {
