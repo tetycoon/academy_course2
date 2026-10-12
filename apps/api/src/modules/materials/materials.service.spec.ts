@@ -6,6 +6,7 @@ import { PrismaService } from '../../prisma/prisma.service';
 import { EnrollmentAccessService } from '../../common/services/enrollment-access.service';
 import { ConfigService } from '@nestjs/config';
 import { R2StorageService } from '../storage/r2-storage.service';
+import { NotificationsService } from '../notifications/notifications.service';
 
 const mockPrismaService = {
   course: {
@@ -50,9 +51,14 @@ describe('MaterialsService', () => {
   let service: MaterialsService;
   let prisma: typeof mockPrismaService;
   let access: typeof mockEnrollmentAccessService;
+  let notifications: { sendCourseContentAdded: jest.Mock };
 
   beforeEach(async () => {
     jest.clearAllMocks();
+
+    notifications = {
+      sendCourseContentAdded: jest.fn(() => Promise.resolve({ count: 1 })),
+    };
 
     const module: TestingModule = await Test.createTestingModule({
       providers: [
@@ -64,6 +70,10 @@ describe('MaterialsService', () => {
         },
         { provide: ConfigService, useValue: { getOrThrow: jest.fn(() => 'test-secret') } },
         { provide: R2StorageService, useValue: mockR2StorageService },
+        {
+          provide: NotificationsService,
+          useValue: notifications,
+        },
       ],
     }).compile();
 
@@ -277,6 +287,43 @@ describe('MaterialsService', () => {
       prisma.material.update.mockResolvedValue({ ...pending, uploadStatus: 'READY' });
 
       await expect(service.completeR2Upload('material-1')).resolves.toEqual({ id: 'material-1', status: 'READY' });
+      expect(notifications.sendCourseContentAdded).toHaveBeenCalledWith({
+        courseId: 'course-1',
+        contentType: 'MATERIAL',
+        contentId: 'material-1',
+        contentTitle: 'Syllabus',
+      });
+
+      // Second call for already READY material safely retries notification dispatch
+      notifications.sendCourseContentAdded.mockClear();
+      await expect(service.completeR2Upload('material-1')).resolves.toEqual({ id: 'material-1', status: 'READY' });
+      expect(notifications.sendCourseContentAdded).toHaveBeenCalledWith({
+        courseId: 'course-1',
+        contentType: 'MATERIAL',
+        contentId: 'material-1',
+        contentTitle: 'Syllabus',
+      });
+    });
+
+    it('does not trigger notification when R2 material verification fails', async () => {
+      const pending = { ...mockMaterial, r2ObjectKey: 'courses/course-1/materials/random.pdf', uploadStatus: 'PENDING', uploadMimeType: 'application/pdf', fileSize: 1024 };
+      prisma.material.findUnique.mockReset();
+      prisma.material.findUnique.mockResolvedValue(pending);
+      mockR2StorageService.head.mockRejectedValue(new Error('Corrupt object'));
+
+      await expect(service.completeR2Upload('material-1')).rejects.toThrow('Upload verification failed');
+      expect(notifications.sendCourseContentAdded).not.toHaveBeenCalled();
+    });
+
+    it('does not fail completeR2Upload if notification dispatch fails', async () => {
+      const pending = { ...mockMaterial, r2ObjectKey: 'courses/course-1/materials/random.pdf', uploadStatus: 'PENDING', uploadMimeType: 'application/pdf', fileSize: 1024 };
+      prisma.material.findUnique.mockReset();
+      prisma.material.findUnique.mockResolvedValue(pending);
+      mockR2StorageService.head.mockResolvedValue({ ContentLength: 1024, ContentType: 'application/pdf' });
+      mockR2StorageService.readPrefix.mockResolvedValue(Buffer.from('%PDF-1.7'));
+      prisma.material.update.mockResolvedValue({ ...pending, uploadStatus: 'READY' });
+      notifications.sendCourseContentAdded.mockRejectedValue(new Error('Notification failure'));
+
       await expect(service.completeR2Upload('material-1')).resolves.toEqual({ id: 'material-1', status: 'READY' });
     });
 

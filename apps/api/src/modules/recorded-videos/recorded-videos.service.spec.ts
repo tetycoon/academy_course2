@@ -6,6 +6,7 @@ import { EnrollmentAccessService } from '../../common/services/enrollment-access
 import { EnrollmentsService } from '../enrollments/enrollments.service';
 import { ConfigService } from '@nestjs/config';
 import { R2StorageService } from '../storage/r2-storage.service';
+import { NotificationsService } from '../notifications/notifications.service';
 
 const mockPrismaService = {
   course: {
@@ -66,9 +67,14 @@ describe('RecordedVideosService', () => {
   let prisma: typeof mockPrismaService;
   let access: typeof mockEnrollmentAccessService;
   let enrollments: typeof mockEnrollmentsService;
+  let notifications: { sendCourseContentAdded: jest.Mock };
 
   beforeEach(async () => {
     jest.clearAllMocks();
+
+    notifications = {
+      sendCourseContentAdded: jest.fn(() => Promise.resolve({ count: 1 })),
+    };
 
     const module: TestingModule = await Test.createTestingModule({
       providers: [
@@ -81,6 +87,10 @@ describe('RecordedVideosService', () => {
         { provide: ConfigService, useValue: { getOrThrow: jest.fn(() => 'test-secret') } },
         { provide: R2StorageService, useValue: mockR2StorageService },
         { provide: EnrollmentsService, useValue: mockEnrollmentsService },
+        {
+          provide: NotificationsService,
+          useValue: notifications,
+        },
       ],
     }).compile();
 
@@ -504,6 +514,43 @@ describe('RecordedVideosService', () => {
       prisma.recordedVideo.update.mockResolvedValue({ ...pending, uploadStatus: 'READY' });
 
       await expect(service.completeR2Upload('video-1')).resolves.toEqual({ id: 'video-1', status: 'READY' });
+      expect(notifications.sendCourseContentAdded).toHaveBeenCalledWith({
+        courseId: 'course-1',
+        contentType: 'RECORDED_VIDEO',
+        contentId: 'video-1',
+        contentTitle: 'Intro to React',
+      });
+
+      // Second call for already READY video safely retries notification dispatch
+      notifications.sendCourseContentAdded.mockClear();
+      await expect(service.completeR2Upload('video-1')).resolves.toEqual({ id: 'video-1', status: 'READY' });
+      expect(notifications.sendCourseContentAdded).toHaveBeenCalledWith({
+        courseId: 'course-1',
+        contentType: 'RECORDED_VIDEO',
+        contentId: 'video-1',
+        contentTitle: 'Intro to React',
+      });
+    });
+
+    it('does not trigger notification when R2 upload verification fails', async () => {
+      const pending = { ...mockVideo, r2ObjectKey: 'courses/course-1/videos/random.mp4', uploadStatus: 'PENDING', uploadMimeType: 'video/mp4', fileSize: 1024 };
+      prisma.recordedVideo.findUnique.mockReset();
+      prisma.recordedVideo.findUnique.mockResolvedValue(pending);
+      mockR2StorageService.head.mockRejectedValue(new Error('Corrupt object'));
+
+      await expect(service.completeR2Upload('video-1')).rejects.toThrow('Upload verification failed');
+      expect(notifications.sendCourseContentAdded).not.toHaveBeenCalled();
+    });
+
+    it('does not fail completeR2Upload if notification dispatch fails', async () => {
+      const pending = { ...mockVideo, r2ObjectKey: 'courses/course-1/videos/random.mp4', uploadStatus: 'PENDING', uploadMimeType: 'video/mp4', fileSize: 1024 };
+      prisma.recordedVideo.findUnique.mockReset();
+      prisma.recordedVideo.findUnique.mockResolvedValue(pending);
+      mockR2StorageService.head.mockResolvedValue({ ContentLength: 1024, ContentType: 'video/mp4' });
+      mockR2StorageService.readPrefix.mockResolvedValue(Buffer.from([0, 0, 0, 0, 0x66, 0x74, 0x79, 0x70]));
+      prisma.recordedVideo.update.mockResolvedValue({ ...pending, uploadStatus: 'READY' });
+      notifications.sendCourseContentAdded.mockRejectedValue(new Error('Notification failure'));
+
       await expect(service.completeR2Upload('video-1')).resolves.toEqual({ id: 'video-1', status: 'READY' });
     });
 

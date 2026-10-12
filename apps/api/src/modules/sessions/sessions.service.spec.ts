@@ -33,6 +33,7 @@ const mockEnrollmentAccessService = {
 
 const mockNotificationsService = {
   sendSessionReminder: jest.fn(() => Promise.resolve()),
+  sendCourseContentAdded: jest.fn(() => Promise.resolve({ count: 1 })),
 };
 
 const mockSession = {

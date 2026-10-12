@@ -730,6 +730,87 @@ export class NotificationsService {
     });
   }
 
+  async sendCourseContentAdded(input: {
+    courseId: string;
+    contentType: 'RECORDED_VIDEO' | 'MATERIAL' | 'QUIZ' | 'SESSION';
+    contentId: string;
+    contentTitle: string;
+  }) {
+    // 1. Verify course is in PUBLISHED status and not deleted
+    const course = await this.prismaService.course.findFirst({
+      where: {
+        id: input.courseId,
+        status: 'PUBLISHED',
+        deletedAt: null,
+      },
+      select: { id: true, title: true, slug: true },
+    });
+
+    if (!course) {
+      this.logger.debug(
+        `Suppressed course content notification: course ${input.courseId} is not in PUBLISHED status or is deleted`,
+      );
+      return { count: 0 };
+    }
+
+    // 2. Query eligible enrolled students (ACTIVE or COMPLETED, customer not deleted)
+    const enrollments = await this.prismaService.enrollment.findMany({
+      where: {
+        courseId: course.id,
+        status: { in: ['ACTIVE', 'COMPLETED'] },
+        customer: { deletedAt: null },
+      },
+      select: { customerId: true },
+    });
+
+    const eligibleCustomerIds = Array.from(
+      new Set(enrollments.map((e) => e.customerId)),
+    );
+
+    if (eligibleCustomerIds.length === 0) {
+      return { count: 0 };
+    }
+
+    const typeLabels: Record<string, string> = {
+      RECORDED_VIDEO: 'Video',
+      MATERIAL: 'Study Material',
+      QUIZ: 'Quiz',
+      SESSION: 'Live Session',
+    };
+    const contentLabel = typeLabels[input.contentType] || 'Content';
+
+    const idempotencyKey = `COURSE_CONTENT:${course.id}:${input.contentType}:${input.contentId}`;
+    const now = new Date();
+
+    const notificationsToCreate = eligibleCustomerIds.map((customerId) => ({
+      customerId,
+      type: NotificationType.ENROLLMENT,
+      channel: NotificationChannel.IN_APP,
+      title: `New ${contentLabel} Added`,
+      message: `"${input.contentTitle}" is now available in "${course.title}".`,
+      status: NotificationStatus.SENT,
+      sentAt: now,
+      idempotencyKey,
+      metadata: {
+        courseId: course.id,
+        courseSlug: course.slug,
+        contentType: input.contentType,
+        contentId: input.contentId,
+      } as Prisma.InputJsonValue,
+    }));
+
+    const result = await this.prismaService.notification.createMany({
+      data: notificationsToCreate,
+      skipDuplicates: true,
+    });
+
+    this.logger.log(
+      `Course content notification created for ${result.count} students (out of ${eligibleCustomerIds.length} eligible) for ${input.contentType} ${input.contentId}`,
+    );
+
+    return { count: result.count };
+  }
+
   // ──────────────────────────── Dispatch helpers ────────────────────────────
 
   private async dispatchBoth(input: BothDispatchInput) {
@@ -793,7 +874,7 @@ export class NotificationsService {
     });
   }
 
-  private async createInApp(input: DispatchChannelInput) {
+  private async createInApp(input: DispatchChannelInput & { idempotencyKey?: string }) {
     await this.createDispatchRecord({
       ...input,
       channel: NotificationChannel.IN_APP,
@@ -811,6 +892,7 @@ export class NotificationsService {
     metadata?: Record<string, unknown>;
     status?: NotificationStatus;
     sentAt?: Date;
+    idempotencyKey?: string;
   }) {
     const record = await this.prismaService.notification.create({
       data: {
@@ -821,6 +903,7 @@ export class NotificationsService {
         message: input.message ?? null,
         status: input.status ?? NotificationStatus.PENDING,
         sentAt: input.sentAt,
+        idempotencyKey: input.idempotencyKey ?? null,
         metadata: input.metadata as Prisma.InputJsonValue,
       },
     });

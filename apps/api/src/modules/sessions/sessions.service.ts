@@ -77,6 +77,21 @@ export class SessionsService {
     });
 
     this.logger.log(`Session created: ${session.title}`);
+
+    // Asynchronously dispatch content notification to enrolled students
+    this.notificationsService
+      .sendCourseContentAdded({
+        courseId: session.courseId,
+        contentType: 'SESSION',
+        contentId: session.id,
+        contentTitle: session.title,
+      })
+      .catch((err) => {
+        this.logger.warn(
+          `Failed to dispatch session content notification: ${(err as Error).message}`,
+        );
+      });
+
     return session;
   }
 

@@ -4,6 +4,7 @@ import { QuizzesService } from './quizzes.service';
 import { PrismaService } from '../../prisma/prisma.service';
 import { EnrollmentAccessService } from '../../common/services/enrollment-access.service';
 import { EnrollmentsService } from '../enrollments/enrollments.service';
+import { NotificationsService } from '../notifications/notifications.service';
 
 type MockPrisma = {
   course: { findFirst: jest.Mock };
@@ -102,6 +103,10 @@ describe('QuizzesService', () => {
         { provide: PrismaService, useValue: prisma },
         { provide: EnrollmentAccessService, useValue: enrollmentAccess },
         { provide: EnrollmentsService, useValue: enrollmentsService },
+        {
+          provide: NotificationsService,
+          useValue: { sendCourseContentAdded: jest.fn(() => Promise.resolve({ count: 1 })) },
+        },
       ],
     }).compile();
 

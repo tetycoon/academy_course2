@@ -33,9 +33,15 @@ const mockPrismaService = {
     count: jest.fn<Promise<number>, [Record<string, unknown>]>(() =>
       Promise.resolve(0),
     ),
+    createMany: jest.fn<Promise<{ count: number }>, [Record<string, unknown>]>(
+      () => Promise.resolve({ count: 0 }),
+    ),
     updateMany: jest.fn<Promise<{ count: number }>, [Record<string, unknown>]>(
       () => Promise.resolve({ count: 1 }),
     ),
+  },
+  course: {
+    findFirst: jest.fn(),
   },
   customer: {
     findMany: jest.fn<Promise<CustomerRow[]>, [Record<string, unknown>]>(() =>
@@ -362,6 +368,88 @@ describe('NotificationsService', () => {
       await expect(service.resend('notif-1')).rejects.toThrow(
         BadRequestException,
       );
+    });
+  });
+
+  describe('sendCourseContentAdded', () => {
+    it('should suppress notifications if course is not PUBLISHED or is deleted', async () => {
+      (prisma as any).course.findFirst.mockResolvedValue(null);
+
+      const result = await service.sendCourseContentAdded({
+        courseId: 'draft-course-1',
+        contentType: 'RECORDED_VIDEO',
+        contentId: 'vid-1',
+        contentTitle: 'Intro to React',
+      });
+
+      expect(result).toEqual({ count: 0 });
+      expect(prisma.notification.createMany).not.toHaveBeenCalled();
+    });
+
+    it('should create notifications for eligible enrolled students using createMany and skipDuplicates', async () => {
+      (prisma as any).course.findFirst.mockResolvedValue({
+        id: 'course-1',
+        title: 'Full Stack Bootcamp',
+        slug: 'full-stack-bootcamp',
+      });
+
+      prisma.enrollment.findMany.mockResolvedValue([
+        { customerId: 'cust-1' },
+        { customerId: 'cust-2' },
+        { customerId: 'cust-1' }, // duplicate enrollment record
+      ]);
+
+      (prisma.notification.createMany as jest.Mock).mockResolvedValue({
+        count: 2,
+      });
+
+      const result = await service.sendCourseContentAdded({
+        courseId: 'course-1',
+        contentType: 'RECORDED_VIDEO',
+        contentId: 'vid-1',
+        contentTitle: 'State Management',
+      });
+
+      expect(result).toEqual({ count: 2 });
+      expect(prisma.notification.createMany).toHaveBeenCalledWith({
+        data: expect.arrayContaining([
+          expect.objectContaining({
+            customerId: 'cust-1',
+            type: NotificationType.ENROLLMENT,
+            channel: NotificationChannel.IN_APP,
+            idempotencyKey: 'COURSE_CONTENT:course-1:RECORDED_VIDEO:vid-1',
+            title: 'New Video Added',
+            message: '"State Management" is now available in "Full Stack Bootcamp".',
+          }),
+          expect.objectContaining({
+            customerId: 'cust-2',
+            type: NotificationType.ENROLLMENT,
+            channel: NotificationChannel.IN_APP,
+            idempotencyKey: 'COURSE_CONTENT:course-1:RECORDED_VIDEO:vid-1',
+          }),
+        ]),
+        skipDuplicates: true,
+      });
+    });
+
+    it('should return count 0 if no students are enrolled', async () => {
+      (prisma as any).course.findFirst.mockResolvedValue({
+        id: 'course-1',
+        title: 'Full Stack Bootcamp',
+        slug: 'full-stack-bootcamp',
+      });
+
+      prisma.enrollment.findMany.mockResolvedValue([]);
+
+      const result = await service.sendCourseContentAdded({
+        courseId: 'course-1',
+        contentType: 'MATERIAL',
+        contentId: 'mat-1',
+        contentTitle: 'Slides PDF',
+      });
+
+      expect(result).toEqual({ count: 0 });
+      expect(prisma.notification.createMany).not.toHaveBeenCalled();
     });
   });
 });
