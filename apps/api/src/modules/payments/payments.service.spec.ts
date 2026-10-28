@@ -13,8 +13,12 @@ import { ContactDetailsService } from '../../common/services/contact-details.ser
 import { PrismaService } from '../../prisma/prisma.service';
 import { RazorpayService } from './razorpay.service';
 import { NotificationsService } from '../notifications/notifications.service';
+import { InvoiceOutboxService } from './invoice-outbox.service';
 
 const mockTx = {
+  invoiceOutbox: {
+    upsert: jest.fn().mockResolvedValue({ id: 'outbox-test' }),
+  },
   payment: {
     findUnique: jest.fn(),
     findFirst: jest.fn(),
@@ -33,6 +37,9 @@ const mockTx = {
 };
 
 const mockPrismaService = {
+  invoiceOutbox: {
+    upsert: jest.fn().mockResolvedValue({ id: 'outbox-test' }),
+  },
   payment: {
     findUnique: jest.fn(),
     findFirst: jest.fn(),
@@ -151,6 +158,7 @@ describe('PaymentsService', () => {
         { provide: ConfigService, useValue: mockConfigService },
         { provide: NotificationsService, useValue: mockNotificationsService },
         ContactDetailsService,
+        InvoiceOutboxService,
         // The real pricing service, backed by the same mocked Prisma. Order
         // totals are a money path: stubbing them would make these tests agree
         // with themselves rather than with what customers are charged.
@@ -549,7 +557,10 @@ describe('PaymentsService', () => {
           JSON.stringify({
             event: 'payment.failed',
             payload: {
-              payment: {
+              invoiceOutbox: {
+    upsert: jest.fn().mockResolvedValue({ id: 'outbox-test' }),
+  },
+  payment: {
                 entity: { id: 'pay_1', order_id: 'order_123' },
               },
             },
@@ -579,7 +590,10 @@ describe('PaymentsService', () => {
           JSON.stringify({
             event: 'payment.captured',
             payload: {
-              payment: { entity: { id: 'pay_x', order_id: 'order_x' } },
+              invoiceOutbox: {
+    upsert: jest.fn().mockResolvedValue({ id: 'outbox-test' }),
+  },
+  payment: { entity: { id: 'pay_x', order_id: 'order_x' } },
             },
           }),
         ),

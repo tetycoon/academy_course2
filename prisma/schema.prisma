@@ -701,6 +701,13 @@ model Payment {
   bundle            CourseBundle?             @relation(fields: [bundleId], references: [id], onDelete: SetNull)
   invitation        CourseAccessInvitation?   @relation(fields: [invitationId], references: [id], onDelete: SetNull)
   bundleEnrollments BundlePaymentEnrollment[]
+  outboxTask        InvoiceOutbox?
+
+  // GST Invoicing metadata
+  invoiceNumber     String?
+  invoiceUrl        String?
+  invoiceIssuedAt   DateTime?
+  customerGstin     String?
 
   @@index([customerId])
   @@index([courseId])
@@ -709,6 +716,40 @@ model Payment {
   @@index([invitationId])
   @@index([status])
   @@index([paidAt])
+}
+
+
+enum OutboxStatus {
+  PENDING
+  PROCESSING
+  COMPLETED
+  FAILED
+  HELD_FOR_REVIEW
+}
+
+model InvoiceOutbox {
+  id             String        @id @default(uuid())
+  paymentId      String        @unique
+  razorpayPayId  String
+  razorpayOrdId  String
+  customerName   String
+  customerEmail  String
+  customerMobile String?
+  billingState   String?
+  customerGstin  String?
+  courseTitle    String
+  amount         Decimal       @db.Decimal(10, 2)
+  status         OutboxStatus  @default(PENDING)
+  attempts       Int           @default(0)
+  lastError      String?
+  nextAttemptAt  DateTime      @default(now())
+  createdAt      DateTime      @default(now())
+  updatedAt      DateTime      @updatedAt
+
+  payment        Payment       @relation(fields: [paymentId], references: [id], onDelete: Restrict)
+
+  @@index([status, nextAttemptAt])
+  @@index([razorpayPayId])
 }
 
 model CourseAccessInvitation {
