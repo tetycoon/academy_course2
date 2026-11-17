@@ -7,6 +7,11 @@ import {
   setAccessToken,
 } from '@/lib/axios';
 import { customerHttpPost } from '@/lib/customer-axios';
+import {
+  safeGetStorageItem,
+  safeRemoveStorageItem,
+  safeSetStorageItem,
+} from '@/lib/safe-storage';
 
 const CUSTOMER_SESSION_KEY = 'antony_customer_session';
 
@@ -26,22 +31,22 @@ export const useCustomerStore = create<CustomerState>((set) => ({
   customer: null,
   isHydrated: false,
   setSession: (customer, accessToken) => {
-    localStorage.setItem(CUSTOMER_SESSION_KEY, JSON.stringify(customer));
+    safeSetStorageItem(CUSTOMER_SESSION_KEY, JSON.stringify(customer));
     setAccessToken(CUSTOMER_ACCESS_TOKEN_KEY, accessToken);
     set({ customer, isHydrated: true });
   },
   setCustomer: (customer) => {
-    localStorage.setItem(CUSTOMER_SESSION_KEY, JSON.stringify(customer));
+    safeSetStorageItem(CUSTOMER_SESSION_KEY, JSON.stringify(customer));
     set({ customer });
   },
   clearSession: () => {
-    localStorage.removeItem(CUSTOMER_SESSION_KEY);
+    safeRemoveStorageItem(CUSTOMER_SESSION_KEY);
     clearAccessToken(CUSTOMER_ACCESS_TOKEN_KEY);
     set({ customer: null, isHydrated: true });
   },
   hydrate: async () => {
-    const stored = localStorage.getItem(CUSTOMER_SESSION_KEY);
-    localStorage.removeItem(CUSTOMER_ACCESS_TOKEN_KEY);
+    const stored = safeGetStorageItem(CUSTOMER_SESSION_KEY);
+    safeRemoveStorageItem(CUSTOMER_ACCESS_TOKEN_KEY);
     if (stored) {
       try {
         const customer = JSON.parse(stored) as CustomerProfile;
@@ -55,7 +60,7 @@ export const useCustomerStore = create<CustomerState>((set) => ({
         // The stored profile is corrupt or its HTTP-only refresh session expired.
       }
     }
-    localStorage.removeItem(CUSTOMER_SESSION_KEY);
+    safeRemoveStorageItem(CUSTOMER_SESSION_KEY);
     clearAccessToken(CUSTOMER_ACCESS_TOKEN_KEY);
     set({ customer: null, isHydrated: true });
   },

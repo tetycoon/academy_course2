@@ -117,14 +117,22 @@ export function useDeviceCapabilities(): DeviceCapabilities {
     const pointerQuery = window.matchMedia('(pointer: coarse)');
 
     update();
-    mobileQuery.addEventListener('change', update);
-    tabletQuery.addEventListener('change', update);
-    pointerQuery.addEventListener('change', update);
+    const subscribe = (mq: MediaQueryList) => {
+      if (typeof mq.addEventListener === 'function') {
+        mq.addEventListener('change', update);
+        return () => mq.removeEventListener('change', update);
+      }
+      mq.addListener(update);
+      return () => mq.removeListener(update);
+    };
+    const unsubMobile = subscribe(mobileQuery);
+    const unsubTablet = subscribe(tabletQuery);
+    const unsubPointer = subscribe(pointerQuery);
 
     return () => {
-      mobileQuery.removeEventListener('change', update);
-      tabletQuery.removeEventListener('change', update);
-      pointerQuery.removeEventListener('change', update);
+      unsubMobile();
+      unsubTablet();
+      unsubPointer();
     };
   }, [reducedMotion]);
 

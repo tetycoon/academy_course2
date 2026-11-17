@@ -48,20 +48,21 @@ export function CourseCard({ course, compact = false }: CourseCardProps) {
   const mySubscribedCourseIds = useMySubscribedCourseIds(Boolean(customer));
   const subscribeNotification = useSubscribeCourseNotification();
 
-  const activeEnrollment = myEnrollments.data?.data?.find(
-    (enrollment) => enrollment.course.id === course.id,
-  );
+  const activeEnrollment = Array.isArray(myEnrollments.data?.data)
+    ? myEnrollments.data.data.find((enrollment) => enrollment.course?.id === course.id)
+    : undefined;
   const isEnrolled = Boolean(activeEnrollment);
   const isComingSoon = course.status === 'COMING_SOON';
   const isSubscribed = Boolean(
-    mySubscribedCourseIds.data?.includes(course.id),
+    Array.isArray(mySubscribedCourseIds.data) && mySubscribedCourseIds.data.includes(course.id),
   );
 
-  const minPrice = course.plans.length
-    ? Math.min(...course.plans.map((plan) => Number(plan.price)))
+  const plans = Array.isArray(course.plans) ? course.plans : [];
+  const minPrice = plans.length
+    ? Math.min(...plans.map((plan) => Number(plan.price)))
     : 0;
   const students = course._count?.enrollments ?? 0;
-  const hasCertificate = course.plans.some((plan) => plan.certAvailable);
+  const hasCertificate = plans.some((plan) => plan.certAvailable);
   const destination = isEnrolled
     ? `/portal/my-courses/${activeEnrollment!.id}`
     : `/courses/${course.slug}`;

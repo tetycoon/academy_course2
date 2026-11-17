@@ -22,12 +22,13 @@ export function BundleGridSection({
   title,
   eyebrow,
   subtitle,
-  bundles = [],
+  bundles,
   isLoading = false,
   isError = false,
   viewAllTo,
   tone = 'plain',
 }: BundleGridSectionProps) {
+  const safeBundles = Array.isArray(bundles) ? bundles : [];
   return (
     <section className={`section-pad ${tone === 'tinted' ? 'bg-aurora' : ''}`}>
       <div className="container-page">
@@ -37,7 +38,7 @@ export function BundleGridSection({
           title={title}
           subtitle={subtitle}
           action={
-            viewAllTo && bundles.length > 0 ? (
+            viewAllTo && safeBundles.length > 0 ? (
               <Link to={viewAllTo} className="link-arrow">
                 View all
                 <Icon name="arrow-right" size={16} />
@@ -60,17 +61,17 @@ export function BundleGridSection({
           </p>
         )}
 
-        {!isLoading && !isError && bundles.length === 0 && (
+        {!isLoading && !isError && safeBundles.length === 0 && (
           <p className="mt-10 py-8 text-center text-slate-500">No bundle offers available yet.</p>
         )}
 
-        {!isLoading && bundles.length > 0 && (
+        {!isLoading && safeBundles.length > 0 && (
           <Scroll3D preset="rise" className="mt-10">
             <StaggerGroup
               className="grid gap-6 [perspective:1200px] sm:grid-cols-2 lg:grid-cols-3"
               step={0.065}
             >
-              {bundles.map((bundle) => (
+              {safeBundles.map((bundle) => (
                 <StaggerItem key={bundle.id} rotate={8} scaleFrom={0.92} className="h-full">
                   <BundleCard bundle={bundle} />
                 </StaggerItem>

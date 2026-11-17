@@ -80,17 +80,17 @@ export function BundleCard({ bundle }: BundleCardProps) {
           )}
 
           <div className="mt-4 flex flex-wrap items-center gap-2">
-            {bundle.items.slice(0, 3).map((item) => (
+            {(bundle.items ?? []).slice(0, 3).map((item) => (
               <span
                 key={item.id}
                 className="max-w-full truncate rounded-soft bg-slate-50 px-2 py-1 text-[11px] font-medium text-slate-600"
               >
-                {item.course.title}
+                {item.course?.title}
               </span>
             ))}
-            {bundle.items.length > 3 && (
+            {(bundle.items ?? []).length > 3 && (
               <span className="rounded-soft bg-slate-50 px-2 py-1 text-[11px] font-medium text-slate-500">
-                +{bundle.items.length - 3} more
+                +{(bundle.items ?? []).length - 3} more
               </span>
             )}
           </div>

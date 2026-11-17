@@ -25,12 +25,13 @@ export function CourseGridSection({
   title,
   eyebrow,
   subtitle,
-  courses = [],
+  courses,
   isLoading = false,
   isError = false,
   viewAllTo,
   tone = 'plain',
 }: CourseGridSectionProps) {
+  const safeCourses = Array.isArray(courses) ? courses : [];
   return (
     <section className={`section-pad ${tone === 'tinted' ? 'bg-aurora' : ''}`}>
       <div className="container-page">
@@ -40,7 +41,7 @@ export function CourseGridSection({
           title={title}
           subtitle={subtitle}
           action={
-            viewAllTo && courses.length > 0 ? (
+            viewAllTo && safeCourses.length > 0 ? (
               <Link to={viewAllTo} className="link-arrow">
                 View all
                 <Icon name="arrow-right" size={16} />
@@ -63,17 +64,17 @@ export function CourseGridSection({
           </p>
         )}
 
-        {!isLoading && !isError && courses.length === 0 && (
+        {!isLoading && !isError && safeCourses.length === 0 && (
           <p className="mt-10 py-8 text-center text-slate-500">No courses available yet.</p>
         )}
 
-        {!isLoading && courses.length > 0 && (
+        {!isLoading && safeCourses.length > 0 && (
           <Scroll3D preset="rise" className="mt-10">
             <StaggerGroup
               className="grid gap-6 [perspective:1200px] sm:grid-cols-2 lg:grid-cols-3"
               step={0.065}
             >
-              {courses.map((course) => (
+              {safeCourses.map((course) => (
                 <StaggerItem key={course.id} rotate={8} scaleFrom={0.92} className="h-full">
                   <CourseCard course={course} />
                 </StaggerItem>
