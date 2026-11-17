@@ -9,6 +9,7 @@ import { httpPost } from '@/lib/axios';
 import { getApiError } from '@/lib/api-error';
 import { WhatsAppField } from '@/components/ui/WhatsAppField';
 import { useCustomerStore } from '@/store/customer-store';
+import { safeSetStorageItem } from '@/lib/safe-storage';
 
 type ProductType = 'COURSE' | 'BUNDLE';
 type Intent = 'REGISTER' | 'PURCHASE';
@@ -49,7 +50,7 @@ export function HomeRegistrationModal({ open, onClose }: { open: boolean; onClos
     setStep('form'); setOtp(''); setError(null);
   }, [open]);
 
-  const dismiss = () => { sessionStorage.setItem(SEEN_KEY, '1'); onClose(); };
+  const dismiss = () => { safeSetStorageItem(SEEN_KEY, '1', 'session'); onClose(); };
   const submitRegistration = (nextIntent: Intent) => {
     setError(null);
     if (name.trim().length < 2) return setError('Please enter your full name.');
@@ -69,7 +70,7 @@ export function HomeRegistrationModal({ open, onClose }: { open: boolean; onClos
         ...(productType === 'COURSE' ? { selectedCourseId: productId } : { selectedBundleId: productId }),
       });
       setSession(result.customer, result.accessToken);
-      sessionStorage.setItem(SEEN_KEY, '1');
+      safeSetStorageItem(SEEN_KEY, '1', 'session');
       if (intent === 'PURCHASE') {
         const product = products.find((item) => item.id === productId);
         const slug = product?.slug;

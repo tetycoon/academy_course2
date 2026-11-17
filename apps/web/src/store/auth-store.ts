@@ -7,6 +7,11 @@ import {
   httpPost,
   setAccessToken,
 } from '@/lib/axios';
+import {
+  safeGetStorageItem,
+  safeRemoveStorageItem,
+  safeSetStorageItem,
+} from '@/lib/safe-storage';
 
 const ADMIN_SESSION_KEY = 'antony_admin_session';
 
@@ -22,18 +27,18 @@ export const useAdminStore = create<AdminState>((set) => ({
   admin: null,
   isHydrated: false,
   setSession: (admin, accessToken) => {
-    localStorage.setItem(ADMIN_SESSION_KEY, JSON.stringify(admin));
+    safeSetStorageItem(ADMIN_SESSION_KEY, JSON.stringify(admin));
     setAccessToken(ACCESS_TOKEN_KEY, accessToken);
     set({ admin, isHydrated: true });
   },
   clearSession: () => {
-    localStorage.removeItem(ADMIN_SESSION_KEY);
+    safeRemoveStorageItem(ADMIN_SESSION_KEY);
     clearAccessToken(ACCESS_TOKEN_KEY);
     set({ admin: null, isHydrated: true });
   },
   hydrate: async () => {
-    const stored = localStorage.getItem(ADMIN_SESSION_KEY);
-    localStorage.removeItem(ACCESS_TOKEN_KEY);
+    const stored = safeGetStorageItem(ADMIN_SESSION_KEY);
+    safeRemoveStorageItem(ACCESS_TOKEN_KEY);
     if (stored) {
       try {
         const admin = JSON.parse(stored) as AdminUser;
@@ -47,7 +52,7 @@ export const useAdminStore = create<AdminState>((set) => ({
         // The stored profile is corrupt or its HTTP-only refresh session expired.
       }
     }
-    localStorage.removeItem(ADMIN_SESSION_KEY);
+    safeRemoveStorageItem(ADMIN_SESSION_KEY);
     clearAccessToken(ACCESS_TOKEN_KEY);
     set({ admin: null, isHydrated: true });
   },

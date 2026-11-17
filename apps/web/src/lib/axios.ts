@@ -6,6 +6,7 @@ import type {
   InternalAxiosRequestConfig,
 } from 'axios';
 import type { ApiResponse } from '@/types';
+import { recordApiRequestContext } from '@/lib/error-logger';
 
 export const ACCESS_TOKEN_KEY = 'antony_admin_token';
 
@@ -40,9 +41,15 @@ function refreshAccessToken(baseURL: string | undefined): Promise<string> {
       .post<ApiResponse<{ accessToken: string }>>(
         `${baseURL}/auth/refresh`,
         undefined,
-        { withCredentials: true },
+        { withCredentials: true, timeout: 15000 },
       )
-      .then(({ data }) => data.data.accessToken)
+      .then(({ data }) => {
+        const token = data?.data?.accessToken;
+        if (!token) {
+          throw new Error('Malformed refresh token response');
+        }
+        return token;
+      })
       .finally(() => {
         refreshAccessTokenRequest = null;
       });
@@ -70,6 +77,7 @@ export function clearAccessToken(key: string) {
 
 interface RetriableConfig extends InternalAxiosRequestConfig {
   _retry?: boolean;
+  _startedAt?: number;
 }
 
 function unwrap<T>(payload: unknown): T {
@@ -110,9 +118,11 @@ export function createApiClient(accessKey: string): ApiClient {
   const client = axios.create({
     baseURL: apiBaseUrl,
     withCredentials: true,
+    timeout: 20000,
   });
 
   client.interceptors.request.use((config: InternalAxiosRequestConfig) => {
+    (config as RetriableConfig)._startedAt = Date.now();
     const token = accessTokens.get(accessKey);
     if (token) {
       config.headers.Authorization = `Bearer ${token}`;
@@ -121,10 +131,32 @@ export function createApiClient(accessKey: string): ApiClient {
   });
 
   client.interceptors.response.use(
-    (response: AxiosResponse) => unwrap(response.data),
+    (response: AxiosResponse) => {
+      const cfg = response.config as RetriableConfig;
+      recordApiRequestContext({
+        method: cfg.method ?? 'GET',
+        url: cfg.url,
+        status: response.status,
+        durationMs: cfg._startedAt ? Date.now() - cfg._startedAt : 0,
+        timestamp: new Date().toISOString(),
+      });
+      return unwrap(response.data);
+    },
     async (error: AxiosError) => {
       const originalRequest = error.config as RetriableConfig | undefined;
       const url = originalRequest?.url ?? '';
+
+      recordApiRequestContext({
+        method: originalRequest?.method ?? 'GET',
+        url,
+        status:
+          error.response?.status ??
+          (error.code === 'ECONNABORTED' ? 'TIMEOUT' : 'NETWORK_ERROR'),
+        durationMs: originalRequest?._startedAt
+          ? Date.now() - originalRequest._startedAt
+          : 0,
+        timestamp: new Date().toISOString(),
+      });
 
       const isAuthCall =
         url.includes('/auth/login') ||

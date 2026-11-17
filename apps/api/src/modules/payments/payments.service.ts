@@ -21,6 +21,7 @@ import { NotificationsService } from '../notifications/notifications.service';
 import { ContactDetailsService } from '../../common/services/contact-details.service';
 import { CreateOrderDto } from './dto/create-order.dto';
 import { VerifyPaymentDto } from './dto/verify-payment.dto';
+import { InvoiceOutboxService } from './invoice-outbox.service';
 
 export type PaymentListQuery = {
   page?: number;
@@ -45,6 +46,7 @@ export class PaymentsService {
     private notificationsService: NotificationsService,
     private pricingService: PricingService,
     private contactDetailsService: ContactDetailsService,
+    private invoiceOutboxService: InvoiceOutboxService,
   ) {}
 
   async createOrder(dto: CreateOrderDto) {
@@ -121,6 +123,7 @@ export class PaymentsService {
         customerMobile: contact.nationalNumber,
         customerCity: dto.customerData.city?.trim() || null,
         customerState: dto.customerData.state?.trim() || null,
+        customerGstin: dto.customerData.gstin?.trim() || null,
       },
     });
 
@@ -786,7 +789,7 @@ export class PaymentsService {
       });
     }
 
-    await tx.payment.update({
+    const updatedPayment = await tx.payment.update({
       where: { id: payment.id },
       data: {
         razorpayPaymentId,
@@ -808,6 +811,20 @@ export class PaymentsService {
       });
       this.logger.log(`Invitation ${payment.invitationId} marked as USED`);
     }
+
+        const payRec = updatedPayment as any;
+    await this.invoiceOutboxService.enqueueTask(tx, {
+      paymentId: payment.id,
+      razorpayPayId: razorpayPaymentId || payRec.razorpayPaymentId || '',
+      razorpayOrdId: payRec.razorpayOrderId,
+      customerName: payment.customerName,
+      customerEmail: payment.customerEmail,
+      customerMobile: payment.customerMobile,
+      billingState: payment.customerState,
+      customerGstin: payRec.customerGstin || null,
+      courseTitle: 'Tech Tycoon Academy',
+      amount: payRec.amount,
+    });
 
     this.logger.log(`Payment captured: ${payment.id} (enrollment ${enrollment.id})`);
 
@@ -908,7 +925,7 @@ export class PaymentsService {
       }
     }
 
-    await tx.payment.update({
+        const updatedBundlePayment = await tx.payment.update({
       where: { id: payment.id },
       data: {
         razorpayPaymentId,
@@ -916,6 +933,20 @@ export class PaymentsService {
         status: PaymentStatus.CAPTURED,
         paidAt: new Date(),
       },
+    });
+
+    const bundlePayRec = updatedBundlePayment as any;
+    await this.invoiceOutboxService.enqueueTask(tx, {
+      paymentId: payment.id,
+      razorpayPayId: razorpayPaymentId || bundlePayRec.razorpayPaymentId || '',
+      razorpayOrdId: bundlePayRec.razorpayOrderId,
+      customerName: payment.customerName,
+      customerEmail: payment.customerEmail,
+      customerMobile: payment.customerMobile,
+      billingState: payment.customerState,
+      customerGstin: bundlePayRec.customerGstin || null,
+      courseTitle: 'Course Bundle',
+      amount: bundlePayRec.amount,
     });
 
     this.logger.log(

@@ -18,6 +18,7 @@ import { useBundles } from '@/hooks/use-bundles';
 import { useEffect, useState } from 'react';
 import { HomeRegistrationModal, SEEN_KEY } from '@/components/home/HomeRegistrationModal';
 import { useCustomerStore } from '@/store/customer-store';
+import { safeGetStorageItem } from '@/lib/safe-storage';
 
 export default function Home() {
   const featured = useFeaturedCourses();
@@ -31,7 +32,7 @@ export default function Home() {
   // The component and its logic remain intact for future manual or event-driven triggers.
   useEffect(() => {
     const autoOpen = false as boolean;
-    if (autoOpen && !customer && !sessionStorage.getItem(SEEN_KEY)) {
+    if (autoOpen && !customer && !safeGetStorageItem(SEEN_KEY, 'session')) {
       setRegistrationOpen(true);
     }
   }, [customer]);
