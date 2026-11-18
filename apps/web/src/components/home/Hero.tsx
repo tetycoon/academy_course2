@@ -37,9 +37,10 @@ const itemVariants: Variants = {
   },
 };
 
-/** Decorative star field — cheap CSS, no canvas. */
-function StarField() {
-  const stars = Array.from({ length: 60 }, (_, i) => ({
+/** Decorative star field — static lightweight dots on mobile, animated on desktop. */
+function StarField({ lightweight }: { lightweight: boolean }) {
+  const starCount = lightweight ? 16 : 60;
+  const stars = Array.from({ length: starCount }, (_, i) => ({
     id: i,
     left: (i * 37 + 11) % 100,
     top: (i * 53 + 7) % 100,
@@ -50,32 +51,55 @@ function StarField() {
 
   return (
     <div className="pointer-events-none absolute inset-0" aria-hidden="true">
-      {stars.map((star) => (
-        <motion.span
-          key={star.id}
-          className="absolute rounded-full bg-white"
-          style={{
-            left: `${star.left}%`,
-            top: `${star.top}%`,
-            width: star.size,
-            height: star.size,
-            opacity: 0.2,
-          }}
-          animate={{ opacity: [0.15, 0.8, 0.15] }}
-          transition={{
-            duration: star.duration,
-            delay: star.delay,
-            repeat: Infinity,
-            ease: 'easeInOut',
-          }}
-        />
-      ))}
+      {stars.map((star) =>
+        lightweight ? (
+          <span
+            key={star.id}
+            className="absolute rounded-full bg-white"
+            style={{
+              left: `${star.left}%`,
+              top: `${star.top}%`,
+              width: star.size,
+              height: star.size,
+              opacity: 0.35,
+            }}
+          />
+        ) : (
+          <motion.span
+            key={star.id}
+            className="absolute rounded-full bg-white"
+            style={{
+              left: `${star.left}%`,
+              top: `${star.top}%`,
+              width: star.size,
+              height: star.size,
+              opacity: 0.2,
+            }}
+            animate={{ opacity: [0.15, 0.8, 0.15] }}
+            transition={{
+              duration: star.duration,
+              delay: star.delay,
+              repeat: Infinity,
+              ease: 'easeInOut',
+            }}
+          />
+        ),
+      )}
     </div>
   );
 }
 
-/** Faint aurora sheets drifting behind the copy. */
-function AuroraBackground() {
+/** Faint aurora sheets behind the copy — lightweight CSS gradients on mobile, animated blur on desktop. */
+function AuroraBackground({ lightweight }: { lightweight: boolean }) {
+  if (lightweight) {
+    return (
+      <div
+        className="pointer-events-none absolute inset-0 overflow-hidden bg-[radial-gradient(circle_at_15%_45%,rgba(37,99,235,0.22),transparent_55%),radial-gradient(circle_at_85%_75%,rgba(6,182,212,0.18),transparent_55%),radial-gradient(ellipse_at_50%_0%,rgba(139,92,246,0.14),transparent_60%)]"
+        aria-hidden="true"
+      />
+    );
+  }
+
   return (
     <div className="absolute inset-0 overflow-hidden" aria-hidden="true">
       <motion.div
@@ -99,7 +123,8 @@ function AuroraBackground() {
 
 export function Hero() {
   const reducedMotion = useReducedMotion();
-  const { isMobile } = useDeviceCapabilities();
+  const { isMobile, isCoarsePointer } = useDeviceCapabilities();
+  const lightweightEffects = reducedMotion || isMobile || isCoarsePointer;
   const sectionRef = useRef<HTMLElement>(null);
 
   /* Gentle content parallax on scroll — subtle and smooth, far lighter than
@@ -134,8 +159,8 @@ export function Hero() {
         </div>
       )}
 
-      <StarField />
-      <AuroraBackground />
+      <StarField lightweight={lightweightEffects} />
+      <AuroraBackground lightweight={lightweightEffects} />
 
       {/* Faint blueprint grid */}
       <div className="absolute inset-0 bg-[linear-gradient(rgba(255,255,255,0.025)_1px,transparent_1px),linear-gradient(90deg,rgba(255,255,255,0.025)_1px,transparent_1px)] bg-[size:44px_44px] [mask-image:radial-gradient(ellipse_70%_60%_at_50%_50%,black,transparent_75%)]" />

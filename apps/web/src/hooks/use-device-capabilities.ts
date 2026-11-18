@@ -58,6 +58,57 @@ function supportsWebGL(): boolean {
   return cachedWebGLSupport;
 }
 
+export interface DeviceCapabilityInput {
+  coarsePointer: boolean;
+  mobile: boolean;
+  tablet: boolean;
+  saveData: boolean;
+  cores: number;
+  deviceMemory?: number;
+  webgl: boolean;
+  reducedMotion: boolean;
+}
+
+/**
+ * Pure tier computation. Mobile and coarse-pointer touch devices always resolve
+ * to `low` (`allow3d = false`) so Three.js is never downloaded or mounted on
+ * iOS Safari regardless of whether `navigator.deviceMemory` is exposed.
+ */
+export function computeDeviceCapabilities(input: DeviceCapabilityInput): DeviceCapabilities {
+  const {
+    coarsePointer,
+    mobile,
+    tablet,
+    saveData,
+    cores,
+    deviceMemory,
+    webgl,
+    reducedMotion,
+  } = input;
+
+  const isTouchOrSmallViewport = mobile || tablet || coarsePointer;
+  const weakHardware =
+    isTouchOrSmallViewport || (cores <= 4 && (deviceMemory ?? 4) <= 2);
+
+  let tier: RenderTier = 'low';
+  if (webgl && !saveData && !reducedMotion && !weakHardware) {
+    tier = 'high';
+  }
+
+  return {
+    isMobile: mobile,
+    isTablet: tablet,
+    isCoarsePointer: coarsePointer,
+    saveData,
+    supportsWebGL: webgl,
+    prefersReducedMotion: reducedMotion,
+    tier,
+    allow3d: tier !== 'low',
+    allowHeavy3d: tier === 'high',
+    dpr: tier === 'high' ? [1, 1.75] : [1, 1],
+  };
+}
+
 function readCapabilities(reducedMotion: boolean): DeviceCapabilities {
   const coarsePointer = window.matchMedia('(pointer: coarse)').matches;
   const mobile = window.matchMedia('(max-width: 767px)').matches;
@@ -73,28 +124,19 @@ function readCapabilities(reducedMotion: boolean): DeviceCapabilities {
   );
 
   const cores = navigator.hardwareConcurrency ?? 4;
-  const deviceMemory = (navigator as Navigator & { deviceMemory?: number }).deviceMemory ?? 4;
-  const weakHardware = cores <= 4 && deviceMemory <= 2;
-
+  const deviceMemory = (navigator as Navigator & { deviceMemory?: number }).deviceMemory;
   const webgl = supportsWebGL();
 
-  let tier: RenderTier = 'low';
-  if (webgl && !saveData && !reducedMotion && !weakHardware) {
-    tier = mobile || tablet || coarsePointer ? 'medium' : 'high';
-  }
-
-  return {
-    isMobile: mobile,
-    isTablet: tablet,
-    isCoarsePointer: coarsePointer,
+  return computeDeviceCapabilities({
+    coarsePointer,
+    mobile,
+    tablet,
     saveData,
-    supportsWebGL: webgl,
-    prefersReducedMotion: reducedMotion,
-    tier,
-    allow3d: tier !== 'low',
-    allowHeavy3d: tier === 'high',
-    dpr: tier === 'high' ? [1, 1.75] : [1, 1.25],
-  };
+    cores,
+    deviceMemory,
+    webgl,
+    reducedMotion,
+  });
 }
 
 /**
