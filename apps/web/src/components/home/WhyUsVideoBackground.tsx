@@ -12,16 +12,17 @@ interface WhyUsVideoBackgroundProps {
 }
 
 /**
- * "Why us" background — a cybernetic-brain clip scrubbed by scroll position
- * rather than autoplaying, replacing the neural-constellation WebGL scene
- * this section previously reused from the hero. Muted, at reduced opacity so
- * the feature cards stay legible and the section stays on the light theme.
+ * "Why us" background — a cybernetic-brain clip scrubbed by scroll position on
+ * desktop, and a lightweight static CSS gradient on mobile/touch or data-saver
+ * devices so mobile browsers never eagerly download or decode a 2.7 MB video.
  */
 export function WhyUsVideoBackground({ sectionRef }: WhyUsVideoBackgroundProps) {
   const videoRef = useRef<HTMLVideoElement>(null);
   const pendingFrameRef = useRef<number | null>(null);
   const reducedMotion = useReducedMotion();
-  const { saveData } = useDeviceCapabilities();
+  const { isMobile, isCoarsePointer, saveData } = useDeviceCapabilities();
+  const skipVideo = isMobile || isCoarsePointer || saveData;
+
   const { scrollYProgress } = useScroll({
     target: sectionRef,
     offset: ['start end', 'end start'],
@@ -31,54 +32,20 @@ export function WhyUsVideoBackground({ sectionRef }: WhyUsVideoBackgroundProps) 
   // frame — seeking alone doesn't reliably force a browser to decode past
   // it. A muted, immediately-paused play() warms up decoding without ever
   // visibly autoplaying, which is what makes the later currentTime seeks
-  // actually render.
+  // actually render on desktop.
   useEffect(() => {
     const video = videoRef.current;
-    if (!video || saveData) return;
-
-    // TEMP DIAGNOSTIC — remove once the root cause is confirmed.
-    const tag = '[WhyUsVideo]';
-    const rect = video.getBoundingClientRect();
-    const style = window.getComputedStyle(video);
-    // eslint-disable-next-line no-console
-    console.log(tag, 'mount', {
-      src: video.currentSrc,
-      readyState: video.readyState,
-      networkState: video.networkState,
-      rectWidth: rect.width,
-      rectHeight: rect.height,
-      computedZIndex: style.zIndex,
-      computedOpacity: style.opacity,
-      computedVisibility: style.visibility,
-      computedDisplay: style.display,
-    });
-    const logEvent = (name: string) => () => {
-      // eslint-disable-next-line no-console
-      console.log(tag, name, {
-        readyState: video.readyState,
-        networkState: video.networkState,
-        duration: video.duration,
-        videoWidth: video.videoWidth,
-        videoHeight: video.videoHeight,
-        error: video.error ? { code: video.error.code, message: video.error.message } : null,
-      });
-    };
-    const events = ['loadstart', 'loadedmetadata', 'loadeddata', 'canplay', 'canplaythrough', 'error', 'stalled', 'suspend'];
-    const handlers = events.map((name) => [name, logEvent(name)] as const);
-    handlers.forEach(([name, handler]) => video.addEventListener(name, handler));
+    if (!video || skipVideo) return;
 
     const warmUp = () => {
       const playPromise = video.play();
       if (playPromise && typeof playPromise.then === 'function') {
         playPromise
           .then(() => {
-            // eslint-disable-next-line no-console
-            console.log(tag, 'warmUp play() resolved, pausing', { currentTime: video.currentTime });
             video.pause();
           })
-          .catch((error) => {
-            // eslint-disable-next-line no-console
-            console.log(tag, 'warmUp play() rejected', error);
+          .catch(() => {
+            // Autoplay warm-up blocked; scroll seeking still attempts best-effort decode.
           });
       }
     };
@@ -90,37 +57,37 @@ export function WhyUsVideoBackground({ sectionRef }: WhyUsVideoBackgroundProps) 
     }
 
     return () => {
-      handlers.forEach(([name, handler]) => video.removeEventListener(name, handler));
       video.removeEventListener('loadeddata', warmUp);
+      if (pendingFrameRef.current !== null) {
+        cancelAnimationFrame(pendingFrameRef.current);
+        pendingFrameRef.current = null;
+      }
     };
-  }, [saveData]);
+  }, [skipVideo]);
 
   useMotionValueEvent(scrollYProgress, 'change', (value) => {
     const video = videoRef.current;
-    if (!video || reducedMotion) return;
+    if (!video || skipVideo || reducedMotion) return;
 
-    // Coalesce rapid scroll updates onto animation frames instead of seeking
-    // on every raw scroll event, which can make the video appear stuck.
     if (pendingFrameRef.current !== null) cancelAnimationFrame(pendingFrameRef.current);
     pendingFrameRef.current = requestAnimationFrame(() => {
       pendingFrameRef.current = null;
       if (!Number.isFinite(video.duration) || video.duration === 0) {
-        // eslint-disable-next-line no-console
-        console.log('[WhyUsVideo] seek skipped — duration not ready', {
-          value,
-          duration: video.duration,
-          readyState: video.readyState,
-        });
         return;
       }
       const target = Math.min(Math.max(value, 0), 1) * video.duration;
       video.currentTime = target;
-      // eslint-disable-next-line no-console
-      console.log('[WhyUsVideo] seek', { value, target, actualAfterSet: video.currentTime });
     });
   });
 
-  if (saveData) return null;
+  if (skipVideo) {
+    return (
+      <div
+        className="pointer-events-none absolute inset-0 -z-10 overflow-hidden bg-[radial-gradient(ellipse_at_top,rgba(37,99,235,0.06),transparent_65%)]"
+        aria-hidden="true"
+      />
+    );
+  }
 
   return (
     <div className="pointer-events-none absolute inset-0 -z-10 overflow-hidden" aria-hidden="true">

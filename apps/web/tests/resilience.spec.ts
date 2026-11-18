@@ -14,6 +14,7 @@ import {
   safeSetStorageItem,
 } from '../src/lib/safe-storage';
 import { retryImport } from '../src/lib/lazy-with-retry';
+import { computeDeviceCapabilities } from '../src/hooks/use-device-capabilities';
 
 describe('iOS Safari & First-Visit Resilience', () => {
   it('parseUserAgent identifies iPhone Safari, Chrome iOS, and Desktop Chrome', () => {
@@ -167,5 +168,65 @@ describe('iOS Safari & First-Visit Resilience', () => {
     } finally {
       console.error = originalError;
     }
+  });
+
+  it('computeDeviceCapabilities disables WebGL on iPhone/mobile even when deviceMemory is undefined', () => {
+    const iphoneSafari = computeDeviceCapabilities({
+      coarsePointer: true,
+      mobile: true,
+      tablet: false,
+      saveData: false,
+      cores: 6,
+      deviceMemory: undefined,
+      webgl: true,
+      reducedMotion: false,
+    });
+    assert.equal(iphoneSafari.tier, 'low');
+    assert.equal(iphoneSafari.allow3d, false);
+    assert.equal(iphoneSafari.allowHeavy3d, false);
+    assert.deepEqual(iphoneSafari.dpr, [1, 1]);
+
+    const ipadSafari = computeDeviceCapabilities({
+      coarsePointer: true,
+      mobile: false,
+      tablet: true,
+      saveData: false,
+      cores: 8,
+      deviceMemory: undefined,
+      webgl: true,
+      reducedMotion: false,
+    });
+    assert.equal(ipadSafari.tier, 'low');
+    assert.equal(ipadSafari.allow3d, false);
+  });
+
+  it('computeDeviceCapabilities preserves high-tier WebGL experience on Desktop', () => {
+    const desktop = computeDeviceCapabilities({
+      coarsePointer: false,
+      mobile: false,
+      tablet: false,
+      saveData: false,
+      cores: 8,
+      deviceMemory: 8,
+      webgl: true,
+      reducedMotion: false,
+    });
+    assert.equal(desktop.tier, 'high');
+    assert.equal(desktop.allow3d, true);
+    assert.equal(desktop.allowHeavy3d, true);
+    assert.deepEqual(desktop.dpr, [1, 1.75]);
+
+    const desktopReduced = computeDeviceCapabilities({
+      coarsePointer: false,
+      mobile: false,
+      tablet: false,
+      saveData: false,
+      cores: 8,
+      deviceMemory: 8,
+      webgl: true,
+      reducedMotion: true,
+    });
+    assert.equal(desktopReduced.tier, 'low');
+    assert.equal(desktopReduced.allow3d, false);
   });
 });
