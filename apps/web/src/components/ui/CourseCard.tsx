@@ -61,7 +61,6 @@ export function CourseCard({ course, compact = false }: CourseCardProps) {
   const minPrice = plans.length
     ? Math.min(...plans.map((plan) => Number(plan.price)))
     : 0;
-  const students = course._count?.enrollments ?? 0;
   const hasCertificate = plans.some((plan) => plan.certAvailable);
   const destination = isEnrolled
     ? `/portal/my-courses/${activeEnrollment!.id}`
@@ -160,18 +159,14 @@ export function CourseCard({ course, compact = false }: CourseCardProps) {
             </p>
           )}
 
-          <div className="mt-4 flex flex-wrap items-center gap-x-4 gap-y-1.5 text-xs text-slate-500">
-            <span className="inline-flex items-center gap-1.5">
-              <Icon name="users" size={14} className="text-slate-400" />
-              {students} {students === 1 ? 'student' : 'students'}
-            </span>
-            {course.duration && (
+          {course.duration && (
+            <div className="mt-4 flex flex-wrap items-center gap-x-4 gap-y-1.5 text-xs text-slate-500">
               <span className="inline-flex items-center gap-1.5">
                 <Icon name="calendar" size={14} className="text-slate-400" />
                 {course.duration}
               </span>
-            )}
-          </div>
+            </div>
+          )}
 
           <div className="mt-auto flex items-end justify-between gap-3 border-t border-slate-100 pt-4">
             <div className="min-w-0">

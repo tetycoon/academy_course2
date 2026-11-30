@@ -59,6 +59,7 @@ export default function Home() {
         isError={featured.isError}
         viewAllTo="/courses"
         tone="tinted"
+        maxItems={1}
       />
 
       <CategoriesSection />

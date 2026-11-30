@@ -19,6 +19,8 @@ interface CourseGridSectionProps {
   viewAllTo?: string;
   /** Alternates the section background so consecutive grids stay distinct. */
   tone?: 'plain' | 'tinted';
+  /** Optional cap on rendered courses (e.g. 1 for Featured Courses). */
+  maxItems?: number;
 }
 
 export function CourseGridSection({
@@ -30,13 +32,24 @@ export function CourseGridSection({
   isError = false,
   viewAllTo,
   tone = 'plain',
+  maxItems,
 }: CourseGridSectionProps) {
-  const safeCourses = Array.isArray(courses) ? courses : [];
+  const rawCourses = Array.isArray(courses) ? courses : [];
+  const safeCourses =
+    typeof maxItems === 'number' && maxItems >= 0
+      ? rawCourses.slice(0, maxItems)
+      : rawCourses;
+  const isSingleCard = maxItems === 1 || (!isLoading && safeCourses.length === 1);
+  const gridClass = isSingleCard
+    ? 'mx-auto grid max-w-md grid-cols-1 gap-6 [perspective:1200px]'
+    : 'grid gap-6 [perspective:1200px] sm:grid-cols-2 lg:grid-cols-3';
+  const skeletonCount = maxItems === 1 ? 1 : SKELETON_COUNT;
+
   return (
     <section className={`section-pad ${tone === 'tinted' ? 'bg-aurora' : ''}`}>
       <div className="container-page">
         <SectionHeading
-          align="left"
+          align={isSingleCard ? 'center' : 'left'}
           eyebrow={eyebrow}
           title={title}
           subtitle={subtitle}
@@ -51,8 +64,8 @@ export function CourseGridSection({
         />
 
         {isLoading && (
-          <div className="mt-10 grid gap-6 sm:grid-cols-2 lg:grid-cols-3">
-            {Array.from({ length: SKELETON_COUNT }).map((_, index) => (
+          <div className={`mt-10 ${gridClass}`}>
+            {Array.from({ length: skeletonCount }).map((_, index) => (
               <CourseCardSkeleton key={index} />
             ))}
           </div>
@@ -70,10 +83,7 @@ export function CourseGridSection({
 
         {!isLoading && safeCourses.length > 0 && (
           <Scroll3D preset="rise" className="mt-10">
-            <StaggerGroup
-              className="grid gap-6 [perspective:1200px] sm:grid-cols-2 lg:grid-cols-3"
-              step={0.065}
-            >
+            <StaggerGroup className={gridClass} step={0.065}>
               {safeCourses.map((course) => (
                 <StaggerItem key={course.id} rotate={8} scaleFrom={0.92} className="h-full">
                   <CourseCard course={course} />
