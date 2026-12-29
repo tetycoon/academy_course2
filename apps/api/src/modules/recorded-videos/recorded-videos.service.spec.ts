@@ -1,12 +1,19 @@
 import { Test, TestingModule } from '@nestjs/testing';
-import { NotFoundException } from '@nestjs/common';
+import {
+  BadRequestException,
+  ForbiddenException,
+  NotFoundException,
+  UnauthorizedException,
+} from '@nestjs/common';
 import { RecordedVideosService } from './recorded-videos.service';
 import { PrismaService } from '../../prisma/prisma.service';
 import { EnrollmentAccessService } from '../../common/services/enrollment-access.service';
 import { EnrollmentsService } from '../enrollments/enrollments.service';
 import { ConfigService } from '@nestjs/config';
 import { R2StorageService } from '../storage/r2-storage.service';
+import { CloudflareStreamService } from '../storage/cloudflare-stream.service';
 import { NotificationsService } from '../notifications/notifications.service';
+import { StreamVideoStatus } from '@prisma/client';
 
 const mockPrismaService = {
   course: {
@@ -49,6 +56,16 @@ const mockR2StorageService = {
   remove: jest.fn(() => Promise.resolve()),
 };
 
+const mockCloudflareStreamService = {
+  isPlaybackEnabled: jest.fn(() => false),
+  copyFromUrl: jest.fn(),
+  getVideoStatus: jest.fn(),
+  buildHlsManifestUrl: jest.fn(
+    (uid: string) => `https://customer-test.cloudflarestream.com/${uid}-token/manifest/video.m3u8`,
+  ),
+  verifyWebhookSignature: jest.fn(() => true),
+};
+
 const mockVideo = {
   id: 'video-1',
   courseId: 'course-1',
@@ -86,6 +103,7 @@ describe('RecordedVideosService', () => {
         },
         { provide: ConfigService, useValue: { getOrThrow: jest.fn(() => 'test-secret') } },
         { provide: R2StorageService, useValue: mockR2StorageService },
+        { provide: CloudflareStreamService, useValue: mockCloudflareStreamService },
         { provide: EnrollmentsService, useValue: mockEnrollmentsService },
         {
           provide: NotificationsService,
@@ -558,8 +576,249 @@ describe('RecordedVideosService', () => {
       prisma.recordedVideo.findUnique.mockResolvedValue({ ...mockVideo, r2ObjectKey: 'courses/course-1/videos/random.mp4', uploadStatus: 'READY' });
       mockR2StorageService.signedDownload.mockResolvedValue('https://signed-download.example');
 
-      await expect(service.playback('video-1', 'customer-1')).resolves.toEqual({ url: 'https://signed-download.example', expiresIn: 3600 });
+      await expect(service.playback('video-1', 'customer-1')).resolves.toEqual({
+        type: 'mp4',
+        url: 'https://signed-download.example',
+        expiresIn: 3600,
+      });
       expect(access.assertEnrolled).toHaveBeenCalledWith('customer-1', 'course-1');
+    });
+
+    it('issues HLS Stream URL + R2 fallback only when canary flag and READY status are enabled', async () => {
+      mockCloudflareStreamService.isPlaybackEnabled.mockReturnValue(true);
+      prisma.recordedVideo.findUnique.mockResolvedValue({
+        ...mockVideo,
+        r2ObjectKey: 'courses/course-1/videos/random.mp4',
+        uploadStatus: 'READY',
+        streamUid: 'stream-uid-1',
+        streamStatus: StreamVideoStatus.READY,
+        streamPlaybackEnabled: true,
+      });
+      mockR2StorageService.signedDownload.mockResolvedValue('https://signed-download.example');
+
+      await expect(service.playback('video-1', 'customer-1')).resolves.toEqual({
+        type: 'hls',
+        url: 'https://customer-test.cloudflarestream.com/stream-uid-1-token/manifest/video.m3u8',
+        fallbackUrl: 'https://signed-download.example',
+        expiresIn: 3600,
+      });
+      expect(access.assertEnrolled).toHaveBeenCalledWith('customer-1', 'course-1');
+    });
+
+    it('falls back to R2 MP4 when Stream status is PROCESSING or canary toggle is false', async () => {
+      mockCloudflareStreamService.isPlaybackEnabled.mockReturnValue(true);
+      prisma.recordedVideo.findUnique.mockResolvedValue({
+        ...mockVideo,
+        r2ObjectKey: 'courses/course-1/videos/random.mp4',
+        uploadStatus: 'READY',
+        streamUid: 'stream-uid-1',
+        streamStatus: StreamVideoStatus.PROCESSING,
+        streamPlaybackEnabled: true,
+      });
+
+      await expect(service.playback('video-1', 'customer-1')).resolves.toEqual({
+        type: 'mp4',
+        url: 'https://signed-download.example',
+        expiresIn: 3600,
+      });
+      expect(mockCloudflareStreamService.buildHlsManifestUrl).not.toHaveBeenCalled();
+    });
+
+    it('blocks unauthenticated/unenrolled students before generating Stream playback tokens', async () => {
+      access.assertEnrolled.mockRejectedValueOnce(new ForbiddenException('You are not enrolled in this course'));
+      mockCloudflareStreamService.isPlaybackEnabled.mockReturnValue(true);
+      prisma.recordedVideo.findUnique.mockResolvedValue({
+        ...mockVideo,
+        r2ObjectKey: 'courses/course-1/videos/random.mp4',
+        uploadStatus: 'READY',
+        streamUid: 'stream-uid-1',
+        streamStatus: StreamVideoStatus.READY,
+        streamPlaybackEnabled: true,
+      });
+
+      await expect(service.playback('video-1', 'stranger-1')).rejects.toThrow(ForbiddenException);
+      expect(mockCloudflareStreamService.buildHlsManifestUrl).not.toHaveBeenCalled();
+    });
+
+    it('rejects Stream webhook with invalid signature or missing rawBody and updates status on valid signature', async () => {
+      await expect(
+        service.handleStreamWebhook('time=1700000000,sig1=abcd', undefined, { uid: 'stream-uid-1' }),
+      ).rejects.toThrow(UnauthorizedException);
+
+      mockCloudflareStreamService.verifyWebhookSignature.mockReturnValueOnce(false);
+      await expect(
+        service.handleStreamWebhook('bad', '{}', { uid: 'stream-uid-1' }),
+      ).rejects.toThrow(UnauthorizedException);
+
+      mockCloudflareStreamService.verifyWebhookSignature.mockReturnValueOnce(true);
+      prisma.recordedVideo.findUnique = jest.fn().mockResolvedValue({
+        ...mockVideo,
+        streamUid: 'stream-uid-1',
+        streamStatus: StreamVideoStatus.PROCESSING,
+        streamDurationSec: null,
+      });
+      prisma.recordedVideo.update.mockResolvedValue({ ...mockVideo, streamStatus: StreamVideoStatus.READY });
+
+      await expect(
+        service.handleStreamWebhook(
+          'time=1700000000,sig1=abcd',
+          '{"uid":"stream-uid-1","readyToStream":true}',
+          { uid: 'stream-uid-1', readyToStream: true, status: { state: 'ready' }, duration: 120 },
+        ),
+      ).resolves.toEqual({
+        received: true,
+        updated: true,
+        status: StreamVideoStatus.READY,
+      });
+
+      // Out-of-order PROCESSING webhook must not downgrade an already READY video
+      mockCloudflareStreamService.verifyWebhookSignature.mockReturnValueOnce(true);
+      prisma.recordedVideo.findUnique = jest.fn().mockResolvedValue({
+        ...mockVideo,
+        streamUid: 'stream-uid-1',
+        streamStatus: StreamVideoStatus.READY,
+      });
+      prisma.recordedVideo.update.mockClear();
+      await expect(
+        service.handleStreamWebhook(
+          'time=1700000001,sig1=abcd',
+          '{"uid":"stream-uid-1","status":{"state":"inprogress"}}',
+          { uid: 'stream-uid-1', readyToStream: false, status: { state: 'inprogress' } },
+        ),
+      ).resolves.toEqual({
+        received: true,
+        updated: false,
+        status: StreamVideoStatus.READY,
+      });
+      expect(prisma.recordedVideo.update).not.toHaveBeenCalled();
+
+      // FAILED webhook disables streamPlaybackEnabled so playback falls back to R2
+      mockCloudflareStreamService.verifyWebhookSignature.mockReturnValueOnce(true);
+      prisma.recordedVideo.findUnique = jest.fn().mockResolvedValue({
+        ...mockVideo,
+        streamUid: 'stream-uid-1',
+        streamStatus: StreamVideoStatus.PROCESSING,
+      });
+      await expect(
+        service.handleStreamWebhook(
+          'time=1700000002,sig1=abcd',
+          '{"uid":"stream-uid-1","status":{"state":"error"}}',
+          {
+            uid: 'stream-uid-1',
+            readyToStream: false,
+            status: { state: 'error', errorReasonText: 'Unsupported codec' },
+          },
+        ),
+      ).resolves.toEqual({
+        received: true,
+        updated: true,
+        status: StreamVideoStatus.FAILED,
+      });
+      expect(prisma.recordedVideo.update).toHaveBeenCalledWith(
+        expect.objectContaining({
+          data: expect.objectContaining({
+            streamStatus: StreamVideoStatus.FAILED,
+            streamError: 'Unsupported codec',
+            streamPlaybackEnabled: false,
+          }),
+        }),
+      );
+    });
+
+    it('prevents duplicate Stream copies when PENDING/PROCESSING/READY and leaves DB untouched on API failure', async () => {
+      for (const status of [
+        StreamVideoStatus.PENDING,
+        StreamVideoStatus.PROCESSING,
+        StreamVideoStatus.READY,
+      ]) {
+        prisma.recordedVideo.findUnique.mockResolvedValueOnce({
+          ...mockVideo,
+          r2ObjectKey: 'courses/course-1/videos/random.mp4',
+          uploadStatus: 'READY',
+          streamUid: 'stream-uid-existing',
+          streamStatus: status,
+          streamPlaybackEnabled: false,
+        });
+        await expect(service.copyVideoToStream('video-1')).resolves.toEqual({
+          id: 'video-1',
+          streamUid: 'stream-uid-existing',
+          streamStatus: status,
+          streamPlaybackEnabled: false,
+        });
+      }
+      expect(mockCloudflareStreamService.copyFromUrl).not.toHaveBeenCalled();
+
+      // Failed Cloudflare API call must not mutate RecordedVideo
+      prisma.recordedVideo.findUnique.mockResolvedValueOnce({
+        ...mockVideo,
+        r2ObjectKey: 'courses/course-1/videos/random.mp4',
+        uploadStatus: 'READY',
+        streamUid: null,
+        streamStatus: null,
+      });
+      mockCloudflareStreamService.copyFromUrl.mockRejectedValueOnce(new Error('Timeout'));
+      prisma.recordedVideo.update.mockClear();
+      await expect(service.copyVideoToStream('video-1')).rejects.toThrow('Timeout');
+      expect(prisma.recordedVideo.update).not.toHaveBeenCalled();
+    });
+
+    it('syncs Stream status and enforces READY check when toggling Stream playback', async () => {
+      prisma.recordedVideo.findUnique.mockResolvedValueOnce({
+        ...mockVideo,
+        streamUid: 'stream-uid-1',
+        streamStatus: StreamVideoStatus.PROCESSING,
+        streamDurationSec: null,
+      });
+      mockCloudflareStreamService.getVideoStatus.mockResolvedValueOnce({
+        uid: 'stream-uid-1',
+        status: StreamVideoStatus.READY,
+        readyToStream: true,
+        durationSec: 420,
+      });
+      prisma.recordedVideo.update.mockResolvedValueOnce({
+        id: 'video-1',
+        streamUid: 'stream-uid-1',
+        streamStatus: StreamVideoStatus.READY,
+        streamPlaybackEnabled: false,
+        streamDurationSec: 420,
+      });
+      await expect(service.syncVideoStreamStatus('video-1')).resolves.toEqual({
+        id: 'video-1',
+        streamUid: 'stream-uid-1',
+        streamStatus: StreamVideoStatus.READY,
+        streamPlaybackEnabled: false,
+        streamDurationSec: 420,
+      });
+
+      // Cannot enable playback while PROCESSING
+      prisma.recordedVideo.findUnique.mockResolvedValueOnce({
+        ...mockVideo,
+        streamUid: 'stream-uid-1',
+        streamStatus: StreamVideoStatus.PROCESSING,
+      });
+      await expect(service.setStreamPlaybackEnabled('video-1', true)).rejects.toThrow(
+        BadRequestException,
+      );
+
+      // Can disable playback immediately for rollback
+      prisma.recordedVideo.findUnique.mockResolvedValueOnce({
+        ...mockVideo,
+        streamUid: 'stream-uid-1',
+        streamStatus: StreamVideoStatus.READY,
+        streamPlaybackEnabled: true,
+      });
+      prisma.recordedVideo.update.mockResolvedValueOnce({
+        id: 'video-1',
+        streamUid: 'stream-uid-1',
+        streamStatus: StreamVideoStatus.READY,
+        streamPlaybackEnabled: false,
+      });
+      await expect(service.setStreamPlaybackEnabled('video-1', false)).resolves.toEqual({
+        id: 'video-1',
+        streamUid: 'stream-uid-1',
+        streamStatus: StreamVideoStatus.READY,
+        streamPlaybackEnabled: false,
+      });
     });
 
     it('rejects PENDING R2 videos before enrollment or URL generation', async () => {
@@ -575,9 +834,10 @@ describe('RecordedVideosService', () => {
       ]);
 
       const [result] = await service.findByCourse('course-1');
-      expect(result).toEqual(expect.objectContaining({ isR2Backed: true }));
+      expect(result).toEqual(expect.objectContaining({ isR2Backed: true, hasStreamUid: false }));
       expect(result).not.toHaveProperty('r2ObjectKey');
       expect(result).not.toHaveProperty('videoUrl');
+      expect(result).not.toHaveProperty('streamUid');
     });
   });
 });

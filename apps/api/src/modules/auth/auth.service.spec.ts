@@ -523,4 +523,78 @@ describe('AuthService', () => {
       });
     });
   });
+
+  describe('ADMIN_ALLOWLIST and separate admin OTP provisioning', () => {
+    const newAdminEmail = 'techtycoondigitalsolutions@gmail.com';
+    const newAdmin = {
+      id: 'admin-2',
+      email: newAdminEmail,
+      name: 'Tech Tycoon Admin',
+      role: Role.ADMIN,
+      lastLoginAt: null,
+    };
+
+    it('permits ADMIN_LOGIN OTP when ADMIN_ALLOWLIST is unset and Admin row exists', async () => {
+      mockConfigService.get.mockImplementation((key: string) =>
+        key === 'ADMIN_ALLOWLIST' ? undefined : 'test-secret',
+      );
+      mockPrismaService.admin.findUnique.mockResolvedValue(newAdmin);
+      mockPrismaService.oTPSession.findFirst.mockResolvedValue(null);
+      bcryptMock.hash.mockResolvedValue('hashed-otp' as never);
+
+      await expect(
+        service.sendOtp({ email: newAdminEmail, purpose: OtpPurpose.ADMIN_LOGIN }),
+      ).resolves.toEqual({ message: 'OTP sent successfully', expiresIn: 300 });
+    });
+
+    it('blocks ADMIN_LOGIN OTP request and login when ADMIN_ALLOWLIST excludes the email', async () => {
+      mockConfigService.get.mockImplementation((key: string) =>
+        key === 'ADMIN_ALLOWLIST' ? 'admin@techtycoon.in' : 'test-secret',
+      );
+      mockPrismaService.admin.findUnique.mockResolvedValue(newAdmin);
+
+      await expect(
+        service.sendOtp({ email: newAdminEmail, purpose: OtpPurpose.ADMIN_LOGIN }),
+      ).rejects.toThrow(UnauthorizedException);
+
+      mockPrismaService.oTPSession.findFirst.mockResolvedValue({
+        ...mockOtpSession,
+        email: newAdminEmail,
+        expiresAt: new Date(Date.now() + 60_000),
+      });
+      bcryptMock.compare.mockResolvedValue(true as never);
+
+      await expect(
+        service.adminLoginWithOtp({ email: newAdminEmail, otp: '123456' }),
+      ).rejects.toThrow(UnauthorizedException);
+    });
+
+    it('allows ADMIN_LOGIN OTP request and login when ADMIN_ALLOWLIST includes the email', async () => {
+      mockConfigService.get.mockImplementation((key: string) =>
+        key === 'ADMIN_ALLOWLIST'
+          ? 'admin@techtycoon.in, techtycoondigitalsolutions@gmail.com'
+          : 'test-secret',
+      );
+      mockPrismaService.admin.findUnique.mockResolvedValue(newAdmin);
+      mockPrismaService.oTPSession.findFirst.mockResolvedValue(null);
+      bcryptMock.hash.mockResolvedValue('hashed-otp' as never);
+
+      await expect(
+        service.sendOtp({ email: newAdminEmail, purpose: OtpPurpose.ADMIN_LOGIN }),
+      ).resolves.toEqual({ message: 'OTP sent successfully', expiresIn: 300 });
+
+      mockPrismaService.oTPSession.findFirst.mockResolvedValue({
+        ...mockOtpSession,
+        email: newAdminEmail,
+        expiresAt: new Date(Date.now() + 60_000),
+      });
+      bcryptMock.compare.mockResolvedValue(true as never);
+      mockJwtService.sign.mockReturnValue('admin-jwt');
+
+      const login = await service.adminLoginWithOtp({ email: newAdminEmail, otp: '123456' });
+      expect(login.admin.email).toBe(newAdminEmail);
+      expect(login.admin.role).toBe(Role.ADMIN);
+      expect(login.accessToken).toBe('admin-jwt');
+    });
+  });
 });

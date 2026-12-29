@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { Link, useParams } from 'react-router-dom';
 import { motion } from 'framer-motion';
+import Hls from 'hls.js';
 import { StatusBadge } from '@/components/admin/StatusBadge';
 import { Skeleton } from '@/components/ui/Skeleton';
 import { Icon, type IconName } from '@/components/ui/Icon';
@@ -23,6 +24,11 @@ import { usePortalCourseQuizzes } from '@/hooks/use-portal-quizzes';
 import { QuizModal } from '@/components/portal/QuizModal';
 import { formatDateTime, resolveMediaUrl } from '@/lib/format';
 import { customerHttpGet } from '@/lib/customer-axios';
+import {
+  attachVideoSource,
+  shouldRefreshExpiredPlayback,
+  type HlsLike,
+} from '@/lib/video-playback';
 import type { PortalMaterial, PortalQuizItem } from '@/types';
 
 type Tab = 'videos' | 'sessions' | 'materials' | 'quizzes';
@@ -145,6 +151,13 @@ export default function CourseContent() {
   const [currentTime, setCurrentTime] = useState(0);
   const [duration, setDuration] = useState(0);
   const [playbackUrl, setPlaybackUrl] = useState('');
+  const [playbackType, setPlaybackType] = useState<'hls' | 'mp4'>('mp4');
+  const [fallbackUrl, setFallbackUrl] = useState('');
+  const hlsRef = useRef<HlsLike<HTMLVideoElement> | null>(null);
+  const lastLoadedVideoIdRef = useRef<string | null>(null);
+  const playbackFetchedAtRef = useRef(0);
+  const playbackExpiresInRef = useRef(3600);
+  const tokenRefreshAttemptedRef = useRef(false);
   const [isLoadingUrl, setIsLoadingUrl] = useState(false);
   const [playbackError, setPlaybackError] = useState(false);
   const [playbackErrorMessage, setPlaybackErrorMessage] = useState('');
@@ -175,6 +188,8 @@ export default function CourseContent() {
     let active = true;
     if (!activeVideoId || selectedVideoUnavailable || selectedYoutubeEmbed) {
       setPlaybackUrl('');
+      setPlaybackType('mp4');
+      setFallbackUrl('');
       setIsLoadingUrl(false);
       setPlaybackError(false);
       setIsPlaying(false);
@@ -183,6 +198,8 @@ export default function CourseContent() {
     }
 
     setPlaybackUrl('');
+    setPlaybackType('mp4');
+    setFallbackUrl('');
     setIsLoadingUrl(true);
     setPlaybackError(false);
     setPlaybackErrorMessage('');
@@ -193,15 +210,33 @@ export default function CourseContent() {
     setDuration(0);
 
     const saved = selectedVideo?.watchProgress?.secondsWatched ?? 0;
-    furthestWatchedRef.current = saved;
-    lastSavedTimeRef.current = saved;
-    // A different source is loading: allow exactly one resume seek for it.
+    const isSameVideoRetry = lastLoadedVideoIdRef.current === activeVideoId;
+    lastLoadedVideoIdRef.current = activeVideoId;
+    if (isSameVideoRetry) {
+      furthestWatchedRef.current = Math.max(furthestWatchedRef.current, saved);
+    } else {
+      furthestWatchedRef.current = saved;
+      lastSavedTimeRef.current = saved;
+      tokenRefreshAttemptedRef.current = false;
+    }
+    // A new or refreshed source is loading: allow exactly one resume seek for it.
     resumeAppliedRef.current = false;
     displayedSecondRef.current = -1;
 
-    customerHttpGet<{ url: string; expiresIn?: number }>(`/recorded-videos/${activeVideoId}/playback`)
+    customerHttpGet<{
+      type?: 'hls' | 'mp4';
+      url: string;
+      fallbackUrl?: string;
+      expiresIn?: number;
+    }>(`/recorded-videos/${activeVideoId}/playback`)
       .then((result) => {
         if (!active) return;
+        playbackFetchedAtRef.current = Date.now();
+        playbackExpiresInRef.current = result.expiresIn ?? 3600;
+        setPlaybackError(false);
+        setPlaybackErrorMessage('');
+        setPlaybackType(result.type === 'hls' ? 'hls' : 'mp4');
+        setFallbackUrl(result.fallbackUrl ?? '');
         setPlaybackUrl(result.url);
         setIsLoadingUrl(false);
       })
@@ -219,32 +254,78 @@ export default function CourseContent() {
     };
   }, [activeVideoId, selectedVideoUnavailable, selectedYoutubeEmbed, retryNonce]);
 
-  // Explicitly call video.load() whenever the resolved video source changes
-  useEffect(() => {
-    const video = videoRef.current;
-    if (!video) return;
+  const triggerFallbackOrRefresh = useCallback(
+    (mp4Url?: string) => {
+      const video = videoRef.current;
+      if (video && Number.isFinite(video.currentTime) && video.currentTime > furthestWatchedRef.current) {
+        furthestWatchedRef.current = video.currentTime;
+      }
 
-    if (playbackUrl) {
-      const resolved = resolveMediaUrl(playbackUrl);
-      if (video.src !== resolved) {
-        video.src = resolved;
+      if (
+        shouldRefreshExpiredPlayback(
+          playbackFetchedAtRef.current,
+          playbackExpiresInRef.current,
+          tokenRefreshAttemptedRef.current,
+        )
+      ) {
+        tokenRefreshAttemptedRef.current = true;
+        resumeAppliedRef.current = false;
+        setRetryNonce((n) => n + 1);
+        return true;
       }
-      try {
-        video.pause();
-        video.load();
-      } catch (err) {
-        console.warn('video.load() warning:', err);
+
+      if (mp4Url) {
+        resumeAppliedRef.current = false;
+        setPlaybackType('mp4');
+        setPlaybackUrl(mp4Url);
+        setFallbackUrl('');
+        return true;
       }
-    } else {
-      video.pause();
-      video.removeAttribute('src');
-      try {
-        video.load();
-      } catch {
-        // ignore
+
+      return false;
+    },
+    [],
+  );
+
+  // Attach HLS (via hls.js or native Safari) or MP4 source cleanly without calling load() on empty src
+  useEffect(() => {
+    hlsRef.current = attachVideoSource<HTMLVideoElement>({
+      video: videoRef.current,
+      currentHls: hlsRef.current,
+      playbackUrl,
+      playbackType,
+      fallbackUrl,
+      isHlsSupported: Hls.isSupported(),
+      hlsFatalEvent: Hls.Events.ERROR,
+      createHls: () => new Hls({ enableWorker: true }),
+      resolveUrl: resolveMediaUrl,
+      onFallbackToMp4: (mp4Url) => {
+        hlsRef.current = null;
+        if (!triggerFallbackOrRefresh(mp4Url)) {
+          setIsBuffering(false);
+          setIsPlaying(false);
+          setPlaybackError(true);
+          setPlaybackErrorMessage('Video stream error. Click Retry to reload.');
+        }
+      },
+      onFatalError: () => {
+        hlsRef.current = null;
+        if (!triggerFallbackOrRefresh()) {
+          setIsBuffering(false);
+          setIsPlaying(false);
+          setPlaybackError(true);
+          setPlaybackErrorMessage('Video stream error. Click Retry to reload.');
+        }
+      },
+    });
+
+    return () => {
+      if (hlsRef.current) {
+        hlsRef.current.destroy();
+        hlsRef.current = null;
       }
-    }
-  }, [playbackUrl]);
+    };
+  }, [playbackUrl, playbackType, fallbackUrl, triggerFallbackOrRefresh]);
 
   // A single drag or a held arrow key re-triggers the forward-seek block many
   // times a second — cool down so the user sees one toast, not a stack of them.
@@ -793,7 +874,7 @@ export default function CourseContent() {
                     <>
                       <video
                         ref={videoRef}
-                        src={resolveMediaUrl(playbackUrl)}
+                        src={playbackType === 'mp4' && playbackUrl ? resolveMediaUrl(playbackUrl) : undefined}
                         playsInline
                         preload="metadata"
                         className="aspect-video w-full rounded-panel bg-black [&:fullscreen]:h-full [&:fullscreen]:w-auto"
@@ -865,11 +946,24 @@ export default function CourseContent() {
                           }
                         }}
                         onError={(event) => {
-                          const err = event.currentTarget.error;
-                          if (err && err.code === 1) {
-                            // MEDIA_ERR_ABORTED: happens during video switching or .load()
+                          const el = event.currentTarget;
+                          const err = el.error;
+                          if (!playbackUrl || isLoadingUrl || (err && err.code === 1)) {
+                            // Ignore empty-source resets and MEDIA_ERR_ABORTED during lesson switch / load()
                             return;
                           }
+                          if (
+                            triggerFallbackOrRefresh(
+                              playbackType === 'hls' && fallbackUrl ? fallbackUrl : undefined,
+                            )
+                          ) {
+                            return;
+                          }
+                          console.warn('Video element error', {
+                            code: err?.code ?? null,
+                            networkState: el.networkState,
+                            readyState: el.readyState,
+                          });
                           setIsBuffering(false);
                           setIsPlaying(false);
                           setPlaybackError(true);

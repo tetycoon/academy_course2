@@ -10,8 +10,12 @@ import {
   HttpStatus,
   Query,
   Res,
+  Req,
+  Headers,
+  RawBodyRequest,
 } from '@nestjs/common';
-import { Response } from 'express';
+import { Request, Response } from 'express';
+import { StreamWebhookPayload } from '../storage/cloudflare-stream.service';
 import { ApiTags, ApiOperation, ApiResponse, ApiBearerAuth } from '@nestjs/swagger';
 import { RecordedVideosService } from './recorded-videos.service';
 import { CreateRecordedVideoDto } from './dto/create-recorded-video.dto';
@@ -23,6 +27,7 @@ import { CurrentUser } from '../../common/decorators/current-user.decorator';
 import { SkipAudit } from '../../common/decorators/skip-audit.decorator';
 import { Role } from '@prisma/client';
 import { InitiateR2UploadDto } from './dto/initiate-r2-upload.dto';
+import { SetStreamPlaybackDto } from './dto/set-stream-playback.dto';
 
 @ApiTags('Recorded Videos')
 @Controller()
@@ -138,6 +143,46 @@ export class RecordedVideosController {
   @Post('recorded-videos/:id/upload/retry')
   retryR2Upload(@Param('id') id: string) {
     return this.recordedVideosService.retryR2Upload(id);
+  }
+
+  @Roles(Role.ADMIN)
+  @Post('recorded-videos/:id/stream/copy')
+  @HttpCode(HttpStatus.OK)
+  @ApiOperation({ summary: '[Admin] Copy an existing R2 video to Cloudflare Stream' })
+  copyToStream(@Param('id') id: string) {
+    return this.recordedVideosService.copyVideoToStream(id);
+  }
+
+  @Roles(Role.ADMIN)
+  @Post('recorded-videos/:id/stream/sync')
+  @HttpCode(HttpStatus.OK)
+  @ApiOperation({ summary: '[Admin] Sync Cloudflare Stream processing status' })
+  syncStreamStatus(@Param('id') id: string) {
+    return this.recordedVideosService.syncVideoStreamStatus(id);
+  }
+
+  @Roles(Role.ADMIN)
+  @Patch('recorded-videos/:id/stream/playback')
+  @HttpCode(HttpStatus.OK)
+  @ApiOperation({ summary: '[Admin] Enable or disable Cloudflare Stream HLS playback for a video' })
+  setStreamPlayback(
+    @Param('id') id: string,
+    @Body() body: SetStreamPlaybackDto,
+  ) {
+    return this.recordedVideosService.setStreamPlaybackEnabled(id, body.enabled);
+  }
+
+  @Public()
+  @SkipAudit()
+  @Post('webhooks/cloudflare-stream')
+  @HttpCode(HttpStatus.OK)
+  @ApiOperation({ summary: 'Cloudflare Stream processing webhook' })
+  handleStreamWebhook(
+    @Headers('webhook-signature') signature: string | undefined,
+    @Req() req: RawBodyRequest<Request>,
+    @Body() payload: StreamWebhookPayload,
+  ) {
+    return this.recordedVideosService.handleStreamWebhook(signature, req.rawBody, payload);
   }
 
   @Roles(Role.ADMIN)
