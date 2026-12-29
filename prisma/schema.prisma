@@ -114,6 +114,13 @@ enum QuestionStatus {
   CLOSED
 }
 
+enum StreamVideoStatus {
+  PENDING
+  PROCESSING
+  READY
+  FAILED
+}
+
 // =============================================================================
 // AUTH & IDENTITY
 // =============================================================================
@@ -527,20 +534,26 @@ model Trainer {
 }
 
 model RecordedVideo {
-  id             String   @id @default(uuid())
-  courseId       String
-  moduleName     String?
-  title          String
-  videoUrl       String
-  r2ObjectKey    String?  @unique
-  uploadStatus   String   @default("READY")
-  uploadMimeType String?
-  fileSize       Int?
-  duration       String?
-  order          Int      @default(0)
-  isFree         Boolean  @default(false)
-  createdAt      DateTime @default(now())
-  updatedAt      DateTime @updatedAt
+  id                    String             @id @default(uuid())
+  courseId              String
+  moduleName            String?
+  title                 String
+  videoUrl              String
+  r2ObjectKey           String?            @unique
+  uploadStatus          String             @default("READY")
+  uploadMimeType        String?
+  fileSize              Int?
+  duration              String?
+  order                 Int                @default(0)
+  isFree                Boolean            @default(false)
+  streamUid             String?            @unique
+  streamStatus          StreamVideoStatus?
+  streamPlaybackEnabled Boolean            @default(false)
+  streamDurationSec     Float?
+  streamError           String?
+  streamMigratedAt      DateTime?
+  createdAt             DateTime           @default(now())
+  updatedAt             DateTime           @updatedAt
 
   course        Course           @relation(fields: [courseId], references: [id], onDelete: Cascade)
   watchProgress WatchProgress[]

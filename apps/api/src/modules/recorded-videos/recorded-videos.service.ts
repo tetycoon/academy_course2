@@ -3,6 +3,7 @@ import {
   NotFoundException,
   Logger,
   BadRequestException,
+  UnauthorizedException,
 } from '@nestjs/common';
 import { PrismaService } from '../../prisma/prisma.service';
 import { EnrollmentAccessService } from '../../common/services/enrollment-access.service';
@@ -14,9 +15,14 @@ import { createHmac, timingSafeEqual } from 'crypto';
 import { resolveMediaTokenSecret } from '../../common/services/media-token-secret';
 import { basename, join } from 'path';
 import { R2StorageService } from '../storage/r2-storage.service';
+import {
+  CloudflareStreamService,
+  mapCloudflareStreamState,
+  StreamWebhookPayload,
+} from '../storage/cloudflare-stream.service';
 import { InitiateR2UploadDto } from './dto/initiate-r2-upload.dto';
 import { EnrollmentsService } from '../enrollments/enrollments.service';
-import { EnrollmentStatus } from '@prisma/client';
+import { EnrollmentStatus, StreamVideoStatus } from '@prisma/client';
 
 import { NotificationsService } from '../notifications/notifications.service';
 
@@ -29,6 +35,7 @@ export class RecordedVideosService {
     private enrollmentAccessService: EnrollmentAccessService,
     private configService: ConfigService,
     private r2StorageService: R2StorageService,
+    private cloudflareStreamService: CloudflareStreamService,
     private enrollmentsService: EnrollmentsService,
     private notificationsService: NotificationsService,
   ) {}
@@ -479,8 +486,188 @@ export class RecordedVideosService {
     const video = await this.prismaService.recordedVideo.findUnique({ where: { id } });
     if (!video || video.uploadStatus !== 'READY') throw new NotFoundException('Recorded video not found');
     await this.enrollmentAccessService.assertEnrolled(customerId, video.courseId);
-    if (video.r2ObjectKey) return { url: await this.r2StorageService.signedDownload(video.r2ObjectKey, 3600), expiresIn: 3600 };
-    return { url: this.mediaUrl(video, customerId), expiresIn: 3600 };
+
+    const fallbackUrl = video.r2ObjectKey
+      ? await this.r2StorageService.signedDownload(video.r2ObjectKey, 3600)
+      : this.mediaUrl(video, customerId);
+
+    if (
+      this.cloudflareStreamService.isPlaybackEnabled() &&
+      video.streamPlaybackEnabled &&
+      video.streamUid &&
+      video.streamStatus === StreamVideoStatus.READY
+    ) {
+      try {
+        const hlsUrl = this.cloudflareStreamService.buildHlsManifestUrl(video.streamUid, 3600);
+        return {
+          type: 'hls' as const,
+          url: hlsUrl,
+          fallbackUrl,
+          expiresIn: 3600,
+        };
+      } catch (error) {
+        this.logger.warn(
+          `Cloudflare Stream token generation failed for video=${video.id}; falling back to R2: ${(error as Error).message}`,
+        );
+      }
+    }
+
+    return {
+      type: 'mp4' as const,
+      url: fallbackUrl,
+      expiresIn: 3600,
+    };
+  }
+
+  /**
+   * Copies an existing R2-archived video into Cloudflare Stream using a short-lived
+   * signed R2 GET URL. Leaves R2 object and `streamPlaybackEnabled=false` intact.
+   */
+  async copyVideoToStream(id: string) {
+    const video = await this.ensureExists(id);
+    if (video.uploadStatus !== 'READY' || !video.r2ObjectKey) {
+      throw new BadRequestException('Only READY R2-backed videos can be copied to Cloudflare Stream');
+    }
+    if (
+      video.streamUid &&
+      (video.streamStatus === StreamVideoStatus.READY ||
+        video.streamStatus === StreamVideoStatus.PROCESSING ||
+        video.streamStatus === StreamVideoStatus.PENDING)
+    ) {
+      return {
+        id: video.id,
+        streamUid: video.streamUid,
+        streamStatus: video.streamStatus,
+        streamPlaybackEnabled: video.streamPlaybackEnabled,
+      };
+    }
+
+    const signedSourceUrl = await this.r2StorageService.signedDownload(video.r2ObjectKey, 900);
+    const copied = await this.cloudflareStreamService.copyFromUrl({
+      sourceUrl: signedSourceUrl,
+      name: video.title,
+      meta: {
+        recordedVideoId: video.id,
+        courseId: video.courseId,
+      },
+    });
+
+    const updated = await this.prismaService.recordedVideo.update({
+      where: { id: video.id },
+      data: {
+        streamUid: copied.uid,
+        streamStatus: copied.status,
+        streamDurationSec: copied.durationSec,
+        streamError: null,
+        streamMigratedAt: new Date(),
+      },
+    });
+
+    this.logger.log(`Copied video=${updated.id} to Cloudflare Stream uid=${updated.streamUid} status=${updated.streamStatus}`);
+    return {
+      id: updated.id,
+      streamUid: updated.streamUid,
+      streamStatus: updated.streamStatus,
+      streamPlaybackEnabled: updated.streamPlaybackEnabled,
+    };
+  }
+
+  /** Polls Cloudflare Stream for the latest processing state of a copied video. */
+  async syncVideoStreamStatus(id: string) {
+    const video = await this.ensureExists(id);
+    if (!video.streamUid) {
+      throw new BadRequestException('Video has not been copied to Cloudflare Stream');
+    }
+    const statusResult = await this.cloudflareStreamService.getVideoStatus(video.streamUid);
+    const updated = await this.prismaService.recordedVideo.update({
+      where: { id: video.id },
+      data: {
+        streamStatus: statusResult.status,
+        streamDurationSec: statusResult.durationSec ?? video.streamDurationSec,
+        streamError: statusResult.status === StreamVideoStatus.FAILED ? 'Cloudflare Stream processing failed' : null,
+      },
+    });
+    return {
+      id: updated.id,
+      streamUid: updated.streamUid,
+      streamStatus: updated.streamStatus,
+      streamPlaybackEnabled: updated.streamPlaybackEnabled,
+      streamDurationSec: updated.streamDurationSec,
+    };
+  }
+
+  /** Enables or disables Stream HLS playback for a single video (canary toggle / rollback). */
+  async setStreamPlaybackEnabled(id: string, enabled: boolean) {
+    const video = await this.ensureExists(id);
+    if (enabled && (!video.streamUid || video.streamStatus !== StreamVideoStatus.READY)) {
+      throw new BadRequestException('Stream playback can only be enabled once Stream status is READY');
+    }
+    const updated = await this.prismaService.recordedVideo.update({
+      where: { id: video.id },
+      data: { streamPlaybackEnabled: enabled },
+    });
+    this.logger.log(`Stream playback for video=${updated.id} set to ${updated.streamPlaybackEnabled}`);
+    return {
+      id: updated.id,
+      streamUid: updated.streamUid,
+      streamStatus: updated.streamStatus,
+      streamPlaybackEnabled: updated.streamPlaybackEnabled,
+    };
+  }
+
+  /** Processes verified Cloudflare Stream status webhooks. */
+  async handleStreamWebhook(
+    signatureHeader: string | undefined,
+    rawBody: Buffer | string | undefined,
+    payload: StreamWebhookPayload,
+  ) {
+    if (!rawBody || !this.cloudflareStreamService.verifyWebhookSignature(signatureHeader, rawBody)) {
+      throw new UnauthorizedException('Invalid Cloudflare Stream webhook signature');
+    }
+
+    const uid = payload?.uid?.trim();
+    if (!uid) {
+      return { received: true, updated: false };
+    }
+
+    const video = await this.prismaService.recordedVideo.findUnique({
+      where: { streamUid: uid },
+    });
+    if (!video) {
+      return { received: true, updated: false };
+    }
+
+    const nextStatus = mapCloudflareStreamState(payload.status?.state, payload.readyToStream);
+    if (
+      video.streamStatus === StreamVideoStatus.READY &&
+      (nextStatus === StreamVideoStatus.PENDING || nextStatus === StreamVideoStatus.PROCESSING)
+    ) {
+      this.logger.warn(
+        `Ignoring out-of-order Stream webhook status=${nextStatus} for already READY video=${video.id}`,
+      );
+      return { received: true, updated: false, status: video.streamStatus };
+    }
+
+    const errorMessage =
+      nextStatus === StreamVideoStatus.FAILED
+        ? payload.status?.errorReasonText || payload.status?.errorReasonCode || 'Stream processing failed'
+        : null;
+
+    await this.prismaService.recordedVideo.update({
+      where: { id: video.id },
+      data: {
+        streamStatus: nextStatus,
+        streamDurationSec:
+          typeof payload.duration === 'number' && payload.duration > 0
+            ? payload.duration
+            : video.streamDurationSec,
+        streamError: errorMessage,
+        ...(nextStatus === StreamVideoStatus.FAILED ? { streamPlaybackEnabled: false } : {}),
+      },
+    });
+
+    this.logger.log(`Stream webhook updated video=${video.id} uid=${uid} status=${nextStatus}`);
+    return { received: true, updated: true, status: nextStatus };
   }
 
   async initiateR2Upload(dto: InitiateR2UploadDto) {
@@ -608,16 +795,25 @@ export class RecordedVideosService {
   }
 
   private toSafeVideo<
-    T extends { r2ObjectKey: string | null; videoUrl: string },
+    T extends { r2ObjectKey: string | null; videoUrl: string; streamUid?: string | null },
   >(
     video: T,
     includeLegacyUrl = false,
-  ): Omit<T, 'r2ObjectKey' | 'videoUrl'> & { videoUrl?: string; isR2Backed: boolean } {
-    const { r2ObjectKey, videoUrl, ...safeVideo } = video;
+  ): Omit<T, 'r2ObjectKey' | 'videoUrl' | 'streamUid'> & {
+    videoUrl?: string;
+    isR2Backed: boolean;
+    hasStreamUid: boolean;
+  } {
+    const { r2ObjectKey, videoUrl, streamUid, ...safeVideo } = video;
     return {
       ...safeVideo,
       ...(includeLegacyUrl && !r2ObjectKey ? { videoUrl } : {}),
       isR2Backed: Boolean(r2ObjectKey),
-    } as Omit<T, 'r2ObjectKey' | 'videoUrl'> & { videoUrl?: string; isR2Backed: boolean };
+      hasStreamUid: Boolean(streamUid),
+    } as Omit<T, 'r2ObjectKey' | 'videoUrl' | 'streamUid'> & {
+      videoUrl?: string;
+      isR2Backed: boolean;
+      hasStreamUid: boolean;
+    };
   }
 }
