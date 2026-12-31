@@ -1,5 +1,6 @@
 import { useState } from 'react';
 import { Link } from 'react-router-dom';
+import { isAxiosError } from 'axios';
 import { api } from '@/lib/axios';
 import { useAuthStore } from '@/store/auth-store';
 import { Button } from '@/components/ui/Button';
@@ -38,9 +39,9 @@ export default function Register() {
       });
       localStorage.setItem('accessToken', data.accessToken);
       setUser(data.user);
-      window.location.href = '/dashboard';
-    } catch (err: any) {
-      setError(err.response?.data?.message || 'Registration failed');
+      window.location.href = `${import.meta.env.BASE_URL}dashboard`;
+    } catch (err) {
+      setError((isAxiosError(err) && err.response?.data?.message) || 'Registration failed');
     } finally {
       setIsLoading(false);
     }
