@@ -11,7 +11,7 @@ services:
     container_name: antony-postgres
     restart: unless-stopped
     ports:
-      - "5432:5432"
+      - "5436:5432"
     environment:
       POSTGRES_USER: antony
       POSTGRES_PASSWORD: antony123
@@ -32,7 +32,7 @@ services:
     container_name: antony-redis
     restart: unless-stopped
     ports:
-      - "6379:6379"
+      - "6381:6379"
     healthcheck:
       test: ["CMD", "redis-cli", "ping"]
       interval: 10s
@@ -47,7 +47,7 @@ services:
     container_name: antony-mailhog
     restart: unless-stopped
     ports:
-      - "1025:1025"
-      - "8025:8025"
+      - "1027:1025"
+      - "8027:8025"
     networks:
       - app-network

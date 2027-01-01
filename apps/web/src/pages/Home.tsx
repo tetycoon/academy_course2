@@ -1,63 +1,115 @@
-import { Link } from 'react-router-dom';
-import { Button } from '@/components/ui/Button';
+import { Seo } from '@/components/ui/Seo';
+import { Hero } from '@/components/home/Hero';
+import { TrustStats } from '@/components/home/TrustStats';
+import { CourseGridSection } from '@/components/home/CourseGridSection';
+import { BundleGridSection } from '@/components/home/BundleGridSection';
+import { CategoriesSection } from '@/components/home/CategoriesSection';
+import { LearningJourney } from '@/components/home/LearningJourney';
+import { WhyUs } from '@/components/home/WhyUs';
+import { TrainersSection } from '@/components/home/TrainersSection';
+import { AchievementSection } from '@/components/home/AchievementSection';
+import { CertificateSection } from '@/components/home/CertificateSection';
+import { Testimonials } from '@/components/home/Testimonials';
+import { VideoTestimonials } from '@/components/home/VideoTestimonials';
+import { FaqSection } from '@/components/home/FaqSection';
+import { CtaBanner } from '@/components/home/CtaBanner';
+import { useFeaturedCourses, useNewCourses, usePopularCourses } from '@/hooks/use-courses';
+import { useBundles } from '@/hooks/use-bundles';
+import { useEffect, useState } from 'react';
+import { HomeRegistrationModal, SEEN_KEY } from '@/components/home/HomeRegistrationModal';
+import { useCustomerStore } from '@/store/customer-store';
+import { safeGetStorageItem } from '@/lib/safe-storage';
 
 export default function Home() {
-  return (
-    <div className="min-h-[calc(100vh-4rem)]">
-      <section className="bg-gradient-to-br from-blue-600 to-indigo-700 text-white py-24">
-        <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 text-center">
-          <h1 className="text-4xl sm:text-5xl lg:text-6xl font-bold mb-6">
-            Learn Without Limits
-          </h1>
-          <p className="text-xl text-blue-100 mb-8 max-w-2xl mx-auto">
-            Access expert-led courses in programming, design, business, and more.
-            Start learning today and take your career to the next level.
-          </p>
-          <div className="flex justify-center gap-4">
-            <Link to="/courses">
-              <Button size="lg" variant="secondary">Browse Courses</Button>
-            </Link>
-            <Link to="/register">
-              <Button size="lg" variant="primary">Get Started</Button>
-            </Link>
-          </div>
-        </div>
-      </section>
+  const featured = useFeaturedCourses();
+  const newCourses = useNewCourses();
+  const popular = usePopularCourses();
+  const bundles = useBundles();
+  const customer = useCustomerStore((state) => state.customer);
+  const [registrationOpen, setRegistrationOpen] = useState(false);
 
-      <section className="py-16 bg-gray-50">
-        <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8">
-          <h2 className="text-3xl font-bold text-center mb-12">Why Choose Antony Courses?</h2>
-          <div className="grid md:grid-cols-3 gap-8">
-            <div className="text-center p-6">
-              <div className="w-12 h-12 bg-blue-100 rounded-full flex items-center justify-center mx-auto mb-4">
-                <svg className="w-6 h-6 text-blue-600" fill="none" viewBox="0 0 24 24" stroke="currentColor">
-                  <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M13 10V3L4 14h7v7l9-11h-7z" />
-                </svg>
-              </div>
-              <h3 className="text-xl font-semibold mb-2">Expert Instructors</h3>
-              <p className="text-gray-600">Learn from industry professionals with years of real-world experience.</p>
-            </div>
-            <div className="text-center p-6">
-              <div className="w-12 h-12 bg-blue-100 rounded-full flex items-center justify-center mx-auto mb-4">
-                <svg className="w-6 h-6 text-blue-600" fill="none" viewBox="0 0 24 24" stroke="currentColor">
-                  <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M12 6v6m0 0v6m0-6h6m-6 0H6" />
-                </svg>
-              </div>
-              <h3 className="text-xl font-semibold mb-2">Structured Learning</h3>
-              <p className="text-gray-600">Well-organized courses with clear learning paths and milestones.</p>
-            </div>
-            <div className="text-center p-6">
-              <div className="w-12 h-12 bg-blue-100 rounded-full flex items-center justify-center mx-auto mb-4">
-                <svg className="w-6 h-6 text-blue-600" fill="none" viewBox="0 0 24 24" stroke="currentColor">
-                  <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M9 12l2 2 4-4m6 2a9 9 0 11-18 0 9 9 0 0118 0z" />
-                </svg>
-              </div>
-              <h3 className="text-xl font-semibold mb-2">Certificates</h3>
-              <p className="text-gray-600">Earn certificates upon completion to showcase your skills.</p>
-            </div>
-          </div>
-        </div>
-      </section>
-    </div>
+  // Temporarily disabled: do not automatically open registration popup for visitors.
+  // The component and its logic remain intact for future manual or event-driven triggers.
+  useEffect(() => {
+    const autoOpen = false as boolean;
+    if (autoOpen && !customer && !safeGetStorageItem(SEEN_KEY, 'session')) {
+      setRegistrationOpen(true);
+    }
+  }, [customer]);
+
+  return (
+    <>
+      <Seo
+        title="Tech Tycoon Academy — Learn Without Limits"
+        description="Expert-led online courses, live batches and verified certificates. Build in-demand skills at your own pace."
+      />
+
+      <Hero />
+      <TrustStats />
+      <WhyUs />
+
+      {/* Course Universe — the featured grid, entrance-tuned to feel like the
+          catalogue arriving out of depth rather than a plain list appearing. */}
+      <CourseGridSection
+        eyebrow="Handpicked"
+        title="Featured courses"
+        subtitle="Chosen by our trainers to kick-start your learning."
+        courses={featured.data}
+        isLoading={featured.isLoading}
+        isError={featured.isError}
+        viewAllTo="/courses"
+        tone="tinted"
+        maxItems={1}
+      />
+
+      <CategoriesSection />
+      <LearningJourney />
+
+      <BundleGridSection
+        eyebrow="Save more"
+        title="Bundle deals"
+        subtitle="Related skills, one offer price. Unlock a set of courses in a single purchase."
+        bundles={bundles.data}
+        isLoading={bundles.isLoading}
+        isError={bundles.isError}
+        viewAllTo="/bundles"
+        tone="plain"
+      />
+
+      <CourseGridSection
+        eyebrow="Fresh"
+        title="Newly added"
+        subtitle="The latest courses, straight out of the studio."
+        courses={newCourses.data}
+        isLoading={newCourses.isLoading}
+        isError={newCourses.isError}
+        viewAllTo="/courses"
+      />
+
+      <TrainersSection />
+
+      <CourseGridSection
+        eyebrow="Trending"
+        title="Popular right now"
+        subtitle="The courses our students love the most."
+        courses={popular.data}
+        isLoading={popular.isLoading}
+        isError={popular.isError}
+        viewAllTo="/courses"
+        tone="tinted"
+      />
+
+      {/* Student Achievement — real platform outcomes, not fabricated per-user stats. */}
+      <AchievementSection />
+
+      {/* Certificate reveal — the emotional climax before the closing CTA. */}
+      <CertificateSection />
+
+      <Testimonials />
+      <VideoTestimonials />
+      <FaqSection />
+      <CtaBanner />
+      <HomeRegistrationModal open={registrationOpen} onClose={() => setRegistrationOpen(false)} />
+    </>
   );
 }

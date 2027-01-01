@@ -1,0 +1,2 @@
+import { IsInt, IsOptional, IsString, IsUUID, Max, MaxLength, Min, MinLength } from 'class-validator';
+export class InitiateMaterialR2UploadDto { @IsUUID() courseId: string; @IsString() @MinLength(2) @MaxLength(200) title: string; @IsString() @MaxLength(200) filename: string; @IsString() mimeType: string; @IsInt() @Min(1) @Max(20 * 1024 * 1024) fileSize: number; @IsOptional() @IsInt() @Min(0) order?: number; @IsOptional() @IsString() @MaxLength(200) moduleName?: string; }

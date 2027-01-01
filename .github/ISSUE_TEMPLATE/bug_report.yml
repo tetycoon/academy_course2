@@ -1,0 +1,66 @@
+name: Bug report
+description: Report a bug or defect found during testing or in production
+title: "[bug]: "
+labels: ["bug"]
+body:
+  - type: markdown
+    attributes:
+      value: |
+        Thanks for reporting. Fill in as much detail as possible — bugs without repro steps are deprioritised.
+  - type: dropdown
+    id: severity
+    attributes:
+      label: Severity
+      options:
+        - Critical (blocks launch)
+        - High (major feature broken)
+        - Medium (minor issue)
+        - Low (cosmetic)
+    validations:
+      required: true
+  - type: input
+    id: module
+    attributes:
+      label: Module
+      description: e.g. auth, payments, courses, certificates, notifications
+      placeholder: "auth"
+    validations:
+      required: true
+  - type: textarea
+    id: steps
+    attributes:
+      label: Steps to reproduce
+      description: 1. Go to ... 2. Click ... 3. See error
+      value: |
+        1.
+        2.
+        3.
+    validations:
+      required: true
+  - type: textarea
+    id: expected
+    attributes:
+      label: Expected behaviour
+    validations:
+      required: true
+  - type: textarea
+    id: actual
+    attributes:
+      label: Actual behaviour
+    validations:
+      required: true
+  - type: textarea
+    id: logs
+    attributes:
+      label: Logs / screenshots
+      description: API response, console output, screenshots
+  - type: dropdown
+    id: environment
+    attributes:
+      label: Environment
+      options:
+        - Local development
+        - Staging
+        - Production
+    validations:
+      required: true

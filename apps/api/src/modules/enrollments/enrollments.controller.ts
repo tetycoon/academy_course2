@@ -2,112 +2,140 @@ import {
   Controller,
   Get,
   Post,
-  Body,
   Patch,
   Param,
-  Delete,
   Query,
-  UseGuards,
+  Body,
   HttpCode,
   HttpStatus,
 } from '@nestjs/common';
-import {
-  ApiTags,
-  ApiOperation,
-  ApiResponse,
-  ApiBearerAuth,
-  ApiQuery,
-} from '@nestjs/swagger';
+import { ApiTags, ApiOperation, ApiResponse, ApiQuery, ApiBearerAuth } from '@nestjs/swagger';
+import { EnrollmentStatus } from '@prisma/client';
 import { EnrollmentsService } from './enrollments.service';
-import { CreateEnrollmentDto } from './dto/create-enrollment.dto';
-import { JwtAuthGuard } from '../../common/guards/jwt-auth.guard';
-import { RolesGuard } from '../../common/guards/roles.guard';
-import { Roles, Role } from '../../common/decorators/roles.decorator';
+import { UpdateEnrollmentTrainerDto } from './dto/update-enrollment-trainer.dto';
+import { UpdateEnrollmentBatchDto } from './dto/update-enrollment-batch.dto';
+import { UpdateEnrollmentProgressDto } from './dto/update-enrollment-progress.dto';
+import { EnrollFreeDto } from './dto/enroll-free.dto';
+import { Roles } from '../../common/decorators/roles.decorator';
 import { CurrentUser } from '../../common/decorators/current-user.decorator';
+import { Role } from '@prisma/client';
 
 @ApiTags('Enrollments')
-@ApiBearerAuth('JWT-auth')
-@UseGuards(JwtAuthGuard)
+@Roles(Role.ADMIN)
 @Controller('enrollments')
 export class EnrollmentsController {
   constructor(private readonly enrollmentsService: EnrollmentsService) {}
 
-  @Post()
-  @HttpCode(HttpStatus.CREATED)
-  @ApiOperation({ summary: 'Enroll in a course' })
-  @ApiResponse({ status: 201, description: 'Enrolled successfully' })
-  @ApiResponse({ status: 409, description: 'Already enrolled' })
-  create(
-    @Body() dto: CreateEnrollmentDto,
-    @CurrentUser('id') userId: string,
+  @Get()
+  @HttpCode(HttpStatus.OK)
+  @ApiOperation({ summary: '[Admin] List enrollments (paginated, filterable)' })
+  @ApiQuery({ name: 'page', required: false, type: Number })
+  @ApiQuery({ name: 'pageSize', required: false, type: Number })
+  @ApiQuery({ name: 'search', required: false, type: String })
+  @ApiQuery({ name: 'status', required: false, enum: EnrollmentStatus })
+  @ApiQuery({ name: 'courseId', required: false, type: String })
+  @ApiQuery({ name: 'trainerId', required: false, type: String })
+  @ApiQuery({ name: 'batchId', required: false, type: String })
+  findAll(
+    @Query('page') page?: string,
+    @Query('pageSize') pageSize?: string,
+    @Query('search') search?: string,
+    @Query('status') status?: EnrollmentStatus,
+    @Query('courseId') courseId?: string,
+    @Query('trainerId') trainerId?: string,
+    @Query('batchId') batchId?: string,
   ) {
-    return this.enrollmentsService.create(dto, userId);
+    return this.enrollmentsService.findAll({
+      page: page ? parseInt(page, 10) : undefined,
+      pageSize: pageSize ? parseInt(pageSize, 10) : undefined,
+      search,
+      status,
+      courseId,
+      trainerId,
+      batchId,
+    });
   }
 
+  @Roles(Role.CUSTOMER)
   @Get('my')
   @HttpCode(HttpStatus.OK)
-  @ApiOperation({ summary: 'Get my enrollments' })
-  @ApiQuery({ name: 'skip', required: false, type: Number })
-  @ApiQuery({ name: 'take', required: false, type: Number })
-  findMyEnrollments(
-    @CurrentUser('id') userId: string,
-    @Query('skip') skip?: string,
-    @Query('take') take?: string,
-  ) {
-    return this.enrollmentsService.findByUser(
-      userId,
-      skip ? parseInt(skip, 10) : 0,
-      take ? parseInt(take, 10) : 10,
-    );
+  @ApiBearerAuth('JWT-auth')
+  @ApiOperation({ summary: '[Customer] Get my enrollments' })
+  @ApiResponse({ status: 200, description: 'Enrollments retrieved' })
+  findMy(@CurrentUser('id') customerId: string) {
+    return this.enrollmentsService.findMy(customerId);
   }
 
-  @Get('course/:courseId')
-  @UseGuards(RolesGuard)
-  @Roles(Role.INSTRUCTOR, Role.ADMIN)
-  @HttpCode(HttpStatus.OK)
-  @ApiOperation({ summary: 'Get enrollments by course' })
-  @ApiQuery({ name: 'skip', required: false, type: Number })
-  @ApiQuery({ name: 'take', required: false, type: Number })
-  findByCourse(
-    @Param('courseId') courseId: string,
-    @Query('skip') skip?: string,
-    @Query('take') take?: string,
+  @Roles(Role.CUSTOMER)
+  @Post('free')
+  @HttpCode(HttpStatus.CREATED)
+  @ApiBearerAuth('JWT-auth')
+  @ApiOperation({ summary: '[Customer] Enroll in a free course' })
+  @ApiResponse({ status: 201, description: 'Enrolled' })
+  enrollFree(
+    @CurrentUser('id') customerId: string,
+    @Body() dto: EnrollFreeDto,
   ) {
-    return this.enrollmentsService.findByCourse(
-      courseId,
-      skip ? parseInt(skip, 10) : 0,
-      take ? parseInt(take, 10) : 10,
-    );
+    return this.enrollmentsService.enrollFree(customerId, dto.courseId);
   }
 
+  @Roles(Role.ADMIN, Role.CUSTOMER)
   @Get(':id')
   @HttpCode(HttpStatus.OK)
-  @ApiOperation({ summary: 'Get enrollment by ID' })
+  @ApiOperation({ summary: 'Get enrollment by ID (admin: any, customer: own)' })
   @ApiResponse({ status: 200, description: 'Enrollment found' })
   @ApiResponse({ status: 404, description: 'Enrollment not found' })
-  findOne(@Param('id') id: string) {
-    return this.enrollmentsService.findOne(id);
+  findOne(
+    @Param('id') id: string,
+    @CurrentUser() user: { id: string; role: Role },
+  ) {
+    const customerId =
+      user.role === Role.CUSTOMER ? user.id : undefined;
+    return this.enrollmentsService.findOne(id, customerId);
+  }
+
+  @Patch(':id/trainer')
+  @HttpCode(HttpStatus.OK)
+  @ApiOperation({ summary: '[Admin] Assign a trainer to an enrollment' })
+  @ApiResponse({ status: 200, description: 'Trainer assigned' })
+  @ApiResponse({ status: 404, description: 'Enrollment not found' })
+  assignTrainer(
+    @Param('id') id: string,
+    @Body() dto: UpdateEnrollmentTrainerDto,
+  ) {
+    return this.enrollmentsService.assignTrainer(id, dto.trainerId);
+  }
+
+  @Patch(':id/batch')
+  @HttpCode(HttpStatus.OK)
+  @ApiOperation({ summary: '[Admin] Assign a batch to an enrollment' })
+  @ApiResponse({ status: 200, description: 'Batch assigned' })
+  @ApiResponse({ status: 404, description: 'Enrollment not found' })
+  assignBatch(
+    @Param('id') id: string,
+    @Body() dto: UpdateEnrollmentBatchDto,
+  ) {
+    return this.enrollmentsService.assignBatch(id, dto.batchId);
   }
 
   @Patch(':id/progress')
   @HttpCode(HttpStatus.OK)
-  @ApiOperation({ summary: 'Update enrollment progress' })
+  @ApiOperation({ summary: '[Admin] Update enrollment progress (0-100)' })
   @ApiResponse({ status: 200, description: 'Progress updated' })
+  @ApiResponse({ status: 404, description: 'Enrollment not found' })
   updateProgress(
     @Param('id') id: string,
-    @Body('progress') progress: number,
-    @CurrentUser('id') userId: string,
+    @Body() dto: UpdateEnrollmentProgressDto,
   ) {
-    return this.enrollmentsService.updateProgress(id, progress, userId);
+    return this.enrollmentsService.updateProgress(id, dto.progress);
   }
 
-  @Delete(':id')
-  @UseGuards(RolesGuard)
-  @Roles(Role.ADMIN)
+  @Patch(':id/complete')
   @HttpCode(HttpStatus.OK)
-  @ApiOperation({ summary: 'Delete enrollment' })
-  @ApiResponse({ status: 200, description: 'Enrollment deleted' })
-  remove(@Param('id') id: string) {
-    return this.enrollmentsService.remove(id);
+  @ApiOperation({ summary: '[Admin] Mark an enrollment as completed' })
+  @ApiResponse({ status: 200, description: 'Enrollment completed' })
+  @ApiResponse({ status: 404, description: 'Enrollment not found' })
+  complete(@Param('id') id: string) {
+    return this.enrollmentsService.complete(id);
   }
 }

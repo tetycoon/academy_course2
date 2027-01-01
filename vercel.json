@@ -2,9 +2,12 @@
   "$schema": "https://openapi.vercel.sh/vercel.json",
   "framework": null,
   "installCommand": "pnpm install --frozen-lockfile",
-  "buildCommand": "pnpm --filter @antony/web exec vite build",
+  "buildCommand": "cd apps/web && VITE_BASE_PATH=/academy2/ VITE_API_URL=https://api.aitycoon.in/api pnpm exec vite build --outDir dist/academy2 --emptyOutDir",
   "outputDirectory": "apps/web/dist",
-  "redirects": [{ "source": "/academy2", "destination": "/academy2/", "permanent": true }],
+  "redirects": [
+    { "source": "/", "destination": "/academy2/", "permanent": false },
+    { "source": "/academy2", "destination": "/academy2/", "permanent": true }
+  ],
   "rewrites": [{ "source": "/academy2/:path*", "destination": "/academy2/index.html" }],
   "headers": [
     {

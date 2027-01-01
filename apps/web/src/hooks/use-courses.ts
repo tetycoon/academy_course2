@@ -1,73 +1,95 @@
-import { useQuery, useMutation, useQueryClient } from '@tanstack/react-query';
-import { api } from '@/lib/axios';
-import type { Course, PaginatedResponse } from '@/types';
+import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
+import { httpGet, httpPost } from '@/lib/axios';
+import type {
+  CourseCard,
+  CourseDetail,
+  CourseListParams,
+  CourseNotificationSubscriptionListItem,
+  Paginated,
+} from '@/types';
 
-interface UseCoursesParams {
-  page?: number;
-  limit?: number;
-  category?: string;
-  search?: string;
-}
-
-export function useCourses(params: UseCoursesParams = {}) {
+export function useCourseList(params: CourseListParams) {
   return useQuery({
     queryKey: ['courses', params],
-    queryFn: async () => {
-      const { data } = await api.get<PaginatedResponse<Course>>('/courses', { params });
-      return data;
-    },
+    queryFn: () => httpGet<Paginated<CourseCard>>('/courses', { params }),
+    placeholderData: (previous) => previous,
   });
 }
 
-export function useCourse(slug: string) {
+export function useFeaturedCourses() {
+  return useQuery({
+    queryKey: ['courses', 'featured'],
+    queryFn: () => httpGet<CourseCard[]>('/courses/featured'),
+  });
+}
+
+export function useNewCourses() {
+  return useQuery({
+    queryKey: ['courses', 'new'],
+    queryFn: () => httpGet<CourseCard[]>('/courses/new'),
+  });
+}
+
+export function usePopularCourses() {
+  return useQuery({
+    queryKey: ['courses', 'popular'],
+    queryFn: () => httpGet<CourseCard[]>('/courses/popular'),
+  });
+}
+
+export function useCourseBySlug(slug: string | undefined) {
   return useQuery({
     queryKey: ['course', slug],
-    queryFn: async () => {
-      const { data } = await api.get<Course>(`/courses/${slug}`);
-      return data;
-    },
+    queryFn: () => httpGet<CourseDetail>(`/courses/${slug}`),
     enabled: !!slug,
+    retry: false,
   });
 }
 
-export function useCreateCourse() {
+export function useSubscribeCourseNotification() {
   const queryClient = useQueryClient();
-
   return useMutation({
-    mutationFn: async (courseData: Partial<Course>) => {
-      const { data } = await api.post<Course>('/courses', courseData);
-      return data;
-    },
-    onSuccess: () => {
-      queryClient.invalidateQueries({ queryKey: ['courses'] });
-    },
-  });
-}
-
-export function useUpdateCourse(slug: string) {
-  const queryClient = useQueryClient();
-
-  return useMutation({
-    mutationFn: async (courseData: Partial<Course>) => {
-      const { data } = await api.put<Course>(`/courses/${slug}`, courseData);
-      return data;
-    },
-    onSuccess: () => {
-      queryClient.invalidateQueries({ queryKey: ['courses'] });
-      queryClient.invalidateQueries({ queryKey: ['course', slug] });
+    mutationFn: (courseId: string) =>
+      httpPost<{ message: string; subscribed: boolean }>(
+        `/courses/${courseId}/notify`,
+        {},
+      ),
+    onSuccess: (_data, courseId) => {
+      queryClient.invalidateQueries({ queryKey: ['course-notify-status', courseId] });
+      queryClient.invalidateQueries({ queryKey: ['my-subscribed-courses'] });
+      queryClient.invalidateQueries({ queryKey: ['admin-course-subscriptions'] });
     },
   });
 }
 
-export function useDeleteCourse() {
-  const queryClient = useQueryClient();
+export function useCourseNotificationStatus(courseId: string | undefined, enabled = true) {
+  return useQuery({
+    queryKey: ['course-notify-status', courseId],
+    queryFn: () => httpGet<{ subscribed: boolean }>(`/courses/${courseId}/notify-status`),
+    enabled: Boolean(courseId && enabled),
+  });
+}
 
-  return useMutation({
-    mutationFn: async (slug: string) => {
-      await api.delete(`/courses/${slug}`);
-    },
-    onSuccess: () => {
-      queryClient.invalidateQueries({ queryKey: ['courses'] });
-    },
+export function useMySubscribedCourseIds(enabled = true) {
+  return useQuery({
+    queryKey: ['my-subscribed-courses'],
+    queryFn: () => httpGet<string[]>('/courses/subscriptions/my'),
+    enabled,
+  });
+}
+
+export function useAdminCourseSubscriptions(params: {
+  page?: number;
+  pageSize?: number;
+  search?: string;
+  courseId?: string;
+}) {
+  return useQuery({
+    queryKey: ['admin-course-subscriptions', params],
+    queryFn: () =>
+      httpGet<Paginated<CourseNotificationSubscriptionListItem>>(
+        '/courses/admin/subscriptions',
+        { params },
+      ),
   });
 }

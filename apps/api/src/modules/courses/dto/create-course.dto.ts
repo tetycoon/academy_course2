@@ -1,97 +1,134 @@
 import {
   IsString,
-  IsNumber,
   IsOptional,
-  IsEnum,
-  Min,
-  Max,
   MinLength,
   MaxLength,
   IsBoolean,
+  IsInt,
+  IsEnum,
+  IsObject,
+  IsArray,
   IsUUID,
+  ValidateIf,
+  IsNumber,
+  Min,
 } from 'class-validator';
+import { Transform } from 'class-transformer';
 import { ApiProperty, ApiPropertyOptional } from '@nestjs/swagger';
-
-export enum CourseLevelEnum {
-  BEGINNER = 'BEGINNER',
-  INTERMEDIATE = 'INTERMEDIATE',
-  ADVANCED = 'ADVANCED',
-  ALL_LEVELS = 'ALL_LEVELS',
-}
-
-export enum CourseStatusEnum {
-  DRAFT = 'DRAFT',
-  PUBLISHED = 'PUBLISHED',
-  ARCHIVED = 'ARCHIVED',
-}
+import { CourseStatus } from '@prisma/client';
 
 export class CreateCourseDto {
-  @ApiProperty({ example: 'Learn NestJS from Scratch' })
+  @ApiProperty({ example: 'Complete Web Development Bootcamp' })
   @IsString()
   @MinLength(3)
   @MaxLength(200)
   title: string;
 
-  @ApiProperty({ example: 'A comprehensive course on NestJS framework...' })
+  @ApiPropertyOptional({ example: 'complete-web-development-bootcamp' })
+  @IsOptional()
+  @ValidateIf((_, v) => v !== null && v !== undefined && v !== '')
   @IsString()
-  @MinLength(20)
-  @MaxLength(5000)
-  description: string;
+  slug?: string;
 
-  @ApiPropertyOptional({ example: 'Learn NestJS, TypeScript, and more' })
+  @ApiPropertyOptional({ example: 'Master HTML, CSS, JS and React...' })
   @IsOptional()
+  @ValidateIf((_, v) => v !== null && v !== undefined && v !== '')
   @IsString()
-  @MaxLength(500)
-  shortDescription?: string;
+  @MaxLength(2000)
+  description?: string;
 
-  @ApiProperty({ example: 49.99 })
-  @IsNumber({ maxDecimalPlaces: 2 })
-  @Min(0)
-  price: number;
-
-  @ApiPropertyOptional({ example: 29.99 })
+  @ApiPropertyOptional({ example: 'https://example.com/banner.jpg' })
   @IsOptional()
-  @IsNumber({ maxDecimalPlaces: 2 })
-  @Min(0)
-  discountPrice?: number;
-
-  @ApiPropertyOptional({ example: 'https://example.com/thumbnail.jpg' })
-  @IsOptional()
+  @ValidateIf((_, v) => v !== null && v !== undefined && v !== '')
   @IsString()
-  thumbnail?: string;
+  banner?: string;
 
-  @ApiPropertyOptional({ example: 'https://example.com/preview.mp4' })
+  @ApiPropertyOptional({ example: '12 weeks' })
   @IsOptional()
+  @ValidateIf((_, v) => v !== null && v !== undefined && v !== '')
   @IsString()
-  previewVideo?: string;
+  duration?: string;
 
-  @ApiPropertyOptional({ example: 'https://example.com/promo.mp4' })
+  @ApiPropertyOptional({
+    example: { modules: ['HTML & CSS', 'JavaScript', 'React'] },
+  })
   @IsOptional()
-  @IsString()
-  promoVideo?: string;
+  @ValidateIf((_, v) => v !== null && v !== undefined && v !== '')
+  @IsObject()
+  syllabus?: Record<string, unknown>;
 
-  @ApiPropertyOptional({ enum: CourseLevelEnum, default: CourseLevelEnum.BEGINNER })
+  @ApiPropertyOptional({ example: ['Certificate included', 'Lifetime access'] })
   @IsOptional()
-  @IsEnum(CourseLevelEnum)
-  level?: CourseLevelEnum;
+  @ValidateIf((_, v) => v !== null && v !== undefined && v !== '')
+  @IsArray()
+  benefits?: string[];
 
-  @ApiPropertyOptional({ example: 40 })
+  @ApiPropertyOptional({ enum: CourseStatus, default: CourseStatus.DRAFT })
   @IsOptional()
-  @IsNumber()
-  @Min(0)
-  duration?: number;
+  @IsEnum(CourseStatus)
+  status?: CourseStatus;
 
-  @ApiPropertyOptional({ enum: CourseStatusEnum, default: CourseStatusEnum.DRAFT })
-  @IsOptional()
-  @IsEnum(CourseStatusEnum)
-  status?: CourseStatusEnum;
-
-  @ApiPropertyOptional({ default: false })
+  @ApiPropertyOptional({ example: false })
   @IsOptional()
   @IsBoolean()
   isFree?: boolean;
 
-  @ApiProperty({ example: 'uuid-of-category' })
+  @ApiPropertyOptional({ example: 1 })
+  @IsOptional()
+  @ValidateIf((_, v) => v !== null && v !== undefined && v !== '')
+  @Transform(({ value }) =>
+    value === '' || value === null || value === undefined ? null : Number(value),
+  )
+  @IsInt()
+  featuredOrder?: number | null;
+
+  @ApiPropertyOptional({ example: 'uuid' })
+  @IsOptional()
+  @ValidateIf((_, v) => v !== null && v !== undefined && v !== '')
+  @Transform(({ value }) => (value === '' || value === null ? null : value))
   @IsUUID()
-  categoryId: string;
+  categoryId?: string | null;
+
+  @ApiPropertyOptional({ example: 'uuid' })
+  @IsOptional()
+  @ValidateIf((_, v) => v !== null && v !== undefined && v !== '')
+  @Transform(({ value }) => (value === '' || value === null ? null : value))
+  @IsUUID()
+  trainerId?: string | null;
+
+  @ApiPropertyOptional({ example: 4999, description: 'Course price' })
+  @IsOptional()
+  @ValidateIf((_, v) => v !== null && v !== undefined && v !== '')
+  @Transform(({ value }) => {
+    if (value === '' || value === null || value === undefined) return undefined;
+    const num = Number(value);
+    return isNaN(num) ? value : num;
+  })
+  @IsNumber()
+  @Min(0)
+  price?: number;
+
+  @ApiPropertyOptional({ example: 4999, description: 'Course price alias' })
+  @IsOptional()
+  @ValidateIf((_, v) => v !== null && v !== undefined && v !== '')
+  @Transform(({ value }) => {
+    if (value === '' || value === null || value === undefined) return undefined;
+    const num = Number(value);
+    return isNaN(num) ? value : num;
+  })
+  @IsNumber()
+  @Min(0)
+  coursePrice?: number;
+
+  @ApiPropertyOptional({ example: 0, description: 'Convenience fee for customers outside India' })
+  @IsOptional()
+  @ValidateIf((_, v) => v !== null && v !== undefined && v !== '')
+  @Transform(({ value }) => {
+    if (value === '' || value === null || value === undefined) return 0;
+    const num = Number(value);
+    return isNaN(num) ? value : num;
+  })
+  @IsNumber()
+  @Min(0)
+  conventionalFee?: number;
 }

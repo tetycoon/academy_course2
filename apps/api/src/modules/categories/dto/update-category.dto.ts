@@ -3,8 +3,6 @@ import {
   IsOptional,
   MinLength,
   MaxLength,
-  IsUUID,
-  IsBoolean,
 } from 'class-validator';
 import { ApiPropertyOptional } from '@nestjs/swagger';
 
@@ -29,18 +27,8 @@ export class UpdateCategoryDto {
   @MaxLength(500)
   description?: string;
 
-  @ApiPropertyOptional()
+  @ApiPropertyOptional({ example: '🌐' })
   @IsOptional()
   @IsString()
   icon?: string;
-
-  @ApiPropertyOptional()
-  @IsOptional()
-  @IsUUID()
-  parentId?: string;
-
-  @ApiPropertyOptional()
-  @IsOptional()
-  @IsBoolean()
-  isActive?: boolean;
 }

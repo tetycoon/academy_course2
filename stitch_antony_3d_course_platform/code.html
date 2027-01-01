@@ -1,0 +1,554 @@
+<!DOCTYPE html>
+
+<html class="scroll-smooth" lang="en"><head>
+<meta charset="utf-8"/>
+<meta content="width=device-width, initial-scale=1.0" name="viewport"/>
+<title>Antony - Master the Future of Tech</title>
+<link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800&amp;display=swap" rel="stylesheet"/>
+<link href="https://fonts.googleapis.com/css2?family=Material+Symbols+Outlined:wght,FILL@100..700,0..1&amp;display=swap" rel="stylesheet"/>
+<script src="https://cdn.tailwindcss.com?plugins=forms,container-queries"></script>
+<script id="tailwind-config">
+        tailwind.config = {
+          darkMode: "class",
+          theme: {
+            extend: {
+              "colors": {
+                      "primary-container": "#2563eb",
+                      "on-secondary-fixed-variant": "#004e5c",
+                      "surface-container-high": "#e6e8ea",
+                      "inverse-on-surface": "#eff1f3",
+                      "on-secondary": "#ffffff",
+                      "on-tertiary": "#ffffff",
+                      "error": "#ba1a1a",
+                      "tertiary": "#6a1edb",
+                      "secondary": "#00687a",
+                      "on-error": "#ffffff",
+                      "on-tertiary-container": "#f7edff",
+                      "surface-container-low": "#f2f4f6",
+                      "background": "#f7f9fb",
+                      "on-secondary-fixed": "#001f26",
+                      "surface": "#ffffff",
+                      "on-primary": "#ffffff",
+                      "inverse-surface": "#2d3133",
+                      "inverse-primary": "#b4c5ff",
+                      "surface-container-lowest": "#ffffff",
+                      "secondary-fixed-dim": "#4cd7f6",
+                      "surface-container": "#eceef0",
+                      "secondary-container": "#57dffe",
+                      "primary-fixed-dim": "#b4c5ff",
+                      "on-primary-fixed-variant": "#003ea8",
+                      "on-primary-container": "#eeefff",
+                      "on-tertiary-fixed": "#25005a",
+                      "surface-bright": "#ffffff",
+                      "error-container": "#ffdad6",
+                      "surface-tint": "#0053db",
+                      "surface-dim": "#d8dadc",
+                      "tertiary-fixed": "#eaddff",
+                      "primary": "#004ac6",
+                      "on-background": "#191c1e",
+                      "on-surface-variant": "#434655",
+                      "secondary-fixed": "#acedff",
+                      "on-primary-fixed": "#00174b",
+                      "on-error-container": "#93000a",
+                      "tertiary-fixed-dim": "#d2bbff",
+                      "outline": "#737686",
+                      "on-surface": "#191c1e",
+                      "on-secondary-container": "#006172",
+                      "outline-variant": "#c3c6d7",
+                      "surface-container-highest": "#e0e3e5",
+                      "on-tertiary-fixed-variant": "#5a00c6",
+                      "tertiary-container": "#8343f4",
+                      "primary-fixed": "#dbe1ff",
+                      "surface-variant": "#f2f4f6"
+              },
+              "borderRadius": {
+                      "DEFAULT": "0.25rem",
+                      "lg": "0.5rem",
+                      "xl": "0.75rem",
+                      "full": "9999px"
+              },
+              "spacing": {
+                      "unit": "8px",
+                      "margin-desktop": "64px",
+                      "section-gap": "120px",
+                      "container-max": "1280px",
+                      "gutter": "24px",
+                      "margin-mobile": "20px"
+              },
+              "fontFamily": {
+                      "label-sm": [
+                              "Inter"
+                      ],
+                      "body-lg": [
+                              "Inter"
+                      ],
+                      "headline-md": [
+                              "Inter"
+                      ],
+                      "display-lg": [
+                              "Inter"
+                      ],
+                      "display-lg-mobile": [
+                              "Inter"
+                      ],
+                      "headline-lg": [
+                              "Inter"
+                      ],
+                      "label-md": [
+                              "Inter"
+                      ],
+                      "body-md": [
+                              "Inter"
+                      ]
+              },
+              "fontSize": {
+                      "label-sm": [
+                              "12px",
+                              {
+                                      "lineHeight": "1",
+                                      "fontWeight": "500"
+                              }
+                      ],
+                      "body-lg": [
+                              "18px",
+                              {
+                                      "lineHeight": "1.6",
+                                      "fontWeight": "400"
+                              }
+                      ],
+                      "headline-md": [
+                              "24px",
+                              {
+                                      "lineHeight": "1.3",
+                                      "letterSpacing": "0.02em",
+                                      "fontWeight": "600"
+                              }
+                      ],
+                      "display-lg": [
+                              "48px",
+                              {
+                                      "lineHeight": "1.1",
+                                      "letterSpacing": "0.02em",
+                                      "fontWeight": "600"
+                              }
+                      ],
+                      "display-lg-mobile": [
+                              "36px",
+                              {
+                                      "lineHeight": "1.2",
+                                      "letterSpacing": "0.02em",
+                                      "fontWeight": "600"
+                              }
+                      ],
+                      "headline-lg": [
+                              "32px",
+                              {
+                                      "lineHeight": "1.2",
+                                      "letterSpacing": "0.02em",
+                                      "fontWeight": "600"
+                              }
+                      ],
+                      "label-md": [
+                              "14px",
+                              {
+                                      "lineHeight": "1",
+                                      "letterSpacing": "0.01em",
+                                      "fontWeight": "600"
+                              }
+                      ],
+                      "body-md": [
+                              "16px",
+                              {
+                                      "lineHeight": "1.5",
+                                      "fontWeight": "400"
+                              }
+                      ]
+              }
+      },
+          },
+        }
+      </script>
+<style>
+        .glass-card {
+            background: rgba(255, 255, 255, 0.4);
+            backdrop-filter: blur(24px);
+            -webkit-backdrop-filter: blur(24px);
+            border: 1px solid rgba(255, 255, 255, 0.4);
+            box-shadow: 0 8px 32px 0 rgba(37, 99, 235, 0.05);
+        }
+        
+        .animate-fade-in-up {
+            animation: fadeInUp 0.8s ease-out forwards;
+            opacity: 0;
+            transform: translateY(20px);
+        }
+
+        .delay-100 { animation-delay: 0.1s; }
+        .delay-200 { animation-delay: 0.2s; }
+        .delay-300 { animation-delay: 0.3s; }
+
+        @keyframes fadeInUp {
+            to {
+                opacity: 1;
+                transform: translateY(0);
+            }
+        }
+
+        .scroll-reveal {
+            opacity: 0;
+            transform: translateY(30px);
+            transition: all 0.8s cubic-bezier(0.5, 0, 0, 1);
+        }
+
+        .scroll-reveal.visible {
+            opacity: 1;
+            transform: translateY(0);
+        }
+    </style>
+</head>
+<body class="bg-surface text-on-surface font-body-md antialiased overflow-x-hidden selection:bg-primary-container selection:text-on-primary-container relative">
+<!-- Fixed 3D Background layer -->
+<div class="fixed inset-0 z-[-1] pointer-events-none">
+
+<!-- STITCH_THREEJS_START:ANIMATION_9 class="absolute inset-0 w-full h-full bg-transparent" -->
+<div class="absolute inset-0 w-full h-full bg-transparent" style="display:block;">
+<script src="https://ajax.googleapis.com/ajax/libs/threejs/r125/three.min.js"></script>
+<div id="threejs-container-ANIMATION_9" style="width:100%;height:100%"></div>
+<script>
+(function() {
+  const container = document.getElementById('threejs-container-ANIMATION_9');
+  const devicePixelRatio = window.devicePixelRatio || 1;
+  (function() {
+  const width = container.clientWidth || window.innerWidth;
+  const height = container.clientHeight || window.innerHeight;
+
+  const scene = new THREE.Scene();
+  const camera = new THREE.PerspectiveCamera(75, width / height, 0.1, 1000);
+  const renderer = new THREE.WebGLRenderer({ alpha: true, antialias: true });
+  renderer.setSize(width, height);
+  renderer.setPixelRatio(Math.min(window.devicePixelRatio, 2));
+  container.appendChild(renderer.domElement);
+
+  // Lighting
+  const ambientLight = new THREE.AmbientLight(0xffffff, 0.6);
+  scene.add(ambientLight);
+  
+  const pointLight = new THREE.PointLight(0x2563EB, 2, 15);
+  pointLight.position.set(5, 5, 5);
+  scene.add(pointLight);
+
+  const group = new THREE.Group();
+  scene.add(group);
+
+  // --- Neural Constellation (Neurons) ---
+  const neuronCount = 40;
+  const neuronPositions = new Float32Array(neuronCount * 3);
+  const neuronGeometry = new THREE.BufferGeometry();
+  
+  for(let i = 0; i < neuronCount; i++) {
+    const r = 2.5 + Math.random() * 0.5;
+    const theta = Math.random() * Math.PI * 2;
+    const phi = Math.random() * Math.PI;
+    
+    neuronPositions[i*3] = r * Math.sin(phi) * Math.cos(theta);
+    neuronPositions[i*3+1] = r * Math.sin(phi) * Math.sin(theta);
+    neuronPositions[i*3+2] = r * Math.cos(phi);
+  }
+  
+  neuronGeometry.setAttribute('position', new THREE.BufferAttribute(neuronPositions, 3));
+  const neuronMaterial = new THREE.PointsMaterial({
+    color: 0x2563EB,
+    size: 0.1,
+    transparent: true,
+    opacity: 0.8
+  });
+  const neurons = new THREE.Points(neuronGeometry, neuronMaterial);
+  group.add(neurons);
+
+  // --- Lines (Synapses) ---
+  const lineMaterial = new THREE.LineBasicMaterial({ color: 0x2563EB, transparent: true, opacity: 0.15 });
+  const lineGeometry = new THREE.BufferGeometry();
+  const linePositions = [];
+  
+  for(let i = 0; i < neuronCount; i++) {
+    for(let j = i + 1; j < neuronCount; j++) {
+      const dx = neuronPositions[i*3] - neuronPositions[j*3];
+      const dy = neuronPositions[i*3+1] - neuronPositions[j*3+1];
+      const dz = neuronPositions[i*3+2] - neuronPositions[j*3+2];
+      const dist = Math.sqrt(dx*dx + dy*dy + dz*dz);
+      
+      if(dist < 1.2) {
+        linePositions.push(neuronPositions[i*3], neuronPositions[i*3+1], neuronPositions[i*3+2]);
+        linePositions.push(neuronPositions[j*3], neuronPositions[j*3+1], neuronPositions[j*3+2]);
+      }
+    }
+  }
+  lineGeometry.setAttribute('position', new THREE.Float32BufferAttribute(linePositions, 3));
+  const lines = new THREE.LineSegments(lineGeometry, lineMaterial);
+  group.add(lines);
+
+  // --- The "Brain" (Central Core) ---
+  // A glowing, pulsing core representing intelligence
+  const brainGroup = new THREE.Group();
+  group.add(brainGroup);
+
+  const coreGeom = new THREE.IcosahedronGeometry(0.8, 4);
+  const coreMat = new THREE.MeshPhongMaterial({
+    color: 0x2563EB,
+    emissive: 0x2563EB,
+    emissiveIntensity: 0.5,
+    wireframe: true,
+    transparent: true,
+    opacity: 0.4
+  });
+  const core = new THREE.Mesh(coreGeom, coreMat);
+  brainGroup.add(core);
+
+  const innerCoreGeom = new THREE.IcosahedronGeometry(0.5, 2);
+  const innerCoreMat = new THREE.MeshStandardMaterial({
+    color: 0xffffff,
+    emissive: 0x2563EB,
+    emissiveIntensity: 1,
+    roughness: 0,
+    metalness: 0.1
+  });
+  const innerCore = new THREE.Mesh(innerCoreGeom, innerCoreMat);
+  brainGroup.add(innerCore);
+
+  camera.position.z = 5;
+
+  // Interaction
+  let mouseX = 0, mouseY = 0;
+  window.addEventListener('mousemove', (e) => {
+    mouseX = (e.clientX / window.innerWidth) - 0.5;
+    mouseY = (e.clientY / window.innerHeight) - 0.5;
+  });
+
+  let scrollY = window.scrollY;
+  window.addEventListener('scroll', () => {
+    scrollY = window.scrollY;
+  });
+
+  function animate() {
+    requestAnimationFrame(animate);
+    
+    // Smooth group rotation
+    group.rotation.y += (mouseX * 0.4 - group.rotation.y) * 0.05;
+    group.rotation.x += (mouseY * 0.4 - group.rotation.x) * 0.05;
+    
+    // Float effect
+    group.position.y = Math.sin(Date.now() * 0.001) * 0.1 + (scrollY * 0.0015);
+    
+    // Pulse brain
+    const s = 1 + Math.sin(Date.now() * 0.002) * 0.05;
+    brainGroup.scale.set(s, s, s);
+    core.rotation.y += 0.01;
+    innerCore.rotation.z -= 0.005;
+
+    renderer.render(scene, camera);
+  }
+
+  window.addEventListener('resize', () => {
+    const w = container.clientWidth || window.innerWidth;
+    const h = container.clientHeight || window.innerHeight;
+    camera.aspect = w / h;
+    camera.updateProjectionMatrix();
+    renderer.setSize(w, h);
+  });
+
+  animate();
+})();
+})();
+</script>
+</div>
+<!-- STITCH_THREEJS_END:ANIMATION_9 -->
+</div>
+<!-- Navigation -->
+<nav class="fixed top-0 w-full z-50 bg-white/40 backdrop-blur-xl border-b border-white/20 shadow-[0_4px_30px_rgba(0,0,0,0.02)] transition-all duration-300">
+<div class="flex justify-between items-center w-full px-8 py-4 max-w-container-max mx-auto">
+<div class="flex items-center gap-2">
+<span class="material-symbols-outlined text-primary" style="font-size: 32px;">school</span>
+<span class="text-headline-md font-headline-md text-primary tracking-wide">Antony</span>
+</div>
+<div class="hidden md:flex gap-8 items-center">
+<a class="text-primary font-semibold border-b-2 border-primary pb-1 text-label-md font-label-md" href="#">Courses</a>
+<a class="text-on-surface-variant hover:text-primary transition-colors text-label-md font-label-md hover:opacity-80 transition-opacity duration-300 hover:scale-95 duration-150 ease-in-out" href="#">Learning Path</a>
+<a class="text-on-surface-variant hover:text-primary transition-colors text-label-md font-label-md hover:opacity-80 transition-opacity duration-300 hover:scale-95 duration-150 ease-in-out" href="#">Community</a>
+<a class="text-on-surface-variant hover:text-primary transition-colors text-label-md font-label-md hover:opacity-80 transition-opacity duration-300 hover:scale-95 duration-150 ease-in-out" href="#">Resources</a>
+</div>
+<button class="bg-primary-container text-on-primary font-label-md text-label-md px-6 py-3 rounded-full hover:shadow-lg hover:opacity-90 transition-all font-semibold hidden md:block">
+                Get Started
+            </button>
+<button class="md:hidden text-primary">
+<span class="material-symbols-outlined">menu</span>
+</button>
+</div>
+</nav>
+<!-- Hero Section -->
+<section class="min-h-screen flex items-center justify-center relative px-margin-mobile md:px-margin-desktop pt-24 pb-section-gap">
+<div class="max-w-4xl mx-auto text-center z-10">
+<div class="inline-block px-4 py-1.5 rounded-full bg-primary-container/10 text-primary font-label-md text-label-md mb-6 animate-fade-in-up border border-primary/10">
+<span class="flex items-center gap-2">
+<span class="material-symbols-outlined" style="font-size: 16px;">bolt</span>
+                    New Interactive Curriculum Available
+                </span>
+</div>
+<h1 class="text-display-lg-mobile md:text-display-lg font-display-lg-mobile md:font-display-lg text-[#1E293B] mb-6 animate-fade-in-up delay-100 tracking-wide">
+                Master the Future of <br class="hidden md:block"/>
+<span class="text-primary">AI &amp; Tech Education</span>
+</h1>
+<p class="text-body-lg font-body-lg text-on-surface-variant mb-10 max-w-2xl mx-auto animate-fade-in-up delay-200">
+                Immersive learning experiences powered by AI. Master neural networks, deep learning, and advanced tech with our interactive 3D environments.
+            </p>
+<div class="flex flex-col sm:flex-row gap-6 justify-center items-center animate-fade-in-up delay-300">
+<button class="w-full sm:w-auto bg-[#2563EB] text-white font-label-md text-label-md px-8 py-4 rounded-lg hover:shadow-[0_8px_24px_-8px_rgba(37,99,235,0.4)] hover:-translate-y-1 transition-all duration-300 flex items-center justify-center gap-2">
+                    Explore Courses
+                    <span class="material-symbols-outlined">arrow_forward</span>
+</button>
+<button class="w-full sm:w-auto glass-card text-primary font-label-md text-label-md px-8 py-4 rounded-lg hover:bg-white/60 transition-all duration-300 flex items-center justify-center gap-2 border border-white/40">
+<span class="material-symbols-outlined">play_circle</span>
+                    Watch Preview
+                </button>
+</div>
+</div>
+</section>
+<!-- Popular Courses Grid -->
+<section class="py-section-gap px-margin-mobile md:px-margin-desktop bg-white/20 backdrop-blur-sm relative z-10">
+<div class="max-w-container-max mx-auto">
+<div class="text-center mb-16 scroll-reveal">
+<h2 class="text-headline-lg font-headline-lg text-[#1E293B] mb-4 tracking-wide">Popular Courses</h2>
+<p class="text-body-md font-body-md text-on-surface-variant max-w-2xl mx-auto">Join thousands of students mastering the most in-demand skills in the tech industry today.</p>
+</div>
+<div class="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-gutter">
+<!-- Course Card 1 -->
+<div class="glass-card rounded-[16px] overflow-hidden group hover:-translate-y-2 transition-all duration-300 scroll-reveal">
+<div class="relative h-48 w-full bg-surface-variant overflow-hidden">
+<img class="w-full h-full object-cover group-hover:scale-105 transition-transform duration-500" data-alt="A futuristic 3D render of a glowing neural network structure in a pristine white minimalist gallery space, illuminated by soft blue light, representing advanced artificial intelligence and machine learning. Corporate modern aesthetic, high contrast." src="https://lh3.googleusercontent.com/aida-public/AB6AXuDtd9CSFLnXygEJOgBBMe18ePk1zD2fdXZZmQ_gTYUpCgf56rvWMqGUSOkz_FQ4VDwD_lIua-xGnnFWBQR4dQZBs7MfEcj67Bi2Us6UvmCZ54hLdzTJkAJDFmiCnYYyoSFURx1VzuaP5Zju5AJ_wOcQ4R5su71v1ce47UVl_zF_wTAzsTrsVbeyb2ENfY5hdwxs8-bDpTi5rBl86ia8oafgdB22TI7SE01FMpHgGxtwF9ud2ypAweWcbg"/>
+<div class="absolute top-4 right-4 bg-white/60 backdrop-blur-md px-3 py-1 rounded-full border border-white/40 shadow-sm">
+<span class="text-primary font-label-sm text-label-sm font-bold">Bestseller</span>
+</div>
+</div>
+<div class="p-6">
+<div class="flex gap-2 mb-3">
+<span class="text-label-sm font-label-sm text-primary bg-primary/10 px-2 py-1 rounded">AI</span>
+<span class="text-label-sm font-label-sm text-tertiary bg-tertiary/10 px-2 py-1 rounded">Advanced</span>
+</div>
+<h3 class="text-headline-md font-headline-md text-[#1E293B] mb-2 group-hover:text-primary transition-colors tracking-wide">Applied Machine Learning</h3>
+<p class="text-body-md font-body-md text-on-surface-variant mb-6 line-clamp-2">Master neural networks and deep learning architectures with hands-on projects.</p>
+<div class="flex items-center justify-between pt-4 border-t border-black/5">
+<div class="flex items-center gap-2">
+<span class="material-symbols-outlined text-primary" style="font-size: 20px;">star</span>
+<span class="text-label-md font-label-md font-bold">4.9</span>
+<span class="text-label-sm font-label-sm text-on-surface-variant">(2.4k reviews)</span>
+</div>
+<span class="text-headline-md font-headline-md text-primary">$149</span>
+</div>
+</div>
+</div>
+<!-- Course Card 2 -->
+<div class="glass-card rounded-[16px] overflow-hidden group hover:-translate-y-2 transition-all duration-300 scroll-reveal" style="transition-delay: 100ms;">
+<div class="relative h-48 w-full bg-surface-variant overflow-hidden">
+<img class="w-full h-full object-cover group-hover:scale-105 transition-transform duration-500" data-alt="A clean, abstract 3D composition of interlocking geometric shapes in pure white and deep blue, floating gracefully against a soft light-mode background, symbolizing complex system architecture and web development." src="https://lh3.googleusercontent.com/aida-public/AB6AXuB1Tts1BSMKc4TH69SlSw75YkUfhsQBP7ld8aynX1p83uAJOzpeQ-1DvVXQw3pnQg2_o8q_1kNjjOryrOFATF662BJYWttLpWE1A-ROYHyX4OdP9uUwX5Tmt0Ui_uXp2Ovd3Y_lTedcouQq0jX5G7otYlqnaKix0uwgYXMnr8PTnu0axIkpvJWozLybqcznhlPU_B0zKUVeALa-Lo3xqn6FC5LoDoMxNV5JtKaLshnar197CpMrKEupzQ"/>
+<div class="absolute top-4 right-4 bg-white/60 backdrop-blur-md px-3 py-1 rounded-full border border-white/40 shadow-sm">
+<span class="text-tertiary font-label-sm text-label-sm font-bold">New</span>
+</div>
+</div>
+<div class="p-6">
+<div class="flex gap-2 mb-3">
+<span class="text-label-sm font-label-sm text-primary bg-primary/10 px-2 py-1 rounded">Web Dev</span>
+<span class="text-label-sm font-label-sm text-secondary bg-secondary/10 px-2 py-1 rounded">Intermediate</span>
+</div>
+<h3 class="text-headline-md font-headline-md text-[#1E293B] mb-2 group-hover:text-primary transition-colors tracking-wide">Modern System Architecture</h3>
+<p class="text-body-md font-body-md text-on-surface-variant mb-6 line-clamp-2">Design scalable, distributed systems for modern web applications.</p>
+<div class="flex items-center justify-between pt-4 border-t border-black/5">
+<div class="flex items-center gap-2">
+<span class="material-symbols-outlined text-primary" style="font-size: 20px;">star</span>
+<span class="text-label-md font-label-md font-bold">4.8</span>
+<span class="text-label-sm font-label-sm text-on-surface-variant">(856 reviews)</span>
+</div>
+<span class="text-headline-md font-headline-md text-primary">$129</span>
+</div>
+</div>
+</div>
+<!-- Course Card 3 -->
+<div class="glass-card rounded-[16px] overflow-hidden group hover:-translate-y-2 transition-all duration-300 scroll-reveal" style="transition-delay: 200ms;">
+<div class="relative h-48 w-full bg-surface-variant overflow-hidden">
+<img class="w-full h-full object-cover group-hover:scale-105 transition-transform duration-500" data-alt="A high-end 3D rendering of floating digital shields and padlocks in a pristine, bright environment, using a palette of white, soft gray, and vibrant tech-blue accents, representing cyber security." src="https://lh3.googleusercontent.com/aida-public/AB6AXuAieZA3WJ6QhnDv03oLxtSDXLc3kJkG9FgPvDe3_1x0isEFOB5Cwwrvxm35dMvBEwXJ4Rt90pKBveRNNeqRcyIzFgHVaHB3_fA_F8t8wng2r5fnllmx2VXDNc0dvCNbDuQTtx0CXEWwYf5B868Os4nPt_oMjPdvpxW9lvYOOfZj7SK2KbCg5y6tzom_a54qAQTjNitT6C91d1X06YAPqyTvIQGnspNdh1rTzWT0zY8XYexmyPr2us6dzA"/>
+</div>
+<div class="p-6">
+<div class="flex gap-2 mb-3">
+<span class="text-label-sm font-label-sm text-error bg-error/10 px-2 py-1 rounded">Security</span>
+<span class="text-label-sm font-label-sm text-primary bg-primary/10 px-2 py-1 rounded">Beginner</span>
+</div>
+<h3 class="text-headline-md font-headline-md text-[#1E293B] mb-2 group-hover:text-primary transition-colors tracking-wide">Cybersecurity Fundamentals</h3>
+<p class="text-body-md font-body-md text-on-surface-variant mb-6 line-clamp-2">Learn the core principles of network security and ethical hacking.</p>
+<div class="flex items-center justify-between pt-4 border-t border-black/5">
+<div class="flex items-center gap-2">
+<span class="material-symbols-outlined text-primary" style="font-size: 20px;">star</span>
+<span class="text-label-md font-label-md font-bold">4.9</span>
+<span class="text-label-sm font-label-sm text-on-surface-variant">(1.2k reviews)</span>
+</div>
+<span class="text-headline-md font-headline-md text-primary">$99</span>
+</div>
+</div>
+</div>
+</div>
+<div class="mt-16 text-center scroll-reveal">
+<button class="bg-white/40 backdrop-blur-md text-[#2563EB] font-label-md text-label-md px-8 py-3 rounded-full border border-white/60 hover:bg-white/80 hover:shadow-sm transition-all duration-300 inline-flex items-center gap-2 shadow-[0_4px_20px_rgba(37,99,235,0.05)]">
+                    View All Courses
+                    <span class="material-symbols-outlined">arrow_forward</span>
+</button>
+</div>
+</div>
+</section>
+<!-- Footer -->
+<footer class="bg-white/60 backdrop-blur-2xl w-full py-margin-desktop mt-section-gap relative z-10 border-t border-white">
+<div class="grid grid-cols-1 md:grid-cols-4 gap-gutter px-margin-desktop max-w-container-max mx-auto">
+<div class="col-span-1 md:col-span-1">
+<div class="flex items-center gap-2 mb-4">
+<span class="material-symbols-outlined text-primary" style="font-size: 32px;">school</span>
+<span class="text-headline-md font-headline-md font-bold text-primary tracking-wide">Antony</span>
+</div>
+<p class="text-body-md font-body-md text-on-surface-variant text-sm mb-6">Empowering the next generation of tech leaders through immersive, premium education.</p>
+<p class="text-label-sm font-label-sm text-outline">© 2024 Antony EdTech. All rights reserved.</p>
+</div>
+<div class="flex flex-col gap-3">
+<h4 class="text-[#1E293B] font-label-md text-label-md mb-2 tracking-wide">Platform</h4>
+<a class="text-body-md font-body-md text-on-surface-variant hover:text-primary transition-colors" href="#">Courses</a>
+<a class="text-body-md font-body-md text-on-surface-variant hover:text-primary transition-colors" href="#">Learning Path</a>
+<a class="text-body-md font-body-md text-on-surface-variant hover:text-primary transition-colors" href="#">Pricing</a>
+</div>
+<div class="flex flex-col gap-3">
+<h4 class="text-[#1E293B] font-label-md text-label-md mb-2 tracking-wide">Company</h4>
+<a class="text-body-md font-body-md text-on-surface-variant hover:text-primary transition-colors" href="#">About Us</a>
+<a class="text-body-md font-body-md text-on-surface-variant hover:text-primary transition-colors" href="#">Careers</a>
+<a class="text-body-md font-body-md text-on-surface-variant hover:text-primary transition-colors" href="#">Contact</a>
+</div>
+<div class="flex flex-col gap-3">
+<h4 class="text-[#1E293B] font-label-md text-label-md mb-2 tracking-wide">Legal</h4>
+<a class="text-body-md font-body-md text-on-surface-variant hover:text-primary transition-colors" href="#">Privacy Policy</a>
+<a class="text-body-md font-body-md text-on-surface-variant hover:text-primary transition-colors" href="#">Terms of Service</a>
+<a class="text-body-md font-body-md text-on-surface-variant hover:text-primary transition-colors" href="#">Cookie Policy</a>
+<a class="text-body-md font-body-md text-on-surface-variant hover:text-primary transition-colors" href="#">Support</a>
+</div>
+</div>
+</footer>
+<script>
+        // Simple scroll reveal intersection observer
+        document.addEventListener('DOMContentLoaded', () => {
+            const observer = new IntersectionObserver((entries) => {
+                entries.forEach(entry => {
+                    if (entry.isIntersecting) {
+                        entry.target.classList.add('visible');
+                    }
+                });
+            }, {
+                threshold: 0.1
+            });
+
+            document.querySelectorAll('.scroll-reveal').forEach(el => {
+                observer.observe(el);
+            });
+        });
+    </script>
+</body></html>

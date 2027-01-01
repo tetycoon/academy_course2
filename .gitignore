@@ -7,6 +7,11 @@ dist/
 build/
 .next/
 .turbo/
+.vite/
+*.tsbuildinfo
+
+# GitNexus index
+.gitnexus/
 
 # Environment
 .env
@@ -14,6 +19,7 @@ build/
 .env.development.local
 .env.production.local
 .env.test.local
+.env.development
 
 # IDE
 .vscode/
@@ -31,9 +37,6 @@ Thumbs.db
 npm-debug.log*
 pnpm-debug.log*
 
-# Prisma
-prisma/migrations/
-
 # Coverage
 coverage/
 
@@ -41,7 +44,24 @@ coverage/
 tmp/
 temp/
 
-# TypeScript incremental build info
-*.tsbuildinfo
+# Local-disk media fallback (dev only, used when R2 is unavailable)
+apps/api/uploads/
+
+# Local scratch: never commit access tokens
+.test-token
+
+# Local testimonial video source (never commit large binary media)
+/Testimonial/
+
+# Vercel CLI link + pulled env (contains a short-lived OIDC token)
 .vercel
 .env*.local
+
+# Local crash logs
+*.err
+
+# Local tool caches / indexes and personal media (not part of the app)
+.gitnexus/
+.vite/
+/AI Certificate_*.png
+/flow-*.mp4
