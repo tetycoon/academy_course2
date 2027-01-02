@@ -11,11 +11,13 @@ const prisma = new PrismaClient();
 
 async function main() {
   // Admins sign in with email OTP — there is no seeded password to set.
+  // Production sets SEED_ADMIN_EMAIL (e.g. admin@aitycoon.in).
+  const adminEmail = (process.env.SEED_ADMIN_EMAIL || 'admin@antonycourses.com').trim().toLowerCase();
   const admin = await prisma.admin.upsert({
-    where: { email: 'admin@antonycourses.com' },
+    where: { email: adminEmail },
     update: {},
     create: {
-      email: 'admin@antonycourses.com',
+      email: adminEmail,
       name: 'Admin User',
       role: Role.ADMIN,
     },

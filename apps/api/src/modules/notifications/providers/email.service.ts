@@ -47,6 +47,16 @@ export class EmailService {
   }
 
   private createTransporter(): nodemailer.Transporter {
+    // The mailhog default is the local dev catcher. In production it would
+    // swallow every OTP and notification without an error, so fail at startup.
+    if (
+      this.configService.get<string>('NODE_ENV') === 'production' &&
+      !this.configService.get<string>('SMTP_HOST')
+    ) {
+      throw new Error(
+        'No email provider configured for production: set SMTP_HOST/SMTP_USER/SMTP_PASS or RESEND_API_KEY',
+      );
+    }
     return nodemailer.createTransport({
       host: this.configService.get<string>('SMTP_HOST', 'mailhog'),
       port: parseInt(this.configService.get<string>('SMTP_PORT', '1025'), 10),
