@@ -104,7 +104,7 @@ describe('Auth (e2e)', () => {
         .send({ email: 'definitely-not-an-admin@example.com', purpose: 'ADMIN_LOGIN' })
         .expect(401);
 
-      expect(res.body.message).toBe('This Email Not Authorize for admin-panel');
+      expect(res.body.message).toBe('This email is not authorized for admin access.');
     });
 
     it('returns 401 on protected route without token', async () => {

@@ -7,6 +7,7 @@ import {
   NotificationType,
 } from '@prisma/client';
 import { NotificationsService } from './notifications.service';
+import { EmailService } from './providers/email.service';
 import { PrismaService } from '../../prisma/prisma.service';
 import { NotificationQueueService } from './queue/notification-queue.service';
 import { NotificationTemplateService } from './templates/notification-template.service';
@@ -94,6 +95,7 @@ describe('NotificationsService', () => {
           useValue: mockTemplateService,
         },
         { provide: ConfigService, useValue: mockConfigService },
+        { provide: EmailService, useValue: { send: jest.fn() } },
       ],
     }).compile();
 

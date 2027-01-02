@@ -23,7 +23,7 @@ export function useAdminLoginOtp() {
       httpPost<AdminLoginResult>('/auth/admin/verify-otp', input),
     onSuccess: (data) => {
       setSession(data.admin, data.accessToken);
-      navigate('/dashboard');
+      navigate('/admin');
     },
   });
 }

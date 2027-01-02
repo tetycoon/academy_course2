@@ -7,6 +7,7 @@ import {
   HttpStatus,
   Logger,
   NotFoundException,
+  ServiceUnavailableException,
 } from '@nestjs/common';
 import { JwtService } from '@nestjs/jwt';
 import { ConfigService } from '@nestjs/config';
@@ -83,13 +84,32 @@ export class AuthService {
 
     await this.prismaService.oTPSession.deleteMany({ where: { email } });
 
-    await this.prismaService.oTPSession.create({
+    const session = await this.prismaService.oTPSession.create({
       data: {
         email,
         otpHash,
         expiresAt: new Date(Date.now() + OTP_TTL_MS),
       },
     });
+
+    // Admin sign-in waits for the mail server, so the panel never says "OTP sent"
+    // for a code that did not go out. On failure the unusable session is removed,
+    // which also lifts the resend cooldown so the admin can retry at once.
+    if (dto.purpose === OtpPurpose.ADMIN_LOGIN) {
+      try {
+        await this.notificationsService.sendOtpEmailNow(email, otp);
+      } catch (error) {
+        this.logger.error(`Admin OTP email to ${email} failed: ${(error as Error).message}`);
+        await this.prismaService.oTPSession
+          .delete({ where: { id: session.id } })
+          .catch(() => undefined);
+        throw new ServiceUnavailableException('Unable to send OTP. Please try again later.');
+      }
+      return {
+        message: 'OTP sent successfully',
+        expiresIn: OTP_TTL_MS / 1000,
+      };
+    }
 
     this.notificationsService
       .sendOtpEmail(email, otp)
@@ -313,7 +333,7 @@ export class AuthService {
       // access is actually granted.
       if (!admin || !this.isAdminEmailAllowed(email)) {
         throw new UnauthorizedException(
-          'This Email Not Authorize for admin-panel',
+          'This email is not authorized for admin access.',
         );
       }
 
@@ -670,7 +690,7 @@ export class AuthService {
     });
 
     if (purpose === OtpPurpose.ADMIN_LOGIN) {
-      throw new UnauthorizedException('This Email Not Authorize for admin-panel');
+      throw new UnauthorizedException('This email is not authorized for admin access.');
     }
 
     throw new NotFoundException('No account found with this email address.');

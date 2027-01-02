@@ -50,7 +50,7 @@ describe('Admin panel access', () => {
       prisma as unknown as PrismaService,
       { sign: jest.fn(() => 'token') } as unknown as JwtService,
       config as unknown as ConfigService,
-      { sendOtpEmail: jest.fn().mockResolvedValue(undefined) } as unknown as NotificationsService,
+      { sendOtpEmail: jest.fn().mockResolvedValue(undefined), sendOtpEmailNow: jest.fn().mockResolvedValue(undefined) } as unknown as NotificationsService,
       { record: jest.fn().mockResolvedValue(undefined) } as unknown as AuditLogService,
       {
         assertAllowed: jest.fn().mockResolvedValue(undefined),
@@ -70,7 +70,7 @@ describe('Admin panel access', () => {
 
       await expect(
         service.sendOtp({ email: OTHER, purpose: OtpPurpose.ADMIN_LOGIN }),
-      ).rejects.toThrow('This Email Not Authorize for admin-panel');
+      ).rejects.toThrow('This email is not authorized for admin access.');
     });
 
     it('still sends a code to the authorised address', async () => {
@@ -145,6 +145,6 @@ describe('Admin panel access', () => {
 
     await expect(
       service.adminLoginWithOtp({ email: OTHER, otp: '123456' }),
-    ).rejects.toThrow('This Email Not Authorize for admin-panel');
+    ).rejects.toThrow('This email is not authorized for admin access.');
   });
 });

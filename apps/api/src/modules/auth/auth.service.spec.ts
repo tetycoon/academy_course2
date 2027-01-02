@@ -29,6 +29,7 @@ const mockPrismaService = {
     create: jest.fn(),
     findFirst: jest.fn(),
     update: jest.fn(),
+    delete: jest.fn(),
   },
   customer: {
     create: jest.fn(),
@@ -64,6 +65,7 @@ const mockConfigService = {
 
 const mockNotificationsService = {
   sendOtpEmail: jest.fn(() => Promise.resolve()),
+  sendOtpEmailNow: jest.fn(() => Promise.resolve()),
 };
 
 const mockAuditLogService = {
@@ -205,7 +207,7 @@ describe('AuthService', () => {
 
         await expect(
           service.sendOtp({ email: 'student@example.com', purpose: OtpPurpose.ADMIN_LOGIN }),
-        ).rejects.toThrow('This Email Not Authorize for admin-panel');
+        ).rejects.toThrow('This email is not authorized for admin access.');
 
         expect(notifications.sendOtpEmail).not.toHaveBeenCalled();
       });
@@ -595,6 +597,52 @@ describe('AuthService', () => {
       expect(login.admin.email).toBe(newAdminEmail);
       expect(login.admin.role).toBe(Role.ADMIN);
       expect(login.accessToken).toBe('admin-jwt');
+    });
+
+    it('sends the admin OTP directly and confirms only after the mail server accepts it', async () => {
+      mockConfigService.get.mockImplementation((key: string) =>
+        key === 'ADMIN_ALLOWLIST' ? newAdminEmail : 'test-secret',
+      );
+      mockPrismaService.admin.findUnique.mockResolvedValue(newAdmin);
+      mockPrismaService.oTPSession.findFirst.mockResolvedValue(null);
+      mockPrismaService.oTPSession.create.mockResolvedValue({ id: 'otp-admin-1' });
+      bcryptMock.hash.mockResolvedValue('hashed-otp' as never);
+      mockNotificationsService.sendOtpEmail.mockClear();
+      mockNotificationsService.sendOtpEmailNow.mockClear();
+
+      await expect(
+        service.sendOtp({ email: newAdminEmail, purpose: OtpPurpose.ADMIN_LOGIN }),
+      ).resolves.toEqual({ message: 'OTP sent successfully', expiresIn: 300 });
+
+      expect(mockNotificationsService.sendOtpEmailNow).toHaveBeenCalledWith(
+        newAdminEmail,
+        expect.stringMatching(/^\d{6}$/),
+      );
+      expect(mockNotificationsService.sendOtpEmail).not.toHaveBeenCalled();
+    });
+
+    it('returns 503 and discards the OTP when the admin email cannot be sent', async () => {
+      mockConfigService.get.mockImplementation((key: string) =>
+        key === 'ADMIN_ALLOWLIST' ? newAdminEmail : 'test-secret',
+      );
+      mockPrismaService.admin.findUnique.mockResolvedValue(newAdmin);
+      mockPrismaService.oTPSession.findFirst.mockResolvedValue(null);
+      mockPrismaService.oTPSession.create.mockResolvedValue({ id: 'otp-admin-2' });
+      mockPrismaService.oTPSession.delete.mockResolvedValue({});
+      bcryptMock.hash.mockResolvedValue('hashed-otp' as never);
+      mockNotificationsService.sendOtpEmailNow.mockRejectedValueOnce(
+        new Error('Invalid login: 535 authentication failed') as never,
+      );
+
+      await expect(
+        service.sendOtp({ email: newAdminEmail, purpose: OtpPurpose.ADMIN_LOGIN }),
+      ).rejects.toMatchObject({
+        status: 503,
+        message: 'Unable to send OTP. Please try again later.',
+      });
+      expect(mockPrismaService.oTPSession.delete).toHaveBeenCalledWith({
+        where: { id: 'otp-admin-2' },
+      });
     });
   });
 });

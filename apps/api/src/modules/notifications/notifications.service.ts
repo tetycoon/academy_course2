@@ -16,6 +16,7 @@ import { PrismaService } from '../../prisma/prisma.service';
 import { SendNotificationDto } from './dto/send-notification.dto';
 import { NotificationQueueService } from './queue/notification-queue.service';
 import { NotificationTemplateService } from './templates/notification-template.service';
+import { EmailService } from './providers/email.service';
 import {
   EmailTemplateName,
   NotificationTemplate,
@@ -76,6 +77,7 @@ export class NotificationsService {
     private queueService: NotificationQueueService,
     private templateService: NotificationTemplateService,
     private configService: ConfigService,
+    private emailService: EmailService,
   ) {}
 
   async send(dto: SendNotificationDto) {
@@ -358,6 +360,26 @@ export class NotificationsService {
     });
 
     this.logger.log(`OTP email queued for ${email}`);
+  }
+
+  /**
+   * Sends the OTP email now and resolves only once the mail server has accepted
+   * it, so the caller can report a real delivery failure. Used for admin sign-in,
+   * where "OTP sent" must not be shown unless the mail actually went out.
+   */
+  async sendOtpEmailNow(email: string, otp: string) {
+    const variables = {
+      customerName: 'there',
+      otp,
+      expiryMinutes: '5',
+      appName: APP_NAME,
+    };
+
+    await this.emailService.send({
+      to: email,
+      subject: this.templateService.getEmailSubject('otp', variables),
+      html: this.templateService.renderEmail('otp', variables),
+    });
   }
 
   async sendPaymentConfirmation(input: {

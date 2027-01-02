@@ -12,8 +12,30 @@ import { Icon } from '@/components/ui/Icon';
 import { IconField } from '@/components/ui/IconField';
 import { useReducedMotion } from '@/hooks/use-reduced-motion';
 import { FormErrorSummary } from '@/components/ui/FormErrorSummary';
+import { isAxiosError } from 'axios';
 
-const RESEND_SECONDS = 30;
+// Matches the API's OTP_RESEND_COOLDOWN_MS.
+const RESEND_SECONDS = 60;
+
+/** Plain-language messages for the Send OTP failures an admin can actually hit. */
+function sendOtpErrorMessage(error: unknown): string | null {
+  if (!isAxiosError(error)) return null;
+  if (!error.response) return 'Unable to connect to the server. Please try again.';
+  switch (error.response.status) {
+    case 400:
+      return 'Please enter a valid admin email.';
+    case 401:
+    case 403:
+      return 'This email is not authorized for admin access.';
+    case 503:
+      return 'Unable to send OTP. Please try again later.';
+    case 502:
+    case 504:
+      return 'Unable to connect to the server. Please try again.';
+    default:
+      return null;
+  }
+}
 
 export default function Login() {
   const navigate = useNavigate();
@@ -46,11 +68,12 @@ export default function Login() {
         onSuccess: () => {
           setOtpStep(true);
           cooldown.start(RESEND_SECONDS);
-          toast.success(`OTP sent to ${email}`);
+          toast.success('OTP sent successfully. Please check your inbox.');
         },
         onError: (error) => {
           const locked = cooldown.adoptFromError(error);
           const msg =
+            sendOtpErrorMessage(error) ??
             getApiError(error) ??
             (locked
               ? 'Too many attempts. Please wait before trying again.'
@@ -75,7 +98,7 @@ export default function Login() {
       {
         onSuccess: () => {
           toast.success('Logged in successfully');
-          window.setTimeout(() => navigate(from ?? '/dashboard', { replace: true }), OTP_SUCCESS_HOLD_MS);
+          window.setTimeout(() => navigate(from ?? '/admin', { replace: true }), OTP_SUCCESS_HOLD_MS);
         },
         onError: (error) => {
           // Mirror a server-side lockout so the send button stays disabled
