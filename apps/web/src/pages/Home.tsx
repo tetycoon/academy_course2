@@ -84,6 +84,7 @@ export default function Home() {
         isLoading={newCourses.isLoading}
         isError={newCourses.isError}
         viewAllTo="/courses"
+        minimalCards
       />
 
       <TrainersSection />

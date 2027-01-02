@@ -5,6 +5,7 @@ import {
   SessionStatus,
   MaterialType,
 } from '@prisma/client';
+import { syncTrainers, trainersData } from './trainers';
 
 const prisma = new PrismaClient();
 
@@ -50,50 +51,9 @@ async function main() {
   // ─────────────────────────────────────────────
   // Trainers
   // ─────────────────────────────────────────────
-  const trainersData = [
-    {
-      name: 'Rajesh Kumar',
-      qualification: 'M.Tech, IIT Madras',
-      experience: '12+ years',
-      specialization: 'Full Stack Development',
-      bio: 'Ex-Senior Engineer at a leading product company with a passion for teaching web fundamentals.',
-    },
-    {
-      name: 'Priya Sharma',
-      qualification: 'PhD in Computer Science',
-      experience: '10+ years',
-      specialization: 'Data Science & Machine Learning',
-      bio: 'Data scientist who loves turning complex concepts into simple, hands-on lessons.',
-    },
-    {
-      name: 'Arun Nair',
-      qualification: 'B.Tech, NIT Calicut',
-      experience: '9+ years',
-      specialization: 'Mobile Development',
-      bio: 'Flutter & React Native specialist building production apps for startups.',
-    },
-    {
-      name: 'Sneha Reddy',
-      qualification: 'MS in Information Security',
-      experience: '8+ years',
-      specialization: 'Cybersecurity',
-      bio: 'Security researcher and ethical hacking trainer.',
-    },
-  ];
-
-  const trainers = new Map<string, string>();
-  for (const t of trainersData) {
-    let trainer = await prisma.trainer.findFirst({ where: { name: t.name } });
-    if (!trainer) {
-      trainer = await prisma.trainer.create({ data: t });
-    } else {
-      trainer = await prisma.trainer.update({
-        where: { id: trainer.id },
-        data: { qualification: t.qualification, experience: t.experience },
-      });
-    }
-    trainers.set(t.specialization, trainer.id);
-  }
+  // Data and photos live in prisma/trainers.ts. Courses below pick their trainer
+  // by courseTag.
+  const trainers = await syncTrainers(prisma);
 
   // ─────────────────────────────────────────────
   // Courses (published, for landing page demo)

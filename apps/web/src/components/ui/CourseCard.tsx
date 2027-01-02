@@ -3,6 +3,7 @@ import type { CourseCard as CourseCardType } from '@/types';
 import { TiltCard } from '@/components/motion/TiltCard';
 import { Icon } from '@/components/ui/Icon';
 import { Price } from './Price';
+import { CourseCover } from './CourseCover';
 import { resolveMediaUrl } from '@/lib/format';
 import { useCustomerStore } from '@/store/customer-store';
 import { useMyEnrollments } from '@/hooks/use-portal';
@@ -17,6 +18,8 @@ interface CourseCardProps {
   course: CourseCardType;
   /** Renders a compact variant for sidebars and dense portal grids. */
   compact?: boolean;
+  /** Title, trainer, price and button only: no description or duration line. */
+  minimal?: boolean;
 }
 
 /** Deterministic accent per course so a grid never looks monotonous. */
@@ -40,7 +43,7 @@ function gradientFor(id: string): string {
  * pushed onto separate Z planes so the whole thing reads as an object rather
  * than a rectangle.
  */
-export function CourseCard({ course, compact = false }: CourseCardProps) {
+export function CourseCard({ course, compact = false, minimal = false }: CourseCardProps) {
   const navigate = useNavigate();
   const toast = useToast();
   const customer = useCustomerStore((state) => state.customer);
@@ -97,7 +100,7 @@ export function CourseCard({ course, compact = false }: CourseCardProps) {
         {/* ---------- Cover ---------- */}
         <div
           className={`relative overflow-hidden bg-gradient-to-br ${gradientFor(course.id)} ${
-            compact ? 'h-36' : 'h-44 sm:h-48'
+            !course.banner ? 'aspect-[2/1]' : compact ? 'h-36' : 'h-44 sm:h-48'
           } depth-2`}
         >
           {course.banner ? (
@@ -108,14 +111,19 @@ export function CourseCard({ course, compact = false }: CourseCardProps) {
               className="h-full w-full object-cover transition-transform duration-500 ease-emphasized group-hover:scale-[1.06]"
             />
           ) : (
-            <div className="flex h-full w-full items-center justify-center p-6">
-              <span className="line-clamp-3 text-center text-lg font-bold leading-tight text-white/95">
-                {course.title}
-              </span>
+            <div className="h-full w-full transition-transform duration-500 ease-emphasized group-hover:scale-[1.04]">
+              <CourseCover
+                slug={course.slug}
+                title={course.title}
+                description={course.description}
+                category={course.category?.name}
+              />
             </div>
           )}
 
-          <div className="pointer-events-none absolute inset-0 bg-gradient-to-t from-slate-900/30 via-transparent to-white/10" />
+          {course.banner && (
+            <div className="pointer-events-none absolute inset-0 bg-gradient-to-t from-slate-900/30 via-transparent to-white/10" />
+          )}
 
           {course.category && (
             <span className="absolute left-3 top-3 rounded-full border border-white/70 bg-white/90 px-2.5 py-1 text-[11px] font-semibold text-brand-700 shadow-soft backdrop-blur">
@@ -149,17 +157,21 @@ export function CourseCard({ course, compact = false }: CourseCardProps) {
 
         {/* ---------- Body ---------- */}
         <div className="relative z-10 flex flex-1 flex-col p-5 depth-1">
-          <h3 className="line-clamp-2 text-base font-semibold leading-6 text-slate-900 transition-colors group-hover:text-brand-700">
+          <h3
+            className={`line-clamp-2 text-base font-semibold leading-6 text-slate-900 transition-colors group-hover:text-brand-700 ${
+              minimal ? 'pb-1' : ''
+            }`}
+          >
             {course.title}
           </h3>
 
-          {course.description && !compact && (
+          {course.description && !compact && !minimal && (
             <p className="mt-2 line-clamp-2 text-sm leading-6 text-slate-500">
               {course.description}
             </p>
           )}
 
-          {course.duration && (
+          {course.duration && !minimal && (
             <div className="mt-4 flex flex-wrap items-center gap-x-4 gap-y-1.5 text-xs text-slate-500">
               <span className="inline-flex items-center gap-1.5">
                 <Icon name="calendar" size={14} className="text-slate-400" />

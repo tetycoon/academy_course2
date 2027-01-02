@@ -2,17 +2,21 @@
   "$schema": "https://openapi.vercel.sh/vercel.json",
   "framework": null,
   "installCommand": "pnpm install --frozen-lockfile",
-  "buildCommand": "cd apps/web && VITE_BASE_PATH=/academy2/ VITE_API_URL=https://api.aitycoon.in/api pnpm exec vite build --outDir dist/academy2 --emptyOutDir",
+  "buildCommand": "cd apps/web && VITE_BASE_PATH=/ VITE_API_URL=https://api.aitycoon.in/api VITE_ADMIN_EMAIL=admin@aitycoon.in pnpm exec vite build --outDir dist --emptyOutDir",
   "outputDirectory": "apps/web/dist",
   "redirects": [
-    { "source": "/", "destination": "/academy2/", "permanent": false },
-    { "source": "/academy2", "destination": "/academy2/", "permanent": true }
+    { "source": "/academy2", "destination": "/", "permanent": true },
+    { "source": "/academy2/:path*", "destination": "/:path*", "permanent": true }
   ],
-  "rewrites": [{ "source": "/academy2/:path*", "destination": "/academy2/index.html" }],
+  "rewrites": [{ "source": "/(.*)", "destination": "/index.html" }],
   "headers": [
     {
-      "source": "/academy2/assets/(.*)",
+      "source": "/assets/(.*)",
       "headers": [{ "key": "Cache-Control", "value": "public, max-age=31536000, immutable" }]
+    },
+    {
+      "source": "/(admin|admin-panel)(.*)",
+      "headers": [{ "key": "X-Robots-Tag", "value": "noindex, nofollow" }]
     }
   ]
 }

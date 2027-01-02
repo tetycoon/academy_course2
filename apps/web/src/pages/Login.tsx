@@ -23,7 +23,9 @@ export default function Login() {
   const login = useAdminLoginOtp();
   const reducedMotion = useReducedMotion();
 
-  const [email, setEmail] = useState('');
+  // Production builds pre-fill the admin mailbox (VITE_ADMIN_EMAIL in vercel.json).
+  // Access is still decided by the API's admin table and ADMIN_ALLOWLIST.
+  const [email, setEmail] = useState<string>(import.meta.env.VITE_ADMIN_EMAIL ?? '');
   const [otp, setOtp] = useState('');
   const [otpStep, setOtpStep] = useState(false);
   const [formError, setFormError] = useState<unknown>(null);

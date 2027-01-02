@@ -21,6 +21,8 @@ interface CourseGridSectionProps {
   tone?: 'plain' | 'tinted';
   /** Optional cap on rendered courses (e.g. 1 for Featured Courses). */
   maxItems?: number;
+  /** Cards show only title, trainer, price and button. */
+  minimalCards?: boolean;
 }
 
 export function CourseGridSection({
@@ -33,6 +35,7 @@ export function CourseGridSection({
   viewAllTo,
   tone = 'plain',
   maxItems,
+  minimalCards = false,
 }: CourseGridSectionProps) {
   const rawCourses = Array.isArray(courses) ? courses : [];
   const safeCourses =
@@ -86,7 +89,7 @@ export function CourseGridSection({
             <StaggerGroup className={gridClass} step={0.065}>
               {safeCourses.map((course) => (
                 <StaggerItem key={course.id} rotate={8} scaleFrom={0.92} className="h-full">
-                  <CourseCard course={course} />
+                  <CourseCard course={course} minimal={minimalCards} />
                 </StaggerItem>
               ))}
             </StaggerGroup>
